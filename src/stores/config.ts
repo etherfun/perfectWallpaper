@@ -313,9 +313,9 @@ const BUILTIN_DEFAULTS: ConfigStoreState = {
     audio_smooth_enabled: true,
     audio_smooth_factor: 70,
     audio_spatial_window: 3,
-    /** 全局音频增益（原 audioBar 高度阈值，合并进 DSP 链） */
+    /** 全局音频增益（滑条 -1..1 → 乘数 1+v·0.2 即 0.8..1.2，默认 1 = 不修改） */
     audio_gain: 1,
-    /** 全局帧间响应率（原 audioBar 变化幅度，/500 → 0.002..0.2） */
+    /** 全局帧间响应率（滑条 -1..1 指数映射 0.1·10^v 即 0.01..1，默认 0.1 = 不修改） */
     audio_response: 0.1,
     pw_circle_show_bool: true,
     pw_line_show_bool: true,

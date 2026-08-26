@@ -121,17 +121,51 @@ describe('useAudioVisualProperties', () => {
         expect(mockRuntime.param?.PolygonAngle).toBe(7);
     });
 
-    test('audioGain / audioResponse → store（response /500）', () => {
+    test('audioGain / audioResponse 滑条 -1..1 → store（增益 1+0.2v、响应 0.1·10^v）', () => {
         const store = useConfigStore();
+
+        // 默认 0 = 不修改：增益 1、响应率 0.1
         useAudioVisualProperties(
             {
-                audioGain: { value: 2.5 },
-                audioResponse: { value: 50 },
+                audioGain: { value: 0 },
+                audioResponse: { value: 0 },
             } as never,
             false
         );
-        expect(store.audio_gain).toBe(2.5);
+        expect(store.audio_gain).toBe(1);
         expect(store.audio_response).toBeCloseTo(0.1);
+
+        // +1：最大增益 1.2 / 最快响应；-1：最小增益 0.8 / 最慢响应
+        useAudioVisualProperties(
+            {
+                audioGain: { value: 1 },
+                audioResponse: { value: 1 },
+            } as never,
+            false
+        );
+        expect(store.audio_gain).toBeCloseTo(1.2);
+        expect(store.audio_response).toBeCloseTo(1);
+
+        useAudioVisualProperties(
+            {
+                audioGain: { value: -1 },
+                audioResponse: { value: -1 },
+            } as never,
+            false
+        );
+        expect(store.audio_gain).toBeCloseTo(0.8);
+        expect(store.audio_response).toBeCloseTo(0.01);
+
+        // 超范围值钳制到 [-1,1]
+        useAudioVisualProperties(
+            {
+                audioGain: { value: 5 },
+                audioResponse: { value: -7 },
+            } as never,
+            false
+        );
+        expect(store.audio_gain).toBeCloseTo(1.2);
+        expect(store.audio_response).toBeCloseTo(0.01);
     });
 
     test('pw_line style/direction/spacing/density/range → PWLineParam + store', () => {

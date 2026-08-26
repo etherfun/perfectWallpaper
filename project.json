@@ -1294,23 +1294,23 @@
             },
             "audioGain": {
                 "index": 20,
-                "max": 10,
-                "min": 1,
+                "max": 1,
+                "min": -1,
                 "order": 120,
-                "step": 0.1,
+                "step": 0.05,
                 "text": "ui_audio_gain",
                 "type": "slider",
-                "value": 1
+                "value": 0
             },
             "audioResponse": {
                 "index": 21,
-                "max": 100,
-                "min": 1,
+                "max": 1,
+                "min": -1,
                 "order": 121,
-                "step": 1,
+                "step": 0.05,
                 "text": "ui_audio_response",
                 "type": "slider",
-                "value": 50
+                "value": 0
             },
             "sep_plugin": {
                 "condition": "",
@@ -3874,17 +3874,194 @@
                 "type": "bool",
                 "value": false
             },
-            "weather_hourly_sep": {
+            "weather_api_sep": {
                 "condition": "weather_show.value == true",
-                "text": "ui_weather_hourly_sep",
+                "text": "ui_weather_api_sep",
                 "type": "text",
                 "index": 245,
                 "order": 345
             },
-            "weather_hourly_enabled": {
-                "condition": "weather_show.value == true",
+            "weatherapitext": {
+                "condition": "weather_show.value == true && (freeapi.value == false && qweatherapi.value == false && tianqiapi.value == false && visualcrossingapi.value == false && open_meteoapi.value  == false)",
                 "index": 246,
                 "order": 346,
+                "text": "ui_weather_weatherapitext",
+                "type": "text"
+            },
+            "text_onlychina": {
+                "condition": "(weather_show.value == true) && (freeapi.value == false && qweatherapi.value == false && tianqiapi.value == false && visualcrossingapi.value == false && open_meteoapi.value  == false)",
+                "index": 247,
+                "order": 347,
+                "text": "ui_text_onlychina",
+                "type": "text",
+                "value": 1
+            },
+            "freeapi": {
+                "condition": "(weather_show.value == true && freeapi.value == false && qweatherapi.value == false && tianqiapi.value == false && visualcrossingapi.value == false && open_meteoapi.value  == false) || (weather_show.value == true && freeapi.value == true)",
+                "index": 248,
+                "order": 348,
+                "text": "ui_weather_freeapi",
+                "type": "bool",
+                "value": false
+            },
+            "qweatherapi": {
+                "condition": "(weather_show.value == true && freeapi.value == false && qweatherapi.value == false && tianqiapi.value == false && visualcrossingapi.value == false && open_meteoapi.value  == false) || (weather_show.value == true && qweatherapi.value == true)",
+                "index": 249,
+                "order": 349,
+                "text": "ui_weather_qweatherapi",
+                "type": "bool",
+                "value": false
+            },
+            "tianqiapi": {
+                "condition": "(weather_show.value == true && freeapi.value == false && qweatherapi.value == false && tianqiapi.value == false && visualcrossingapi.value == false && open_meteoapi.value  == false) || (weather_show.value == true && tianqiapi.value == true)",
+                "index": 250,
+                "order": 350,
+                "text": "ui_weather_tianqiapi",
+                "type": "bool",
+                "value": false
+            },
+            "text_worldwidesupport": {
+                "condition": "(weather_show.value == true) && (freeapi.value == false && qweatherapi.value == false && tianqiapi.value == false && visualcrossingapi.value == false && open_meteoapi.value  == false)",
+                "index": 251,
+                "order": 351,
+                "text": "ui_text_worldwidesupport",
+                "type": "text",
+                "value": 1
+            },
+            "visualcrossingapi": {
+                "condition": "(weather_show.value == true && freeapi.value == false && qweatherapi.value == false && tianqiapi.value == false && visualcrossingapi.value == false && open_meteoapi.value  == false) || (weather_show.value == true && visualcrossingapi.value == true)",
+                "index": 252,
+                "order": 352,
+                "text": "ui_weather_visualcrossingapi",
+                "type": "bool",
+                "value": false
+            },
+            "open_meteoapi": {
+                "condition": "(weather_show.value == true && freeapi.value == false && qweatherapi.value == false && tianqiapi.value == false && visualcrossingapi.value == false && open_meteoapi.value == false) || (weather_show.value == true && open_meteoapi.value == true)",
+                "index": 253,
+                "order": 353,
+                "text": "ui_weather_open_meteoapi",
+                "type": "bool",
+                "value": false
+            },
+            "weather_text1": {
+                "condition": "weather_show.value == true",
+                "index": 254,
+                "order": 354,
+                "text": "ui_weather_weather_text1",
+                "type": "text"
+            },
+            "thankapi": {
+                "condition": "weather_show.value == true && freeapi.value == true",
+                "index": 255,
+                "order": 355,
+                "text": "ui_weather_thankapi",
+                "type": "text",
+                "value": ""
+            },
+            "text_weather_3": {
+                "condition": "weather_show.value == true && freeapi.value == true",
+                "index": 256,
+                "order": 356,
+                "text": "ui_weather_text_weather_3",
+                "type": "text"
+            },
+            "qweatherapi_paymode": {
+                "condition": "weather_show.value == true && qweatherapi.value == true",
+                "index": 257,
+                "order": 357,
+                "text": "ui_qweatherapi_paymode",
+                "type": "bool",
+                "value": false
+            },
+            "weather_lat_longitude": {
+                "condition": "weather_show.value == true && open_meteoapi.value == true",
+                "index": 258,
+                "order": 358,
+                "text": "ui_weather_lat_longitude",
+                "type": "textinput",
+                "value": ""
+            },
+            "weather_lat_latitude": {
+                "condition": "weather_show.value == true && open_meteoapi.value == true",
+                "index": 259,
+                "order": 359,
+                "text": "ui_weather_lat_latitude",
+                "type": "textinput",
+                "value": ""
+            },
+            "weather_CityText": {
+                "condition": "weather_show.value == true && open_meteoapi.value  == false",
+                "index": 260,
+                "order": 360,
+                "text": "ui_weather_weather_CityText",
+                "type": "textinput"
+            },
+            "weather_text4": {
+                "condition": "weather_show.value == true",
+                "index": 261,
+                "order": 361,
+                "text": "ui_weather_text4",
+                "type": "text"
+            },
+            "getAPIHOST_qweather": {
+                "condition": "weather_show.value == true && qweatherapi.value == true",
+                "index": 262,
+                "order": 362,
+                "text": "ui_getAPIHOST_qweather",
+                "type": "textinput",
+                "value": ""
+            },
+            "getcitykey_qweather": {
+                "condition": "weather_show.value == true && qweatherapi.value == true",
+                "index": 263,
+                "order": 363,
+                "text": "ui_weather_getcitykey_qweather",
+                "type": "textinput",
+                "value": ""
+            },
+            "getcityappid_tianqiapi": {
+                "condition": "weather_show.value == true && tianqiapi.value == true",
+                "index": 264,
+                "order": 364,
+                "text": "ui_weather_getcityappid_tianqiapi",
+                "type": "textinput",
+                "value": ""
+            },
+            "getcitykey_visualcrossing": {
+                "condition": "weather_show.value == true && visualcrossingapi.value == true",
+                "index": 265,
+                "order": 365,
+                "text": "ui_weather_getcitykey_visualcrossing",
+                "type": "textinput",
+                "value": ""
+            },
+            "getcityappsecret_tianqiapi": {
+                "condition": "weather_show.value == true && tianqiapi.value == true",
+                "index": 266,
+                "order": 366,
+                "text": "ui_weather_getcityappsecret_tianqiapi",
+                "type": "textinput",
+                "value": ""
+            },
+            "weatherapitiptext": {
+                "condition": "weather_show.value == true && qweatherapi.value == true",
+                "index": 267,
+                "order": 367,
+                "text": "ui_weather_weatherapitiptext",
+                "type": "text"
+            },
+            "weather_hourly_sep": {
+                "condition": "weather_show.value == true",
+                "text": "ui_weather_hourly_sep",
+                "type": "text",
+                "index": 268,
+                "order": 368
+            },
+            "weather_hourly_enabled": {
+                "condition": "weather_show.value == true",
+                "index": 269,
+                "order": 369,
                 "text": "ui_weather_hourly_enabled",
                 "type": "bool",
                 "value": true
@@ -3892,262 +4069,85 @@
             "weather_hourly_interval": {
                 "condition": "weather_show.value == true && weather_hourly_enabled.value == true",
                 "fraction": false,
-                "index": 247,
+                "index": 270,
                 "max": 120,
                 "min": 5,
-                "order": 347,
+                "order": 370,
                 "text": "ui_weather_hourly_interval",
                 "type": "slider",
                 "value": 20
             },
             "weather_hourly_pop": {
                 "condition": "weather_show.value == true && weather_hourly_enabled.value == true",
-                "index": 248,
-                "order": 348,
+                "index": 271,
+                "order": 371,
                 "text": "ui_weather_hourly_pop",
                 "type": "bool",
                 "value": true
             },
             "weather_hourly_temp": {
                 "condition": "weather_show.value == true && weather_hourly_enabled.value == true",
-                "index": 249,
-                "order": 349,
+                "index": 272,
+                "order": 372,
                 "text": "ui_weather_hourly_temp",
                 "type": "bool",
                 "value": true
             },
             "weather_hourly_humidity": {
                 "condition": "weather_show.value == true && weather_hourly_enabled.value == true",
-                "index": 250,
-                "order": 350,
+                "index": 273,
+                "order": 373,
                 "text": "ui_weather_hourly_humidity",
                 "type": "bool",
                 "value": false
             },
             "weather_hourly_windspeed": {
                 "condition": "weather_show.value == true && weather_hourly_enabled.value == true",
-                "index": 251,
-                "order": 351,
+                "index": 274,
+                "order": 374,
                 "text": "ui_weather_hourly_windspeed",
                 "type": "bool",
                 "value": false
             },
             "weather_hourly_pressure": {
                 "condition": "weather_show.value == true && weather_hourly_enabled.value == true",
-                "index": 252,
-                "order": 352,
+                "index": 275,
+                "order": 375,
                 "text": "ui_weather_hourly_pressure",
                 "type": "bool",
                 "value": false
             },
             "weather_hourly_cloud": {
                 "condition": "weather_show.value == true && weather_hourly_enabled.value == true",
-                "index": 253,
-                "order": 353,
+                "index": 276,
+                "order": 376,
                 "text": "ui_weather_hourly_cloud",
                 "type": "bool",
                 "value": false
             },
             "weather_hourly_precip": {
                 "condition": "weather_show.value == true && weather_hourly_enabled.value == true",
-                "index": 254,
-                "order": 354,
+                "index": 277,
+                "order": 377,
                 "text": "ui_weather_hourly_precip",
                 "type": "bool",
                 "value": false
             },
             "weather_hourly_dew": {
                 "condition": "weather_show.value == true && weather_hourly_enabled.value == true",
-                "index": 255,
-                "order": 355,
+                "index": 278,
+                "order": 378,
                 "text": "ui_weather_hourly_dew",
                 "type": "bool",
                 "value": false
             },
             "weather_hourly_windlv": {
                 "condition": "weather_show.value == true && weather_hourly_enabled.value == true",
-                "index": 256,
-                "order": 356,
+                "index": 279,
+                "order": 379,
                 "text": "ui_weather_hourly_windlv",
                 "type": "bool",
                 "value": false
-            },
-            "weather_api_sep": {
-                "condition": "weather_show.value == true",
-                "text": "ui_weather_api_sep",
-                "type": "text",
-                "index": 257,
-                "order": 357
-            },
-            "weatherapitext": {
-                "condition": "weather_show.value == true && (freeapi.value == false && qweatherapi.value == false && tianqiapi.value == false && visualcrossingapi.value == false && open_meteoapi.value  == false)",
-                "index": 258,
-                "order": 358,
-                "text": "ui_weather_weatherapitext",
-                "type": "text"
-            },
-            "text_onlychina": {
-                "condition": "(weather_show.value == true) && (freeapi.value == false && qweatherapi.value == false && tianqiapi.value == false && visualcrossingapi.value == false && open_meteoapi.value  == false)",
-                "index": 259,
-                "order": 359,
-                "text": "ui_text_onlychina",
-                "type": "text",
-                "value": 1
-            },
-            "freeapi": {
-                "condition": "(weather_show.value == true && freeapi.value == false && qweatherapi.value == false && tianqiapi.value == false && visualcrossingapi.value == false && open_meteoapi.value  == false) || (weather_show.value == true && freeapi.value == true)",
-                "index": 260,
-                "order": 360,
-                "text": "ui_weather_freeapi",
-                "type": "bool",
-                "value": false
-            },
-            "qweatherapi": {
-                "condition": "(weather_show.value == true && freeapi.value == false && qweatherapi.value == false && tianqiapi.value == false && visualcrossingapi.value == false && open_meteoapi.value  == false) || (weather_show.value == true && qweatherapi.value == true)",
-                "index": 261,
-                "order": 361,
-                "text": "ui_weather_qweatherapi",
-                "type": "bool",
-                "value": false
-            },
-            "tianqiapi": {
-                "condition": "(weather_show.value == true && freeapi.value == false && qweatherapi.value == false && tianqiapi.value == false && visualcrossingapi.value == false && open_meteoapi.value  == false) || (weather_show.value == true && tianqiapi.value == true)",
-                "index": 262,
-                "order": 362,
-                "text": "ui_weather_tianqiapi",
-                "type": "bool",
-                "value": false
-            },
-            "text_worldwidesupport": {
-                "condition": "(weather_show.value == true) && (freeapi.value == false && qweatherapi.value == false && tianqiapi.value == false && visualcrossingapi.value == false && open_meteoapi.value  == false)",
-                "index": 263,
-                "order": 363,
-                "text": "ui_text_worldwidesupport",
-                "type": "text",
-                "value": 1
-            },
-            "visualcrossingapi": {
-                "condition": "(weather_show.value == true && freeapi.value == false && qweatherapi.value == false && tianqiapi.value == false && visualcrossingapi.value == false && open_meteoapi.value  == false) || (weather_show.value == true && visualcrossingapi.value == true)",
-                "index": 264,
-                "order": 364,
-                "text": "ui_weather_visualcrossingapi",
-                "type": "bool",
-                "value": false
-            },
-            "open_meteoapi": {
-                "condition": "(weather_show.value == true && freeapi.value == false && qweatherapi.value == false && tianqiapi.value == false && visualcrossingapi.value == false && open_meteoapi.value == false) || (weather_show.value == true && open_meteoapi.value == true)",
-                "index": 265,
-                "order": 365,
-                "text": "ui_weather_open_meteoapi",
-                "type": "bool",
-                "value": false
-            },
-            "weather_text1": {
-                "condition": "weather_show.value == true",
-                "index": 266,
-                "order": 366,
-                "text": "ui_weather_weather_text1",
-                "type": "text"
-            },
-            "thankapi": {
-                "condition": "weather_show.value == true && freeapi.value == true",
-                "index": 267,
-                "order": 367,
-                "text": "ui_weather_thankapi",
-                "type": "text",
-                "value": ""
-            },
-            "text_weather_3": {
-                "condition": "weather_show.value == true && freeapi.value == true",
-                "index": 268,
-                "order": 368,
-                "text": "ui_weather_text_weather_3",
-                "type": "text"
-            },
-            "qweatherapi_paymode": {
-                "condition": "weather_show.value == true && qweatherapi.value == true",
-                "index": 269,
-                "order": 369,
-                "text": "ui_qweatherapi_paymode",
-                "type": "bool",
-                "value": false
-            },
-            "weather_lat_longitude": {
-                "condition": "weather_show.value == true && open_meteoapi.value == true",
-                "index": 270,
-                "order": 370,
-                "text": "ui_weather_lat_longitude",
-                "type": "textinput",
-                "value": ""
-            },
-            "weather_lat_latitude": {
-                "condition": "weather_show.value == true && open_meteoapi.value == true",
-                "index": 271,
-                "order": 371,
-                "text": "ui_weather_lat_latitude",
-                "type": "textinput",
-                "value": ""
-            },
-            "weather_CityText": {
-                "condition": "weather_show.value == true && open_meteoapi.value  == false",
-                "index": 272,
-                "order": 372,
-                "text": "ui_weather_weather_CityText",
-                "type": "textinput"
-            },
-            "weather_text4": {
-                "condition": "weather_show.value == true",
-                "index": 273,
-                "order": 373,
-                "text": "ui_weather_text4",
-                "type": "text"
-            },
-            "getAPIHOST_qweather": {
-                "condition": "weather_show.value == true && qweatherapi.value == true",
-                "index": 274,
-                "order": 374,
-                "text": "ui_getAPIHOST_qweather",
-                "type": "textinput",
-                "value": ""
-            },
-            "getcitykey_qweather": {
-                "condition": "weather_show.value == true && qweatherapi.value == true",
-                "index": 275,
-                "order": 375,
-                "text": "ui_weather_getcitykey_qweather",
-                "type": "textinput",
-                "value": ""
-            },
-            "getcityappid_tianqiapi": {
-                "condition": "weather_show.value == true && tianqiapi.value == true",
-                "index": 276,
-                "order": 376,
-                "text": "ui_weather_getcityappid_tianqiapi",
-                "type": "textinput",
-                "value": ""
-            },
-            "getcitykey_visualcrossing": {
-                "condition": "weather_show.value == true && visualcrossingapi.value == true",
-                "index": 277,
-                "order": 377,
-                "text": "ui_weather_getcitykey_visualcrossing",
-                "type": "textinput",
-                "value": ""
-            },
-            "getcityappsecret_tianqiapi": {
-                "condition": "weather_show.value == true && tianqiapi.value == true",
-                "index": 278,
-                "order": 378,
-                "text": "ui_weather_getcityappsecret_tianqiapi",
-                "type": "textinput",
-                "value": ""
-            },
-            "weatherapitiptext": {
-                "condition": "weather_show.value == true && qweatherapi.value == true",
-                "index": 279,
-                "order": 379,
-                "text": "ui_weather_weatherapitiptext",
-                "type": "text"
             },
             "weather_display_sep": {
                 "condition": "weather_show.value == true",

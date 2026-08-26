@@ -130,8 +130,8 @@ function temporalSmooth(
  * 合并自 audioBar 的两个本地效果，现对所有可视化生效：
  *   - 变化幅度（audio_response）：EMA 响应率，值越大跟随越紧；
  *     无论平滑开关是否启用都执行（对应原 audioBar lerp 行为）
- *   - 音频增益（audio_gain）：乘法增益后 clamp 到 [0,1]，
- *     增益 >1 时波形更早饱和（对应原"高度阈值"语义）
+ *   - 音频增益（audio_gain）：乘法增益后 clamp 到 [0,1]，滑条 -1..1 映射为
+ *     0.8..1.2 倍（默认 1 = 不修改），>1 时波形更早饱和（对应原"高度阈值"语义）
  */
 export function applyResponseGain(
     data: number[],

@@ -366,9 +366,9 @@ export interface ConfigStoreState {
     audio_smooth_enabled?: boolean;
     audio_smooth_factor?: number;
     audio_spatial_window?: number;
-    /** 全局音频增益（原 audioBar 高度阈值） */
+    /** 全局音频增益（乘数 0.8..1.2，由滑条 -1..1 经 1+v·0.2 映射） */
     audio_gain?: number;
-    /** 全局帧间响应率（原 audioBar 变化幅度，0.002..0.2） */
+    /** 全局帧间响应率（0.01..1，由滑条 -1..1 经 0.1·10^v 指数映射） */
     audio_response?: number;
     pw_circle_show_bool?: boolean;
     pw_line_show_bool?: boolean;

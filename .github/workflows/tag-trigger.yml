@@ -51,17 +51,19 @@ jobs:
         # the runner (windows-latest has it preinstalled).
         run: yarn build:server
 
-      - name: Create zip archive
+      - name: Create zip archives
         run: |
           $tag = "${{ github.ref_name }}" -replace '^v',''
-          # Ship the whole of dist/ (TS bundle + perfectwall-server/).
-          # Compress-Archive -Path 'dist\*' recurses into
-          # subdirectories automatically, so users get a
-          # single zip containing the TS bundle at the root
-          # and the server binary in the
-          # perfectwall-server/ subfolder — same layout
-          # that build-dotnet.ps1 lays out on disk.
-          Compress-Archive -Path dist\* -DestinationPath "perfectwallpaper-${tag}.zip"
+          # Ship two separate zips:
+          # 1) perfectwallpaper-<tag>.zip — the TS bundle only
+          #    (everything in dist/ except perfectwall-server/).
+          # 2) perfectwall-server-<tag>.zip — the standalone
+          #    .NET Framework server (contents of
+          #    dist/perfectwall-server/ at the zip root),
+          #    same layout that build-dotnet.ps1 lays out.
+          Get-ChildItem -Path dist -Exclude 'perfectwall-server' |
+            Compress-Archive -DestinationPath "perfectwallpaper-${tag}.zip"
+          Compress-Archive -Path 'dist\perfectwall-server\*' -DestinationPath "perfectwall-server-${tag}.zip"
 
       - name: Extract release notes
         run: node scripts/generate-release-notes.cjs
@@ -83,5 +85,6 @@ jobs:
           draft: false
           files: |
             perfectwallpaper-*.zip
+            perfectwall-server-*.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -44,12 +44,21 @@
             width: var(--player-thumb-size, 100px);
             height: var(--player-thumb-size, 100px);
             border-radius: var(--player-thumb-radius, 0px);
+            // 始终以 flex 居中缩略图，避免依赖 JS 在 #player_control
+            // mount 之后才添加的 .flex-center 类（初始化时序竞态时该类
+            // 可能丢失，导致缩略图在 block 模式下偏到左上角）。
+            // 暂停遮罩用绝对定位，不受影响。
+            display: flex;
+            align-items: center;
+            justify-content: center;
 
             .thumbnail {
-                background-size: cover;
                 width: var(--player-thumb-inner-size, 100%);
                 height: var(--player-thumb-inner-size, 100%);
                 border-radius: inherit;
+                object-fit: cover;
+                object-position: center;
+                display: block;
             }
 
             .pause-overlay {

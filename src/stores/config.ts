@@ -311,12 +311,13 @@ const BUILTIN_DEFAULTS: ConfigStoreState = {
 
     visual_audio_model: 1,
     audio_smooth_enabled: true,
-    audio_smooth_factor: 70,
+    /** 波形平滑强度（0..1，0无平滑，1绝对平滑取邻居均值，默认 0.2） */
+    audio_smooth_factor: 0.2,
     audio_spatial_window: 3,
     /** 全局音频增益（滑条 -1..1 → 乘数 1+v·0.2 即 0.8..1.2，默认 1 = 不修改） */
     audio_gain: 1,
-    /** 全局帧间响应率（滑条 -1..1 指数映射 0.1·10^v 即 0.01..1，默认 0.1 = 不修改） */
-    audio_response: 0.1,
+    /** 全局帧间响应率（滑条 -1..1：-1最慢0.01，0直通1，1最快1；默认 1 = 不修改无缓动） */
+    audio_response: 1,
     pw_circle_show_bool: true,
     pw_line_show_bool: true,
     polygon_angle: 1,

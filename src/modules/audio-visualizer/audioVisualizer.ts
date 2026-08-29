@@ -16,10 +16,6 @@ const runtimeStore = useRuntimeStore();
 /** 预分配的缓冲区（避免每帧分配新数组） */
 let _clampBuffer: number[] = [];
 let _spatialBuffer: number[] = [];
-let _rearrangedBuffer: number[] = [];
-/** 上一帧的音频数据（用于时序平滑，按声道独立） */
-let _prevLeft: number[] | null = null;
-let _prevRight: number[] | null = null;
 /** 上一帧的响应阶段输出（变化幅度 EMA 记忆，按声道独立，始终执行） */
 let _respLeft: number[] | null = null;
 let _respRight: number[] | null = null;
@@ -129,7 +125,9 @@ function temporalSmooth(
  *
  * 合并自 audioBar 的两个本地效果，现对所有可视化生效：
  *   - 变化幅度（audio_response）：EMA 响应率，值越大跟随越紧；
- *     无论平滑开关是否启用都执行（对应原 audioBar lerp 行为）
+ *     滑条 -1..1：-1 最慢(0.01)、0 直通无缓动(1)、1 最快(1)；
+ *     无论平滑开关是否启用都执行（对应原 audioBar lerp 行为），
+ *     0 档直通时跳过 EMA 仅做增益，保证与原版 raw 一致无缓动
  *   - 音频增益（audio_gain）：乘法增益后 clamp 到 [0,1]，滑条 -1..1 映射为
  *     0.8..1.2 倍（默认 1 = 不修改），>1 时波形更早饱和（对应原"高度阈值"语义）
  */
@@ -141,6 +139,15 @@ export function applyResponseGain(
     gain: number
 ): void {
     const len = data.length;
+    // 0 档直通：跳过 EMA，只做增益，避免相较原版的缓动
+    if (responseRate >= 1 || responseRate <= 0 || isNaN(responseRate)) {
+        for (let i = 0; i < len; i++) {
+            const v = (data[i] ?? 0) * gain;
+            data[i] = v < 0 ? 0 : v > 1 ? 1 : v;
+        }
+        setPrevResp(data.slice());
+        return;
+    }
     const hasPrev = prevResp !== null && prevResp.length === len;
     for (let i = 0; i < len; i++) {
         const cur = data[i] ?? 0;
@@ -155,14 +162,13 @@ export function applyResponseGain(
  * 平滑单个声道（64 bin）
  * 1. 限制值范围
  * 2. 首尾接缝融合（声道内低频↔高频闭合处过渡）
- * 3. 空间平滑（消除孤立峰值，循环索引使首尾相邻）
- * 4. 时序平滑（帧间过渡平滑，按声道独立记忆）
+ * 3. 空间平滑（0..1 强度，迁移之前算法：包含自身的滑动窗口平均，对多突峰更平滑）
+ *    0 无平滑，1 绝对平滑（完全取空间均值），中间线性插值
+ *    时序完全由变化幅度控制，避免与波形平滑叠加缓动
  */
 function smoothChannel(
     rawData: number[],
     output: number[],
-    prevData: number[] | null,
-    setPrev: (data: number[]) => void,
     smoothFactor: number,
     spatialWindow: number
 ): void {
@@ -175,36 +181,32 @@ function smoothChannel(
     // Step 2: 首尾接缝融合（始终执行，消除声道内低频/高频端的高低差）
     blendSeam(_clampBuffer);
 
-    // 未启用平滑：直接输出（重置该声道时序记忆由调用方统一处理）
+    // 未启用平滑：直接输出
     if (!config.audio_smooth_enabled) {
         for (let i = 0; i < len; i++) output[i] = _clampBuffer[i] ?? 0;
         return;
     }
 
-    // 平滑因子无效时跳过后续 DSP
-    if (isNaN(smoothFactor) || smoothFactor <= 0 || smoothFactor >= 1) {
+    // 平滑强度 0..1：0 无平滑，1 绝对平滑（迁移之前算法，包含自身，对多突峰更佳）
+    if (isNaN(smoothFactor) || smoothFactor <= 0) {
         for (let i = 0; i < len; i++) output[i] = _clampBuffer[i] ?? 0;
         return;
     }
+    const factor = Math.max(0, Math.min(1, smoothFactor));
 
-    // Step 3: 空间平滑（64 bin 循环索引，首尾天然相邻，无需人工重排）
-    ensureBufferSize(_rearrangedBuffer, len);
+    // Step 3: 空间平滑（64 bin 循环索引，首尾天然相邻，包含自身，之前算法对多突峰更平滑）
     ensureBufferSize(_spatialBuffer, len);
     spatialSmooth(_clampBuffer, spatialWindow, _spatialBuffer);
 
-    // Step 4: 时序平滑（按声道独立的上一帧记忆）
-    if (prevData && prevData.length === len) {
-        temporalSmooth(_spatialBuffer, prevData, smoothFactor, _rearrangedBuffer);
-    } else {
-        for (let i = 0; i < len; i++) {
-            _rearrangedBuffer[i] = _spatialBuffer[i] ?? 0;
-        }
+    if (factor >= 1) {
+        for (let i = 0; i < len; i++) output[i] = _spatialBuffer[i] ?? 0;
+        return;
     }
-
-    // 写出 + 更新该声道上一帧记忆
+    // 0<factor<1：在原值与空间均值间插值，保留多突峰细节但消除锯齿
     for (let i = 0; i < len; i++) {
-        output[i] = _rearrangedBuffer[i] ?? 0;
-        setPrev(output);
+        const orig = _clampBuffer[i] ?? 0;
+        const avg = _spatialBuffer[i] ?? 0;
+        output[i] = orig * (1 - factor) + avg * factor;
     }
 }
 
@@ -222,42 +224,23 @@ function smoothAudioData(
     const rightRaw = rawData.slice(CHANNEL_BINS, CHANNEL_BINS * 2);
 
     const enabled = config.audio_smooth_enabled;
-    const smoothFactor = (config.audio_smooth_factor as number) / 100;
+    const smoothFactor = config.audio_smooth_factor as number; // 0..1 直接使用
     const spatialWindow = config.audio_spatial_window as number;
-
-    // 未启用平滑或参数无效：重置两条声道的时序记忆
-    if (!enabled || isNaN(smoothFactor) || smoothFactor <= 0 || smoothFactor >= 1) {
-        _prevLeft = null;
-        _prevRight = null;
-    }
 
     const left: number[] = new Array(leftRaw.length);
     const right: number[] = new Array(rightRaw.length);
 
-    smoothChannel(
-        leftRaw,
-        left,
-        _prevLeft,
-        data => {
-            _prevLeft = data.slice();
-        },
-        smoothFactor,
-        spatialWindow
-    );
-    smoothChannel(
-        rightRaw,
-        right,
-        _prevRight,
-        data => {
-            _prevRight = data.slice();
-        },
-        smoothFactor,
-        spatialWindow
-    );
+    smoothChannel(leftRaw, left, smoothFactor, spatialWindow);
+    smoothChannel(rightRaw, right, smoothFactor, spatialWindow);
 
     // Step 5/6：帧间响应 + 增益（合并自 audioBar，始终执行，按声道独立记忆）
-    const responseRate = config.audio_response ?? 0.1;
+    // 时序完全由变化幅度控制，与波形平滑（纯空间）解耦，避免叠加缓动
+    const responseRate = config.audio_response ?? 1;
     const gain = config.audio_gain ?? 1;
+    if (responseRate >= 1) {
+        _respLeft = null;
+        _respRight = null;
+    }
     applyResponseGain(left, _respLeft, d => {
         _respLeft = d;
     }, responseRate, gain);

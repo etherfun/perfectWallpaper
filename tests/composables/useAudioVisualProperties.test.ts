@@ -121,10 +121,10 @@ describe('useAudioVisualProperties', () => {
         expect(mockRuntime.param?.PolygonAngle).toBe(7);
     });
 
-    test('audioGain / audioResponse 滑条 -1..1 → store（增益 1+0.2v、响应 0.1·10^v）', () => {
+    test('audioGain / audioResponse 滑条 -1..1 → store（增益 1+0.2v、响应 -1最慢0.01/0直通1）', () => {
         const store = useConfigStore();
 
-        // 默认 0 = 不修改：增益 1、响应率 0.1
+        // 默认 0 = 不修改：增益 1、响应率 1（直通无缓动）
         useAudioVisualProperties(
             {
                 audioGain: { value: 0 },
@@ -133,9 +133,9 @@ describe('useAudioVisualProperties', () => {
             false
         );
         expect(store.audio_gain).toBe(1);
-        expect(store.audio_response).toBeCloseTo(0.1);
+        expect(store.audio_response).toBeCloseTo(1);
 
-        // +1：最大增益 1.2 / 最快响应；-1：最小增益 0.8 / 最慢响应
+        // +1：最大增益 1.2 / 直通最快；-1：最小增益 0.8 / 最慢响应
         useAudioVisualProperties(
             {
                 audioGain: { value: 1 },
@@ -155,6 +155,16 @@ describe('useAudioVisualProperties', () => {
         );
         expect(store.audio_gain).toBeCloseTo(0.8);
         expect(store.audio_response).toBeCloseTo(0.01);
+
+        // 中间值 -0.5 → 0.1（10^(2*-0.5)）
+        useAudioVisualProperties(
+            {
+                audioGain: { value: 0 },
+                audioResponse: { value: -0.5 },
+            } as never,
+            false
+        );
+        expect(store.audio_response).toBeCloseTo(0.1);
 
         // 超范围值钳制到 [-1,1]
         useAudioVisualProperties(
@@ -291,21 +301,26 @@ describe('useAudioVisualProperties', () => {
         expect(mockAudioVisualizer.set).toHaveBeenCalledWith('ballSize', 70);
     });
 
-    test('smoothing: audioSmoothEnabled / Factor / spatial window (odd enforced)', () => {
+    test('smoothing: audioSmoothEnabled / Factor 0..1 / spatial window (odd enforced)', () => {
         const store = useConfigStore();
         useAudioVisualProperties(
             {
                 audioSmoothEnabled: { value: false },
-                audioSmoothFactor: { value: 30 },
+                audioSmoothFactor: { value: 0.5 },
                 audioSpatialWindow: { value: 4 }, // even → +1
             } as never,
             false
         );
         expect(store.audio_smooth_enabled).toBe(false);
-        expect(store.audio_smooth_factor).toBe(30);
+        expect(store.audio_smooth_factor).toBeCloseTo(0.5);
         expect(store.audio_spatial_window).toBe(5);
         useAudioVisualProperties({ audioSpatialWindow: { value: 7 } } as never, false);
         expect(store.audio_spatial_window).toBe(7); // already odd
+        // 0..1 钳制
+        useAudioVisualProperties({ audioSmoothFactor: { value: 2 } } as never, false);
+        expect(store.audio_smooth_factor).toBe(1);
+        useAudioVisualProperties({ audioSmoothFactor: { value: -1 } } as never, false);
+        expect(store.audio_smooth_factor).toBe(0);
     });
 
     test('logs init complete on FirstLoad', () => {

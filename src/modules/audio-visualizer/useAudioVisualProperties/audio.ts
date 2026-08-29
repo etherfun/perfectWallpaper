@@ -158,17 +158,26 @@ export function applyAudioProperties(
         config.audio_gain = gain;
     }
 
-    // 全局帧间响应率：滑条 -1..1（默认 0 = 不修改）→ 0.1·10^v（-1 最慢 0.01，+1 最快 1）
+    // 全局帧间响应率：滑条 -1..1（默认 0 = 不修改/直通）
+    // -1..0 指数映射 0.01..1（-1 最慢），0..1 均为直通（已是最快，无缓动）
     if (properties.audioResponse) {
-        const v = properties.audioResponse.value;
-        const rate = 0.1 * Math.pow(10, Math.max(-1, Math.min(1, v)));
+        const v = Math.max(-1, Math.min(1, properties.audioResponse.value));
+        let rate: number;
+        if (Math.abs(v) < 1e-6) {
+            rate = 1; // 0 = 不修改，直通无 EMA
+        } else if (v < 0) {
+            // -1..0 → 0.01..1  (10^(2*v): -1=>0.01, -0.5=>0.1, 0=>1)
+            rate = Math.pow(10, 2 * v);
+        } else {
+            rate = 1; // 0..1 均为直通，已是最快
+        }
         patch.audio_response = rate;
         config.audio_response = rate;
     }
     if (properties.audioSmoothFactor) {
-        const v = properties.audioSmoothFactor.value;
+        const v = Math.max(0, Math.min(1, properties.audioSmoothFactor.value));
         patch.audio_smooth_factor = v;
-        config.audio_smooth_factor = v; // 鍚屾鍒版棫 config
+        config.audio_smooth_factor = v;
     }
 
     if (properties.audioSpatialWindow) {

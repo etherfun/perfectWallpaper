@@ -364,11 +364,12 @@ export interface ConfigStoreState {
 
     // AudioVisual (partial — full pw_circle_*/pw_line_*/audio_* fields handled in Stage 3.5-B)
     audio_smooth_enabled?: boolean;
+    /** 波形平滑强度（0..1，0无平滑，1绝对平滑取邻居均值） */
     audio_smooth_factor?: number;
     audio_spatial_window?: number;
     /** 全局音频增益（乘数 0.8..1.2，由滑条 -1..1 经 1+v·0.2 映射） */
     audio_gain?: number;
-    /** 全局帧间响应率（0.01..1，由滑条 -1..1 经 0.1·10^v 指数映射） */
+    /** 全局帧间响应率（0.01..1：-1最慢0.01，0直通1，1最快1；由滑条 -1..1 映射） */
     audio_response?: number;
     pw_circle_show_bool?: boolean;
     pw_line_show_bool?: boolean;

@@ -419,9 +419,7 @@
                 "ui_player_control_getcolor": "Color picking method",
                 "ui_player_control_getcolor_1": "Wallpaper Engine",
                 "ui_player_control_getcolor_2": "Color Thief",
-                "ui_player_control_hdong": "Magnitude of change",
                 "ui_player_control_samealbumTitle": "Display the album title that is the same as the song title",
-                "ui_player_control_scaleFactor": "Height Threshold",
                 "ui_player_control_thumbnail_rotation": "Thumbnail Rotation Effect",
                 "ui_player_control_thumbnail_rotation_speed": "Rotation speed",
                 "ui_player_control_thumbnail_size": "Reduce Thumbnail Size",
@@ -976,9 +974,7 @@
                 "ui_player_control_getcolor": "取色方式",
                 "ui_player_control_getcolor_1": "Wallpaper Engine",
                 "ui_player_control_getcolor_2": "Color Thief",
-                "ui_player_control_hdong": "变化幅度",
                 "ui_player_control_samealbumTitle": "显示与歌曲名相同的专辑名",
-                "ui_player_control_scaleFactor": "高度阈值",
                 "ui_player_control_thumbnail_rotation": "封面旋转效果",
                 "ui_player_control_thumbnail_rotation_speed": "旋转速度",
                 "ui_player_control_thumbnail_size": "缩小封面大小",
@@ -1275,12 +1271,13 @@
             "audioSmoothFactor": {
                 "condition": "audioSmoothEnabled.value == true",
                 "index": 18,
-                "max": 95,
-                "min": 30,
+                "max": 1,
+                "min": 0,
                 "order": 118,
+                "step": 0.05,
                 "text": "ui_audio_smooth_factor",
                 "type": "slider",
-                "value": 70
+                "value": 0.2
             },
             "audioSpatialWindow": {
                 "condition": "audioSmoothEnabled.value == true",
@@ -4925,32 +4922,6 @@
                 "text": "ui_player_control_barline",
                 "type": "combo",
                 "value": 1
-            },
-            "player_control_hdong": {
-                "condition": "player_control_show.value == true && player_control_visualaudiobar.value == true",
-                "fraction": true,
-                "index": 362,
-                "max": 100,
-                "min": 1,
-                "order": 462,
-                "precision": 2,
-                "step": 1,
-                "text": "ui_player_control_hdong",
-                "type": "slider",
-                "value": 50
-            },
-            "player_control_scalefactor": {
-                "condition": "player_control_show.value == true && player_control_visualaudiobar.value == true",
-                "fraction": true,
-                "index": 363,
-                "max": 10,
-                "min": 1,
-                "order": 463,
-                "precision": 2,
-                "step": 0.1,
-                "text": "ui_player_control_scaleFactor",
-                "type": "slider",
-                "value": 3
             },
             "sep_player_thumbnail": {
                 "condition": "",

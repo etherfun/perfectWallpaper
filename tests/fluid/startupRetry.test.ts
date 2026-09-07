@@ -19,6 +19,7 @@ import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 
 // ─── mock 叶子 DOM/Canvas 模块，让真实 FluidEffect + lifecycleImpl 跑通 ───
 vi.mock('@/modules/fluid/effect/canvasLayout', () => ({
+    ANIMATION_DELAYS: [0, -5, -10, -15],
     createCanvasGrid: vi.fn((container: HTMLElement) => {
         const wrapper = document.createElement('div');
         wrapper.className = 'fluid-effect-wrapper';
@@ -31,14 +32,21 @@ vi.mock('@/modules/fluid/effect/canvasLayout', () => ({
         grid.wrapper.parentNode?.removeChild(grid.wrapper);
     }),
 }));
-vi.mock('@/modules/fluid/effect/svgFilter', () => ({
-    mountSvgFilter: vi.fn(() => ({
-        svg: document.createElement('div'),
-        feTurbulence: { setAttribute: vi.fn() },
-        feDisplacementMap: { setAttribute: vi.fn() },
-    })),
-    unmountSvgFilter: vi.fn(),
-}));
+// 纯函数（computeFilterRegion 等）保留真实实现，只 mock 涉及 DOM 的挂载
+vi.mock('@/modules/fluid/effect/svgFilter', async importOriginal => {
+    const actual =
+        await importOriginal<typeof import('@/modules/fluid/effect/svgFilter')>();
+    return {
+        ...actual,
+        mountSvgFilter: vi.fn(() => ({
+            svg: document.createElement('div'),
+            feTurbulence: { setAttribute: vi.fn() },
+            feDisplacementMap: { setAttribute: vi.fn() },
+            feImage: null,
+        })),
+        unmountSvgFilter: vi.fn(),
+    };
+});
 vi.mock('@/modules/fluid/effect/imageSource', () => ({
     drawImageToCanvasGrid: vi.fn(),
     loadImageFromUrl: vi.fn((_url: string, cb: (img: HTMLImageElement) => void) => {

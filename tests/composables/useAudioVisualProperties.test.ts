@@ -16,8 +16,11 @@ const { mockRuntime, mockAudioVisualizer } = vi.hoisted(() => {
     const mockAudioVisualizer = {
         set: vi.fn(),
     };
+    // 控制器接口：audiovisualizer('set', prop, value)（惰性创建后重放）
     const mockWallpaper = {
-        getAudioVisualizer: vi.fn(() => mockAudioVisualizer),
+        audiovisualizer: vi.fn((method: string, prop: string, value: unknown) => {
+            if (method === 'set') mockAudioVisualizer.set(prop, value);
+        }),
     };
     const mockRuntime = {
         param: null as Record<string, unknown> | null,
@@ -39,7 +42,7 @@ beforeEach(() => {
     setActivePinia(createPinia());
     debugLogger.clearLogs();
     mockAudioVisualizer.set.mockClear();
-    mockRuntime.wallpaper.getAudioVisualizer.mockClear();
+    mockRuntime.wallpaper.audiovisualizer.mockClear();
     mockRuntime.param = { showCircle: false, PolygonAngle: 0, Polygon: 0, rotationcopy: 0 };
     mockRuntime.PWLineParam = { showLine: false };
 });

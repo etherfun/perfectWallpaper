@@ -45,10 +45,10 @@ export default defineConfig({
         rollupOptions: {
             output: {
                 extend: true,
-                // Keep external so Node-only deps never enter the bundle
-                // (matches existing esbuild external list)
             },
-            external: ['express', 'systeminformation'],
+            // 注意：不要在 IIFE lib 构建里配置 external——外部依赖会被渲染为
+            // 裸全局变量引用，运行时直接 ReferenceError（曾误配 express/
+            // systeminformation，二者在 src 中并无引用）
         },
         chunkSizeWarningLimit: 600,
     },

@@ -21,7 +21,7 @@
 import * as motion from './motion';
 import * as render from './render';
 import type { Direction, MoveOutMode, Particle, ParticlesOptions, ShapeType } from './types';
-import { DEFAULTS } from './types';
+import { DEFAULTS, MAX_PARTICLES } from './types';
 
 export class NativeParticles {
     private canvas!: HTMLCanvasElement;
@@ -142,6 +142,7 @@ export class NativeParticles {
     }
 
     private initParticlesArray(): void {
+        this.number = Math.min(this.number, MAX_PARTICLES);
         this.particlesArray = motion.initParticlesArray(
             this.number,
             this.canvasWidth,
@@ -208,19 +209,16 @@ export class NativeParticles {
         const animate = (): void => {
             this.updateParticlesArray();
             this.context.clearRect(0, 0, this.canvasWidth, this.canvasHeight);
-            for (let i = 0; i < this.particlesArray.length; i++) {
-                render.drawParticles(this.context, this.currantCanvas, this.particlesArray[i]!);
-                if (this.linkEnable) {
-                    render.drawLine(
-                        this.context,
-                        this.particlesArray,
-                        i,
-                        this.linkDistance,
-                        this.linkWidth,
-                        this.linkColor,
-                        this.linkOpacity
-                    );
-                }
+            render.drawParticlesBatched(this.context, this.currantCanvas, this.particlesArray);
+            if (this.linkEnable) {
+                render.drawAllLines(
+                    this.context,
+                    this.particlesArray,
+                    this.linkDistance,
+                    this.linkWidth,
+                    this.linkColor,
+                    this.linkOpacity
+                );
             }
             this.timer = requestAnimationFrame(animate);
         };
@@ -233,7 +231,8 @@ export class NativeParticles {
     }
 
     addParticles(num: number): void {
-        this.addParticlesInternal(num);
+        // 上限保护：连线开启时距离检查是 O(n²)，数量失控会拖垮帧率
+        this.addParticlesInternal(Math.min(num, MAX_PARTICLES));
     }
 
     particlesImage(imgSrc: string, blnDefault?: string): void {

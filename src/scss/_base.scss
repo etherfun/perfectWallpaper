@@ -97,6 +97,9 @@ canvas {
     pointer-events: none;
     user-select: none;
     background-color: $color-black;
+    // 自定义背景图（--app-loading-* 由 useLoadingOverlayProperties 运行时写入）
+    background-size: cover;
+    background-position: center;
     transition: opacity 0.3s ease;
 
     // Hidden state (fade out then remove)
@@ -119,7 +122,13 @@ canvas {
 
     // "完美壁纸" label
     &__text {
-        font-family: '等线 Light', 'Microsoft YaHei Light', 'PingFang SC', sans-serif;
+        font-family: var(
+            --app-loading-font,
+            '等线 Light',
+            'Microsoft YaHei Light',
+            'PingFang SC',
+            sans-serif
+        );
         font-size: 14px;
         letter-spacing: 6px;
         color: rgba(255, 255, 255, 0.5);

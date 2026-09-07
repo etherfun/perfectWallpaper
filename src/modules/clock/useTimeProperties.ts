@@ -1,5 +1,5 @@
 import { useConfigStore } from '@/stores/config';
-import { applyGlass } from '@/tokens/glass.tokens';
+import { applyGlass, buildAcrylicShadow } from '@/tokens/glass.tokens';
 import { registerDeferred } from '@/utils/deferredScheduler';
 import { applyShowHide, syncElementHeightToCssVar } from '@/utils/dom';
 import { elements } from '@/utils/elementManager';
@@ -132,6 +132,16 @@ export function useTimeProperties(properties: WallpaperProperties, FirstLoad: bo
     if (properties.oclock_bluryakeli) {
         patch.oclock_bluryakeli = properties.oclock_bluryakeli.value;
         applyGlass('clock', { blurYakeli: `${properties.oclock_bluryakeli.value}px` });
+    }
+
+    // 背景阴影（独立于全局亚克力覆盖；关闭时删除变量回退 SCSS 默认）
+    if (properties.oclock_shadow_show || properties.oclock_shadow_strength) {
+        const show = properties.oclock_shadow_show?.value ?? store.oclock_shadow_show ?? false;
+        const strength =
+            properties.oclock_shadow_strength?.value ?? store.oclock_shadow_strength ?? 50;
+        if (properties.oclock_shadow_show) patch.oclock_shadow_show = show;
+        if (properties.oclock_shadow_strength) patch.oclock_shadow_strength = strength;
+        applyGlass('clock', { boxShadow: show ? buildAcrylicShadow(strength) : null });
     }
 
     if (properties.datetransparency) {

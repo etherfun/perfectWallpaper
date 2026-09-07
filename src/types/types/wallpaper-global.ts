@@ -15,6 +15,8 @@ export interface WallpaperPropertiesGlobal {
     wallpaper_updata_open_on_update?: { value: boolean };
     debugger_copy?: { value: boolean };
     fontSetting?: { value: string };
+    loadingFont?: { value: string };
+    loadingText?: { value: string };
     global_yakeli_enabled?: { value: boolean };
     global_yakelicolor?: { value: string };
     global_yakeli?: { value: number };
@@ -32,6 +34,8 @@ export interface WallpaperPropertiesGlobal {
     odate_yakelicolor?: { value: string };
     odate_yakeli?: { value: number };
     odate_bluryakeli?: { value: number };
+    odate_shadow_show?: { value: boolean };
+    odate_shadow_strength?: { value: number };
     DateX?: { value: number };
     DateY?: { value: number };
     DateSize?: { value: number };
@@ -65,6 +69,8 @@ export interface WallpaperPropertiesGlobal {
     oclock_yakelicolor?: { value: string };
     oclock_yakeli?: { value: number };
     oclock_bluryakeli?: { value: number };
+    oclock_shadow_show?: { value: boolean };
+    oclock_shadow_strength?: { value: number };
 
     // 樱花相关
     showSakura?: { value: boolean };
@@ -90,6 +96,8 @@ export interface WallpaperPropertiesGlobal {
     player_control_yakelicolor?: { value: string };
     player_control_yakeli?: { value: number };
     player_control_bluryakeli?: { value: number };
+    player_control_shadow_show?: { value: boolean };
+    player_control_shadow_strength?: { value: number };
     player_control_thumbnail_size?: { value: number };
     player_control_size?: { value: number };
     player_control_thumbnail_size_value?: { value: number };
@@ -157,6 +165,8 @@ export interface WallpaperPropertiesGlobal {
     hitokoto_yakeli?: { value: number };
     hitokoto_yakelicolor?: { value: string };
     hitokoto_bluryakeli?: { value: number };
+    hitokoto_shadow_show?: { value: boolean };
+    hitokoto_shadow_strength?: { value: number };
     hitokoto_sizeX_show?: { value: boolean };
 
     // 天气显示相关
@@ -178,6 +188,8 @@ export interface WallpaperPropertiesGlobal {
     weather_yakeli?: { value: number };
     weather_yakelicolor?: { value: string };
     weather_bluryakeli?: { value: number };
+    weather_shadow_show?: { value: boolean };
+    weather_shadow_strength?: { value: number };
     weather_timetransparency?: { value: number };
     weather_roundedcorners?: { value: number };
     weather_size?: { value: number };
@@ -195,4 +207,9 @@ export interface WallpaperPropertiesGlobal {
     weather_hourly_precip?: { value: boolean };
     weather_hourly_dew?: { value: boolean };
     weather_hourly_windlv?: { value: boolean };
+
+    // 天气特效（彩蛋）
+    weather_fx_enabled?: { value: boolean };
+    weather_fx_density?: { value: number };
+    weather_fx_fullscreen?: { value: boolean };
 }

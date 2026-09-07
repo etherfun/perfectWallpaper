@@ -62,6 +62,7 @@ function createEmptyWeatherData(): WeatherData {
         sunrise: '',
         sunset: '',
         moonphase: '',
+        moonphaseValue: -1,
         cloud: '',
         vis: '',
         dew: '',
@@ -144,7 +145,7 @@ export const useWeatherStore = defineStore('weather', () => {
     const hourlyValues = computed(() => {
         const field = currentHourlyField.value;
         const d = data.sevenHourlyData;
-        let values: string[] = [];
+        let values: string[];
         let suffix = '';
         switch (field) {
             case 'pop':

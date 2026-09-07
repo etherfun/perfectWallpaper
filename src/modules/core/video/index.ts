@@ -3,6 +3,7 @@
 // 拆分说明：共享状态 → ./state，服务器交互 → ./server，
 // 播放列表逻辑与对外 API 保留在本文件。对外 API 与拆分前完全一致。
 
+import { debugLogger } from '../../../utils/logger';
 import { applyPlayerStateUI } from '../../player_control';
 import {
     controlExternalPlayer,
@@ -260,7 +261,7 @@ export function TogglePlayPause(): void {
 export function pauseBuiltInPlayer(): void {
     if (!myAudio.paused) {
         myAudio.pause();
-        console.log('[Built-in Player] Paused due to external media source');
+        debugLogger.info('[Built-in Player] Paused due to external media source');
     }
 }
 
@@ -273,7 +274,7 @@ export function resumeBuiltInPlayer(): void {
             // Ignore autoplay errors
         });
         runtimeStore.updatePlayerInfo({ playerState: 1 });
-        console.log('[Built-in Player] Resumed after external media stopped');
+        debugLogger.info('[Built-in Player] Resumed after external media stopped');
     }
 }
 
@@ -298,6 +299,6 @@ export function shouldBuiltInPlayerPlay(): boolean {
 export function setExternalMediaActive(active: boolean): void {
     if (runtimeStore.playerInfo.externalMediaActive !== active) {
         runtimeStore.updatePlayerInfo({ externalMediaActive: active });
-        console.log(`[Video] externalMediaActive changed to: ${active}`);
+        debugLogger.info(`[Video] externalMediaActive changed to: ${active}`);
     }
 }

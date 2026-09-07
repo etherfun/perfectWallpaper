@@ -1,5 +1,5 @@
 import { useConfigStore } from '@/stores/config';
-import { applyGlass } from '@/tokens/glass.tokens';
+import { applyGlass, buildAcrylicShadow } from '@/tokens/glass.tokens';
 import { registerDeferred } from '@/utils/deferredScheduler';
 import { applyShowHide, setShowWidth, syncElementHeightToCssVar } from '@/utils/dom';
 import { elements } from '@/utils/elementManager';
@@ -108,6 +108,17 @@ export function useCountdownProperties(
         patch.countdown_bluryakeli = properties.countdown_bluryakeli.value;
         patch.first_load_countdown = false;
         applyGlass('countdown', { blurYakeli: `${properties.countdown_bluryakeli.value}px` });
+    }
+
+    // 背景阴影（独立于全局亚克力覆盖；关闭时删除变量回退 SCSS 默认）
+    if (properties.countdown_shadow_show || properties.countdown_shadow_strength) {
+        const show =
+            properties.countdown_shadow_show?.value ?? store.countdown_shadow_show ?? false;
+        const strength =
+            properties.countdown_shadow_strength?.value ?? store.countdown_shadow_strength ?? 50;
+        if (properties.countdown_shadow_show) patch.countdown_shadow_show = show;
+        if (properties.countdown_shadow_strength) patch.countdown_shadow_strength = strength;
+        applyGlass('countdown', { boxShadow: show ? buildAcrylicShadow(strength) : null });
     }
 
     if (properties.countdown_timetransparency) {

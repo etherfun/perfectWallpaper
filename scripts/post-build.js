@@ -45,9 +45,7 @@ const npmAssets = [
 // HTML path replacements for dist
 const htmlPathReplacements = [
     // [original, replacement]
-    ['./dist/style/', './'],
     ['./dist/', './'],
-    ['dist/style/', './'],
     ['dist/', './'],
     ['src/source/', 'source/'],
 ];
@@ -83,87 +81,22 @@ async function copyDirectory(src, dest, force = false) {
 }
 
 /**
- * Strip legacy widget markup from the processed HTML.
+ * 清理历史构建的陈旧产物。
  *
- * Phase 1 design left 8 legacy widget shells in index.html (clock, oDate,
- * countdown, weather, player_control, system-monitor, dockbar, hitokoto,
- * picture_info) that the imperative propertyHandlers populate at runtime.
- * The Vue wrappers in src/components/ ALSO render equivalents inside
- * #app-root, producing two stacked #clock / #oDate / etc. elements that
- * fight for the same screen position.
- *
- * Phase 8+: Vue fully takes over. We strip the legacy shells so the
- * compiled dist/index.html contains only:
- *   - background containers + audio/video + 7 canvas elements
- *   - sakura shader scripts
- *   - weather tooltip shells + alert template (used by Vue Weather.vue)
- *   - #app-root (Vue mount target)
+ * vite emptyOutDir=false 且 post-build 从不清理 dist，早前构建的残留
+ * （过期 sourcemap、Vite 从组件 <style> 抽取出的 style.css）会一直
+ * 残留并随壁纸一起分发。只删除已知的构建输出，不碰用户维护的目录
+ * （update/、source/、perfectwall-server/ 等）。
  */
-function stripLegacyWidgets(html) {
-    const ids = [
-        'clock', 'countdown', 'oDate',
-        'hitokoto',
-    ];
-    let out = html;
-    for (const id of ids) {
-        out = stripBalancedWidget(out, id);
-    }
-    return out;
-}
-
-/**
- * 找到 <div id="X"> ... </div> 整块并移除。
- *
- * 旧版用非贪婪正则 `<div id="X"[^>]*>[\s\S]*?</div>`，在嵌套 DOM 上
- * 只匹配到第一个 </div> 就停止，导致留下撕裂的内层节点
- * （例如 #player_control > .background > .thumbnail-wrap 被剥离后，
- * .info-container / .aubar-wrapper 变成了 <body> 的孤儿直接子节点，
- * 破坏了 DOM 结构）。
- *
- * 这个版本用括号匹配算法：扫描整个块，平衡 <div> vs </div> 数量，
- * 找到使深度归零的 </div>，删除整块。
- */
-function stripBalancedWidget(html, id) {
-    const openRe = new RegExp(`<div\\s+id="${id}"[^>]*>`, 'i');
-    const m = openRe.exec(html);
-    if (!m) return html;
-
-    const startIdx = m.index;
-    let depth = 0;
-    let i = startIdx;
-    while (i < html.length) {
-        // 跳过 HTML 注释
-        if (html.startsWith('<!--', i)) {
-            const end = html.indexOf('-->', i);
-            if (end === -1) break;
-            i = end + 3;
-            continue;
+function cleanStaleOutputs() {
+    const staleFiles = ['bundle.js.map', 'style.css'];
+    for (const name of staleFiles) {
+        const target = path.join(distDir, name);
+        if (fs.existsSync(target)) {
+            fs.rmSync(target);
+            console.log(`  Removed stale output: ${name}`);
         }
-        const nextLt = html.indexOf('<', i);
-        if (nextLt === -1) break;
-        const nextGt = html.indexOf('>', nextLt);
-        if (nextGt === -1) break;
-        const tag = html.substring(nextLt, nextGt + 1);
-        const tagLower = tag.toLowerCase();
-        if (tagLower.startsWith('<div') && !tag.endsWith('/>')) {
-            depth++;
-        } else if (tagLower.startsWith('</div>')) {
-            depth--;
-            if (depth === 0) {
-                // 跳过尾部空白直到换行
-                let end = nextGt + 1;
-                while (
-                    end < html.length &&
-                    (html[end] === ' ' || html[end] === '\t' || html[end] === '\n' || html[end] === '\r')
-                ) {
-                    end++;
-                }
-                return html.substring(0, startIdx) + html.substring(end);
-            }
-        }
-        i = nextGt + 1;
     }
-    return html;
 }
 
 async function processHtml() {
@@ -177,7 +110,6 @@ async function processHtml() {
     for (const [original, replacement] of htmlPathReplacements) {
         content = content.replaceAll(original, replacement);
     }
-    content = stripLegacyWidgets(content);
     // Hide the <audio> fallback "music note" icon that some browsers render
     // when <audio> has no src attribute. The audio element is still functional
     // (player_control.ts uses it for streaming) — just visually hidden.
@@ -186,7 +118,7 @@ async function processHtml() {
         '<audio id="myAudio" autoplay loop style="display:none"></audio>',
     );
     fs.writeFileSync(destHtml, content);
-    console.log(`  Processed: index.html (legacy widgets stripped)`);
+    console.log(`  Processed: index.html`);
 }
 
 async function copyAssets() {
@@ -283,6 +215,7 @@ async function main() {
     if (!fs.existsSync(distDir)) {
         fs.mkdirSync(distDir, { recursive: true });
     }
+    cleanStaleOutputs();
     await compileScss();
     await rewriteBundlePaths();
     await copyAssets();

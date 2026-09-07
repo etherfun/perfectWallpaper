@@ -2,7 +2,7 @@
  * Version module - Version update manager and markdown utilities
  */
 
-export { VERSION_HISTORY_PROMISE, versionConfig, type VersionHistoryEntry } from './config';
+export { getVersionHistoryPromise, versionConfig, type VersionHistoryEntry } from './config';
 export { versionManager } from './manager';
 export { SimpleMarkdown } from './simple-markdown';
 
@@ -20,7 +20,8 @@ const config = useConfigStore();
 const versionManagerInstance = new versionManager();
 runtimeStore.versionManager = versionManagerInstance;
 
-// 暴露 SimpleMarkdown 到全局作用域
+// 暴露 SimpleMarkdown 到全局作用域——simple-markdown 解析产物包含
+// onclick="SimpleMarkdown.copyLink(this)" 内联调用，运行时必需，勿删
 window.SimpleMarkdown = SimpleMarkdown;
 
 // 新版本自动弹的唯一入口：等 WE 首帧属性推送完成（update_init_complete）

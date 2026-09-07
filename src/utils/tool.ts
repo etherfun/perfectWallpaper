@@ -132,18 +132,11 @@ export function fetch_with_retry(
     return new Promise((resolve, reject) => {
         const attempt = (retryCount: number) => {
             fetch(url, options)
-                .then(async response => {
+                .then(response => {
                     if (!response.ok) {
-                        const errorMsg =
-                            typeof window.get_i18n_text === 'function'
-                                ? String(
-                                      await window.get_i18n_text(
-                                          window.error_get_weather_data || 'error_get_weather_data'
-                                      )
-                                  )
-                                : '获取天气数据失败';
+                        // window.get_i18n_text 从未被赋值（原 i18n 分支为死代码）
                         debugLogger.warn('Get weather failed');
-                        throw new Error(`${errorMsg} HTTP ${response.status}`);
+                        throw new Error(`获取天气数据失败 HTTP ${response.status}`);
                     }
                     return response;
                 })

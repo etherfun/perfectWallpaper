@@ -8,7 +8,11 @@
  */
 
 const GRID_COUNT = 4;
-const ANIMATION_DELAYS = [0, -5, -10, -15] as const;
+/**
+ * 2x2 网格的旋转相位（秒，负值 = 启动时动画已进行相应时长）。
+ * 由 rotationDriver 消费（JS 驱动旋转），canvasLayout 不再写内联 delay。
+ */
+export const ANIMATION_DELAYS = [0, -5, -10, -15] as const;
 const WRAPPER_CLASS = 'fluid-effect-wrapper';
 const WRAPPER_FULLSCREEN_CLASS = 'fullscreen';
 const RECT_CLASS = 'fluid-effect-rect';
@@ -72,7 +76,6 @@ export function createCanvasGrid(
             dy: (Math.random() * 2 - 1) * amp,
         });
 
-        canvas.style.animationDelay = `${ANIMATION_DELAYS[i]}s`;
         rect.appendChild(canvas);
     }
 
@@ -112,7 +115,10 @@ export function layoutCanvasGrid(
     const canvasSize = viewSize * 0.707;
 
     const displaySize = Math.max(1, Math.round(canvasSize));
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    // dpr 封顶 1.0：画布内容是"小图放大切片 + 位移滤镜 + 双重模糊"，
+    // 高频细节在进入显示前就已被破坏，更高 backing 分辨率纯属浪费——
+    // HiDPI（Windows 125%/150% 缩放）下省 2.25x 显存与滤镜填充率
+    const dpr = 1;
 
     for (let x = 0; x <= 1; x++) {
         for (let y = 0; y <= 1; y++) {

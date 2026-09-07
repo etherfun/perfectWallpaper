@@ -22,9 +22,11 @@
 -->
 <template>
     <!-- 樱花 canvas — 从 index.html 迁移至此处 (Phase 7) -->
+    <!-- #sakura（WebGL，preserveDrawingBuffer）直接作为显示画布 -->
     <!-- v-show 由 Vue 响应式控制 display，比命令式 DOM 操作更可靠 -->
-    <canvas ref="sakuraRef" id="sakura" style="visibility: hidden;" v-show="config.showSakura"></canvas>
-    <canvas ref="sakuraShowRef" id="sakurashow" v-show="config.showSakura"></canvas>
+    <canvas ref="sakuraRef" id="sakura" v-show="config.showSakura"></canvas>
+    <!-- #sakurashow 仅作隐藏的快照缓冲（removesakura 一次性写入），永久隐藏 -->
+    <canvas ref="sakuraShowRef" id="sakurashow" style="display: none;"></canvas>
     <!-- GLSL shader scripts 保留在 index.html — Vue SFC 编译器无法处理 script 标签内的 GLSL 内容 -->
 </template>
 

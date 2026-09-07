@@ -31,7 +31,8 @@ $duration-pulse: 1.5s;
 $duration-fade: 0.5s;
 
 // Animation keyframes list (for reference)
+// （fluid-block-rotate / fluid-container-rotate 已删：流体旋转改为 JS 驱动）
 $keyframes-list:
-    spin, pulse, borderGlowInset, scroll, fluid-block-rotate, fluid-container-rotate, slideInOut,
+    spin, pulse, borderGlowInset, scroll, slideInOut,
     gentle-float, pulse-glow, fade-in, pulse-dot, countdown-pulse, countdown-warning-pulse,
-    fadeInUp, precip-text-pulse, loading-spin, loading-glow, loading-blink;
+    fadeInUp, precip-text-pulse, precip-value-rise, loading-spin, loading-glow, loading-blink;

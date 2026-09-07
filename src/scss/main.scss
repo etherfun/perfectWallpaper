@@ -21,6 +21,7 @@
 @use 'picture-info';
 @use 'weather';
 @use 'weather-tooltip';
+@use 'weather-fx';
 @use 'fluid-effect';
 @use 'modals';
 @use 'scrollbar';
@@ -28,3 +29,4 @@
 @use 'sysmon';
 @use 'sysmon-cards';
 @use 'dockbar';
+@use 'fullscreen-lyrics';

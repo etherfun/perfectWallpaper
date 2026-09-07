@@ -20,8 +20,20 @@ import {
     unmountCanvasGrid,
 } from './canvasLayout';
 import { drawImageToCanvasGrid, loadImageFromUrl } from './imageSource';
+import {
+    type BakedNoiseTexture,
+    bakeNoiseTexture,
+    computeNoiseTextureSize,
+} from './noiseTexture';
 import { setAnimationPlayState } from './playbackState';
-import { mountSvgFilter, unmountSvgFilter } from './svgFilter';
+import { type RotationDriver,startFluidRotationDriver } from './rotationDriver';
+import {
+    applyFilterGeometry,
+    computeFilterRegion,
+    mountSvgFilter,
+    type SvgFilterBundle,
+    unmountSvgFilter,
+} from './svgFilter';
 
 /**
  * 渲染器类 - 创建基于 SVG 滤镜和 Canvas 的流体变形效果
@@ -45,6 +57,16 @@ export class FluidEffect2Renderer {
     private _cachedOctaves: number = -1;
     private _cachedScale: number = -1;
     private resizeHandler: (() => void) | null = null;
+    private _resizeRafId: number | null = null;
+    /** 滤镜节点集合（feImage 烘焙路径 / feTurbulence 降级路径） */
+    private _bundle: SvgFilterBundle | null = null;
+    /** 最近一次测得的容器尺寸，filter region 与噪声烘焙的基准 */
+    private _containerWidth = 0;
+    private _containerHeight = 0;
+    /** JS 旋转驱动（替代 CSS 动画，30fps 节流滤镜输入变化） */
+    private _rotationDriver: RotationDriver | null = null;
+    /** setPlayState 的内存标志（当前无外部调用方，暂停主走 body.paused 轮询） */
+    private _playStatePlaying = true;
 
     constructor(container: HTMLElement, options: FluidEffectOptions = {}) {
         this.container = container;
@@ -70,10 +92,23 @@ export class FluidEffect2Renderer {
     private init(): void {
         debugLogger.info('[FluidEffect2] 流体效果初始化中...');
         try {
-            const filterBundle = mountSvgFilter(this.options);
-            this.svg = filterBundle.svg;
-            this.feTurbulence = filterBundle.feTurbulence;
-            this.feDisplacementMap = filterBundle.feDisplacementMap;
+            // 先测容器尺寸：filter region 与噪声烘焙的覆盖范围都以此为准。
+            // 容器尚未布局时 rect 为 0，region 计算退化为 10% 封顶，onResize 修正。
+            const rect = this.container.getBoundingClientRect();
+            this._containerWidth = rect.width;
+            this._containerHeight = rect.height;
+
+            // 噪声场烘焙：静态纹理替代每帧的 feTurbulence 程序化计算；
+            // 烘焙失败（无 2D 上下文等）自动降级回在线计算路径
+            const bundle = mountSvgFilter(this.options, {
+                width: this._containerWidth,
+                height: this._containerHeight,
+                noise: this.bakeNoise(this._containerWidth, this._containerHeight),
+            });
+            this._bundle = bundle;
+            this.svg = bundle.svg;
+            this.feTurbulence = bundle.feTurbulence;
+            this.feDisplacementMap = bundle.feDisplacementMap;
 
             this.grid = createCanvasGrid(
                 this.container,
@@ -82,17 +117,96 @@ export class FluidEffect2Renderer {
                 this.options.fullscreen
             );
 
-            this.resizeHandler = () => this.onResize();
+            // JS 旋转驱动：canvas 旋转是滤镜的输入，其变化频率决定滤镜链与
+            // backdrop-filter 的重跑频率。30fps 节流把这两项每帧开销减半。
+            // 暂停信号 = body.paused class（WE 暂停时由 player_control 切换）
+            this._rotationDriver = startFluidRotationDriver(
+                this.grid.rect,
+                this.grid.canvases,
+                () => !this._playStatePlaying || document.body.classList.contains('paused')
+            );
+
+            // resize 事件用 rAF 合并：拖拽窗口时一帧只处理一次，
+            // 与 canvasLayout.ts 注释的"上层已防抖"语义保持一致
+            this.resizeHandler = () => {
+                if (this._resizeRafId !== null) return;
+                this._resizeRafId = requestAnimationFrame(() => {
+                    this._resizeRafId = null;
+                    this.onResize();
+                });
+            };
             window.addEventListener('resize', this.resizeHandler);
             this.onResize();
-            debugLogger.info('[FluidEffect2] 流体效果初始化完成');
+            debugLogger.info(
+                `[FluidEffect2] 流体效果初始化完成（噪声${
+                    bundle.feImage ? '烘焙纹理' : '在线计算（降级）'
+                }）`
+            );
         } catch (error) {
             debugLogger.error('FluidEffect2 初始化出错', { error });
         }
     }
 
+    /** 按当前参数烘焙噪声纹理；失败返回 null（调用方降级） */
+    private bakeNoise(width: number, height: number): BakedNoiseTexture | null {
+        const region = computeFilterRegion(width, height, this.options.displacementScale);
+        const coverageW = Math.max(1, region.px.width);
+        const coverageH = Math.max(1, region.px.height);
+        return bakeNoiseTexture({
+            coverageWidth: coverageW,
+            coverageHeight: coverageH,
+            textureSize: computeNoiseTextureSize(
+                Math.max(coverageW, coverageH),
+                this.options.turbulenceFrequency,
+                this.options.turbulenceOctaves
+            ),
+            baseFrequency: this.options.turbulenceFrequency,
+            octaves: this.options.turbulenceOctaves,
+            seed: this.options.turbulenceSeed,
+        });
+    }
+
+    /**
+     * 参数/尺寸变化后重烘焙噪声并同步 feImage（模块内缓存会跳过未变的组合）。
+     * reseed=true 时随机换 seed（换图时刷新噪声场）。
+     * 降级路径下仅同步 feTurbulence 的 seed。
+     */
+    private refreshNoise(reseed: boolean): void {
+        const bundle = this._bundle;
+        if (!bundle) return;
+        if (reseed) {
+            this.options.turbulenceSeed = (Math.random() * 1000) | 0;
+        }
+        if (bundle.feImage) {
+            const baked = this.bakeNoise(this._containerWidth, this._containerHeight);
+            if (baked) {
+                applyFilterGeometry(
+                    bundle,
+                    this._containerWidth,
+                    this._containerHeight,
+                    this.options.displacementScale,
+                    baked.url
+                );
+            }
+            return;
+        }
+        if (reseed) {
+            this.feTurbulence?.setAttribute('seed', String(this.options.turbulenceSeed));
+        }
+    }
+
     private onResize(): void {
         if (!this.grid) return;
+
+        // 容器尺寸变化 → filter region 与噪声覆盖范围同步（烘焙 key 变化时重烘）。
+        // 放在 displaySize 早退之前：宽/高变化但 max 边未变时画布布局不动，
+        // 噪声 region 仍需跟随。
+        const rect = this.container.getBoundingClientRect();
+        if (rect.width !== this._containerWidth || rect.height !== this._containerHeight) {
+            this._containerWidth = rect.width;
+            this._containerHeight = rect.height;
+            this.refreshNoise(false);
+        }
 
         const { displaySize, dpr } = layoutCanvasGrid(
             this.grid,
@@ -132,9 +246,8 @@ export class FluidEffect2Renderer {
 
         drawImageToCanvasGrid(this.grid.contexts, this.grid.canvases, image, this._lastDisplaySize);
 
-        if (this.feTurbulence) {
-            this.feTurbulence.setAttribute('seed', String((Math.random() * 1000) | 0));
-        }
+        // 换图时随机刷新噪声场（烘焙路径重烘焙；降级路径在 refreshNoise 内 set seed）
+        this.refreshNoise(true);
     }
 
     setSourceFromUrl(url: string): void {
@@ -148,6 +261,17 @@ export class FluidEffect2Renderer {
         this._cachedScale = scale;
         this.options.displacementScale = scale;
         this.feDisplacementMap.setAttribute('scale', String(scale));
+        // region 随位移量收紧/放宽；噪声覆盖范围变化触发重烘焙
+        if (this._bundle) {
+            applyFilterGeometry(
+                this._bundle,
+                this._containerWidth,
+                this._containerHeight,
+                scale,
+                null
+            );
+            this.refreshNoise(false);
+        }
     }
 
     start(): void {
@@ -171,6 +295,7 @@ export class FluidEffect2Renderer {
     setPlayState(playing: boolean): void {
         if (this.playState === playing) return;
         this.playState = playing;
+        this._playStatePlaying = playing;
         if (this.grid) {
             setAnimationPlayState(this.grid.rect, this.grid.canvases, playing);
         }
@@ -201,6 +326,8 @@ export class FluidEffect2Renderer {
             this._cachedFreq = v;
             this.options.turbulenceFrequency = v;
             this.feTurbulence?.setAttribute('baseFrequency', String(v));
+            // 频率变化 → 纹理内频率换算变化，重烘焙
+            this.refreshNoise(false);
         }
 
         if (
@@ -211,6 +338,8 @@ export class FluidEffect2Renderer {
             this._cachedOctaves = v;
             this.options.turbulenceOctaves = v;
             this.feTurbulence?.setAttribute('numOctaves', String(v));
+            // 八度变化 → 最高倍频变化，纹理尺寸与内容都变，重烘焙
+            this.refreshNoise(false);
         }
 
         if (
@@ -221,6 +350,17 @@ export class FluidEffect2Renderer {
             this._cachedScale = v;
             this.options.displacementScale = v;
             this.feDisplacementMap?.setAttribute('scale', String(v));
+            // region 收紧/放宽 + 噪声覆盖范围同步
+            if (this._bundle) {
+                applyFilterGeometry(
+                    this._bundle,
+                    this._containerWidth,
+                    this._containerHeight,
+                    v,
+                    null
+                );
+                this.refreshNoise(false);
+            }
         }
 
         if (newOptions.canvasDisplacementAmplitude !== undefined) {
@@ -246,13 +386,26 @@ export class FluidEffect2Renderer {
             }
         }
 
-        // 合并剩余未显式处理的字段（turbulenceSeed/fullscreen 等低频项）
-        if (newOptions.turbulenceSeed !== undefined) this.options.turbulenceSeed = newOptions.turbulenceSeed;
+        // 合并剩余未显式处理的字段（fullscreen 等低频项）；seed 变化刷新噪声场
+        if (newOptions.turbulenceSeed !== undefined) {
+            if (this.options.turbulenceSeed !== newOptions.turbulenceSeed) {
+                this.options.turbulenceSeed = newOptions.turbulenceSeed;
+                this.refreshNoise(false);
+            }
+        }
         if (newOptions.fullscreen !== undefined) this.options.fullscreen = newOptions.fullscreen;
     }
 
     destroy(): void {
         this.stop();
+
+        this._rotationDriver?.stop();
+        this._rotationDriver = null;
+
+        if (this._resizeRafId !== null) {
+            cancelAnimationFrame(this._resizeRafId);
+            this._resizeRafId = null;
+        }
 
         if (this.resizeHandler) {
             window.removeEventListener('resize', this.resizeHandler);
@@ -267,6 +420,7 @@ export class FluidEffect2Renderer {
 
         this.grid = null;
         this.svg = null;
+        this._bundle = null;
         this.feTurbulence = null;
         this.feDisplacementMap = null;
         this.currentImage = null;

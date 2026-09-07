@@ -80,19 +80,19 @@ describe('useSakuraProperties', () => {
         expect(mockSakuraModule.setAnimating).toHaveBeenCalledWith(false);
     });
 
-    test('sakuratransparency /100 → store + canvas style.opacity', () => {
+    test('sakuratransparency /100 → store + 显示画布 style.opacity', () => {
         const store = useConfigStore();
-        // provide a real canvas so the getContext path runs
+        // 透明度应用在显示画布 #sakura 上（#sakurashow 已是隐藏快照缓冲）
         const canvas = document.createElement('canvas');
-        canvas.id = 'sakurashow';
+        canvas.id = 'sakura';
         document.body.appendChild(canvas);
         // Override elementManager to expose this canvas
-        (mockElements as { sakurashow: HTMLCanvasElement | undefined }).sakurashow = canvas;
+        (mockElements as { sakura: HTMLCanvasElement | undefined }).sakura = canvas;
         useSakuraProperties({ sakuratransparency: { value: 50 } } as never, false);
         expect(store.sakura_transparency).toBeCloseTo(0.5);
         expect(canvas.style.opacity).toBe('0.5');
         document.body.removeChild(canvas);
-        (mockElements as { sakurashow: HTMLCanvasElement | undefined }).sakurashow = undefined;
+        (mockElements as { sakura: HTMLCanvasElement | undefined }).sakura = undefined;
     });
 
     test('sakurabackground + sakurabackcolor + sakurareverse passthrough', () => {

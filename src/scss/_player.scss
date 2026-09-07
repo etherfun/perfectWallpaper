@@ -35,6 +35,7 @@
         );
         backdrop-filter: blur(calc(var(--player-blur-yakeli) * var(--player-yakeli-enabled)));
         text-shadow: 0 0 20px rgba(var(--player-blur-color), var(--player-blur-enabled));
+        box-shadow: var(--player-box-shadow, none);
 
         .thumbnail-wrap {
             z-index: 5;

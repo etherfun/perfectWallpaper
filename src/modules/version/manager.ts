@@ -13,12 +13,12 @@ import { globalT, i18n } from '@/utils/i18n';
 import { escapeHtml } from '@/utils/string';
 
 import {
-    VERSION_HISTORY_PROMISE,
+    getVersionHistoryPromise,
     versionConfig,
     type VersionHistoryEntry,
 } from './config';
-import { SimpleMarkdown } from './simple-markdown';
 import { buildGithubImageUrl } from './imageSource';
+import { SimpleMarkdown } from './simple-markdown';
 import { useVersionStore, type VersionListItem } from './store';
 
 // 惰性访问：避免模块顶层无 Pinia 调用（测试/非 App 场景会报错）
@@ -141,8 +141,8 @@ export class versionManager {
         // 先把内容准备好，是否自动弹出由外层调用方决定。
         this.initializing = true;
         try {
-            // 加载版本历史（幂等：VERSION_HISTORY_PROMISE 单例）
-            versionConfig.VERSION_HISTORY = await VERSION_HISTORY_PROMISE;
+            // 加载版本历史（幂等：getVersionHistoryPromise 惰性单例）
+            versionConfig.VERSION_HISTORY = await getVersionHistoryPromise();
 
             // 填充响应式状态（原 createModalHTML + fillModalContent）
             this.fillModalContent();
@@ -162,7 +162,9 @@ export class versionManager {
             try {
                 this.createFallbackModal();
                 this.isInitialized = true;
-            } catch {}
+            } catch {
+                // 兜底弹窗也失败时无更多补救手段，保持静默
+            }
         } finally {
             this.initializing = false;
         }
@@ -449,7 +451,7 @@ export class versionManager {
         if (!this.isInitialized) {
             this.initializing = true;
             try {
-                versionConfig.VERSION_HISTORY = await VERSION_HISTORY_PROMISE;
+                versionConfig.VERSION_HISTORY = await getVersionHistoryPromise();
                 this.fillModalContent();
                 this.isInitialized = true;
             } catch (error) {

@@ -10,6 +10,11 @@ export type GlassTokens = {
     blurColor?: [number, number, number];
     roundedCorners?: number;
     height?: string;
+    /**
+     * 背景阴影（box-shadow 值）。独立于全局亚克力覆盖：
+     * string 写入、null 删除（回退 SCSS 默认）、undefined 不动
+     */
+    boxShadow?: string | null;
 };
 
 const GLASS_PREFIXES = [
@@ -37,6 +42,11 @@ const componentTokenCache = new Map<string, GlassTokens>();
 
 export function applyGlass(prefix: string, tokens: GlassTokens): void {
     const body = document.body.style;
+    // 背景阴影独立于全局亚克力覆盖：即使覆盖生效也即时落盘，
+    // 保证各组件自己的阴影设置在覆盖开启期间仍可即时预览
+    if (tokens.boxShadow !== undefined) {
+        writeBoxShadow(prefix, tokens.boxShadow);
+    }
     // 若全局覆盖生效，除 global 前缀外，所有组件写入被全局值拦截
     const overridden = globalOverride !== null && prefix !== 'global';
     if (!overridden) {
@@ -51,6 +61,13 @@ export function applyGlass(prefix: string, tokens: GlassTokens): void {
     componentTokenCache.set(prefix, merged);
 }
 
+/** 写入/删除单个前缀的 box-shadow 变量（null = 删除，回退 SCSS 默认值） */
+function writeBoxShadow(prefix: string, value: string | null): void {
+    const body = document.body.style;
+    if (value === null) body.removeProperty(`--${prefix}-box-shadow`);
+    else body.setProperty(`--${prefix}-box-shadow`, value);
+}
+
 /** 把令牌对象写为 body 上的 CSS 变量 */
 function writeGlassVars(prefix: string, g: GlassTokens): void {
     const body = document.body.style;
@@ -62,6 +79,7 @@ function writeGlassVars(prefix: string, g: GlassTokens): void {
     if (g.blurColor) body.setProperty(`--${prefix}-blur-color`, g.blurColor.join(','));
     if (g.roundedCorners !== undefined) body.setProperty(`--${prefix}-roundedcorners`, String(g.roundedCorners));
     if (g.height !== undefined) body.setProperty(`--${prefix}-height`, g.height);
+    if (g.boxShadow !== undefined) writeBoxShadow(prefix, g.boxShadow);
 }
 
 /**
@@ -132,6 +150,16 @@ export function applyGlobalGlassOverride(
 /** 供调试：当前是否全局覆盖 */
 export function isGlobalGlassOverridden(): boolean {
     return globalOverride !== null;
+}
+
+/**
+ * 由强度（WE 滑条 0..100）计算背景阴影 box-shadow 值。
+ * 形状固定 0 8px 24px，透明度映射 0..0.75，超界钳制。
+ */
+export function buildAcrylicShadow(strength: number): string {
+    const clamped = Math.min(Math.max(strength, 0), 100);
+    const alpha = (clamped / 100) * 0.75;
+    return `0 8px 24px rgba(0, 0, 0, ${alpha.toFixed(3)})`;
 }
 
 export function applyPictureInfoTokens(tokens: Partial<GlassTokens> & { visible?: boolean }): void {

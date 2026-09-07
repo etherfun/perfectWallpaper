@@ -11,7 +11,7 @@
 -->
 
 <template>
-    <div id="weather" v-show="ui.visible">
+    <div id="weather" ref="weatherRootRef" v-show="ui.visible">
         <div class="weather-container">
             <!-- 加载 / 错误状态 -->
             <div v-if="ui.loading" class="weather-loading">{{ $t('weather_loading') }}</div>
@@ -69,9 +69,8 @@
                                 class="weather-info-item visibility"
                                 id="weatherVisibility"
                             >
-                                {{ $t('weather_visibility_label') }}{{ data.vis }}{{
-                                    unit.vis || 'km'
-                                }}
+                                {{ $t('weather_visibility_label') }}{{ data.vis
+                                }}{{ unit.vis || 'km' }}
                             </div>
                         </div>
                         <!-- 详情行 -->
@@ -93,7 +92,16 @@
                                 class="weather-detail-item moonphase"
                                 id="weatherMoonphase"
                             >
-                                {{ data.moonphase }}
+                                <svg
+                                    v-if="moonPreviewPath"
+                                    class="moonphase-preview"
+                                    viewBox="0 0 100 100"
+                                    aria-hidden="true"
+                                >
+                                    <circle class="moon-dark" cx="50" cy="50" r="48" />
+                                    <path class="moon-lit" :d="moonPreviewPath" />
+                                </svg>
+                                <span>{{ data.moonphase }}</span>
                             </div>
                         </div>
                         <!-- 空气质量 / 预警行 -->
@@ -116,18 +124,27 @@
                                             v-for="a in alertItems"
                                             :key="a.alert"
                                             class="weather-alert-item"
-                                            :style="{ color: `rgb(${a.color})`, fontWeight: 'bold', marginRight: '10px' }"
+                                            :style="{
+                                                color: `rgb(${a.color})`,
+                                                fontWeight: 'bold',
+                                                marginRight: '10px',
+                                            }"
                                             :data-id="a.ids.join(',')"
                                             @mouseenter="onAlertEnter($event, a.alert)"
                                             @mousemove="onAlertMove"
                                             @mouseleave="onAlertLeave"
-                                        >{{ a.alert }}</span>
+                                            >{{ a.alert }}</span
+                                        >
                                     </div>
                                 </div>
                             </div>
                         </div>
                         <!-- 降水/温度切换容器 -->
-                        <div v-if="showPrecip" class="weather-precip-container" id="weatherPrecipContainer">
+                        <div
+                            v-if="showPrecip"
+                            class="weather-precip-container"
+                            id="weatherPrecipContainer"
+                        >
                             <div
                                 class="precip-label"
                                 id="weatherPrecipLabel"
@@ -143,6 +160,7 @@
                                         v-for="(t, i) in hourlyTimes"
                                         :key="'t' + i"
                                         class="precip-time-cell"
+                                        :class="{ hovered: hoveredIndex === i }"
                                         @mouseenter="onHourlyEnter($event, i)"
                                         @mousemove="onHourlyMove"
                                         @mouseleave="onHourlyLeave"
@@ -155,13 +173,18 @@
                                         v-for="(v, i) in displayedValues"
                                         :key="'v' + i"
                                         :class="[
+                                            'precip-value-cell',
                                             displayedCellClass,
+                                            { hovered: hoveredIndex === i },
                                             valuesPhase === 'out'
                                                 ? 'fade-out'
                                                 : valuesPhase === 'in'
                                                   ? 'fade-in'
                                                   : '',
                                         ]"
+                                        @mouseenter="onHourlyEnter($event, i)"
+                                        @mousemove="onHourlyMove"
+                                        @mouseleave="onHourlyLeave"
                                     >
                                         {{ v }}
                                     </span>
@@ -169,11 +192,7 @@
                             </div>
                         </div>
                         <!-- 每日提示 -->
-                        <div
-                            v-if="tip"
-                            class="weather-tip"
-                            id="weatherTip"
-                        >
+                        <div v-if="tip" class="weather-tip" id="weatherTip">
                             {{ tip }}
                         </div>
                     </div>
@@ -207,7 +226,9 @@
                         </div>
                         <div class="tooltip-event">
                             <div class="event-severity">
-                                <span class="text">{{ $t(`weather_alert_severity_${a.level}`) || a.level }}</span>
+                                <span class="severity-badge">{{
+                                    $t(`weather_alert_severity_${a.level}`) || a.level
+                                }}</span>
                             </div>
                             <div class="event-timing">
                                 <span class="start" data-i18n="weather_alert_start_time">
@@ -221,17 +242,28 @@
                         </div>
                     </div>
                     <div class="tooltip-icon">
-                        <template v-if="isIconUrl(alertIconCode(a))"><img :src="alertIconCode(a)" alt="" /></template>
-                        <template v-else><span class="tooltip-icon-svg" v-html="alertIconSvg(alertIconCode(a))"></span></template>
+                        <template v-if="isIconUrl(alertIconCode(a))"
+                            ><img :src="alertIconCode(a)" alt=""
+                        /></template>
+                        <template v-else
+                            ><span
+                                class="tooltip-icon-svg"
+                                v-html="alertIconSvg(alertIconCode(a))"
+                            ></span
+                        ></template>
                     </div>
                 </div>
                 <div class="tooltip-headline">{{ a.title }}</div>
                 <div class="tooltip-description">{{ a.description }}</div>
                 <div class="tooltip-criteria">{{ a.criteria }}</div>
                 <div v-if="a.instruction" class="tooltip-instructions">
-                    <strong data-i18n="weather_alert_action">{{ $t('weather_alert_action') }}</strong>
+                    <strong data-i18n="weather_alert_action">{{
+                        $t('weather_alert_action')
+                    }}</strong>
                     <ol>
-                        <li v-for="(line, li) in a.instruction.split('\n')" :key="li">{{ line }}</li>
+                        <li v-for="(line, li) in a.instruction.split('\n')" :key="li">
+                            {{ line }}
+                        </li>
                     </ol>
                 </div>
                 <div class="tooltip-source">{{ a.source }}</div>
@@ -253,64 +285,84 @@
                     <div id="pIconImg" class="icon-box" v-html="hourlyIconSvg"></div>
                     <div>
                         <div class="big-temp" id="pTemp">
-                            {{ data.sevenHourlyData.Temps[hourlyTip.index] || '--' }}{{ unit.temp || '℃' }}
-                        </div>
-                        <div class="popup-sub" id="pText">
-                            {{ data.sevenHourlyData.Texts[hourlyTip.index] }}
+                            {{ data.sevenHourlyData.Temps[hourlyTip.index] || '--'
+                            }}{{ unit.temp || '℃' }}
                         </div>
                     </div>
                 </div>
             </div>
             <div>
+                <!-- 标题行：所悬停时次 + 现象（气温在左侧大字展示，不重复） -->
+                <div class="popup-header">
+                    <span class="popup-time">{{
+                        data.sevenHourlyData.Times[hourlyTip.index] || '--:--'
+                    }}</span>
+                    <span class="popup-cond">{{
+                        data.sevenHourlyData.Texts[hourlyTip.index] ||
+                        $t('weather_tooltip_default_weather')
+                    }}</span>
+                </div>
                 <div class="details-grid">
                     <div class="detail-item">
-                        <div class="detail-label" data-i18n="weather_tooltip_relative_humidity">相对湿度</div>
+                        <div class="detail-label">
+                            {{ $t('weather_tooltip_relative_humidity') }}
+                        </div>
                         <div class="detail-value" id="pHumidity">
-                            {{ data.sevenHourlyData.Humidities[hourlyTip.index] || '--' }}%
+                            {{ data.sevenHourlyData.Humidities[hourlyTip.index] || '--'
+                            }}<span class="detail-unit">%</span>
                         </div>
                     </div>
                     <div class="detail-item">
-                        <div class="detail-label" data-i18n="weather_tooltip_precipitation_rate">降水率 / 降水量</div>
+                        <div class="detail-label">
+                            {{ $t('weather_tooltip_precipitation_rate') }}
+                        </div>
                         <div class="detail-value" id="pPrecip">
-                            {{ data.sevenHourlyData.Pops[hourlyTip.index] || '--' }} /
-                            {{ data.sevenHourlyData.Precips[hourlyTip.index] || '--' }}mm
+                            {{ data.sevenHourlyData.Pops[hourlyTip.index] || '--'
+                            }}<span class="detail-unit">%</span> /
+                            {{ data.sevenHourlyData.Precips[hourlyTip.index] || '--'
+                            }}<span class="detail-unit">mm</span>
                         </div>
                     </div>
                     <div class="detail-item">
-                        <div class="detail-label" data-i18n="weather_tooltip_pressure">气压</div>
+                        <div class="detail-label">{{ $t('weather_tooltip_pressure') }}</div>
                         <div class="detail-value" id="pPressure">
-                            {{ data.sevenHourlyData.Pressures[hourlyTip.index] || '--' }}hPa
+                            {{ data.sevenHourlyData.Pressures[hourlyTip.index] || '--'
+                            }}<span class="detail-unit">hPa</span>
                         </div>
                     </div>
                     <div class="detail-item">
-                        <div class="detail-label" data-i18n="weather_tooltip_cloud_cover">云量</div>
+                        <div class="detail-label">{{ $t('weather_tooltip_cloud_cover') }}</div>
                         <div class="detail-value" id="pClouds">
-                            {{ data.sevenHourlyData.Clouds[hourlyTip.index] || '--' }}%
+                            {{ data.sevenHourlyData.Clouds[hourlyTip.index] || '--'
+                            }}<span class="detail-unit">%</span>
                         </div>
                     </div>
                     <div class="detail-item">
-                        <div class="detail-label" data-i18n="weather_tooltip_dew_point">露点</div>
+                        <div class="detail-label">{{ $t('weather_tooltip_dew_point') }}</div>
                         <div class="detail-value" id="pDew">
-                            {{ data.sevenHourlyData.Dews[hourlyTip.index] || '--' }}°C
+                            {{ data.sevenHourlyData.Dews[hourlyTip.index] || '--'
+                            }}<span class="detail-unit">°C</span>
                         </div>
                     </div>
                     <div class="detail-item">
-                        <div class="detail-label" data-i18n="weather_tooltip_wind_direction">风向 / 角度</div>
+                        <div class="detail-label">{{ $t('weather_tooltip_wind_direction') }}</div>
                         <div class="detail-value" id="pWindDir">
                             {{ data.sevenHourlyData.Winds[hourlyTip.index] || '--' }} /
-                            {{ data.sevenHourlyData.Wind360s[hourlyTip.index] || '--' }}°
+                            {{ data.sevenHourlyData.Wind360s[hourlyTip.index] || '--'
+                            }}<span class="detail-unit">°</span>
                         </div>
                     </div>
                     <div class="detail-item">
-                        <div class="detail-label" data-i18n="weather_tooltip_wind_level">风力等级</div>
+                        <div class="detail-label">{{ $t('weather_tooltip_wind_level') }}</div>
                         <div class="detail-value" id="pWindLv">
                             {{ data.sevenHourlyData.WindLvs[hourlyTip.index] || '--' }}
                         </div>
                     </div>
                     <div class="detail-item">
-                        <div class="detail-label" data-i18n="weather_tooltip_wind_speed">风速</div>
+                        <div class="detail-label">{{ $t('weather_tooltip_wind_speed') }}</div>
                         <div class="detail-value" id="pWindSpeed">
-                            {{ data.sevenHourlyData.WindSpeeds[hourlyTip.index] || '--' }} m/s
+                            {{ data.sevenHourlyData.WindSpeeds[hourlyTip.index] || '--'
+                            }}<span class="detail-unit">m/s</span>
                         </div>
                     </div>
                 </div>
@@ -344,9 +396,16 @@ import {
     API_YIKETIANQI,
     EMPTY_ICON_CODE,
 } from './constants';
+import { resolveWeatherScene } from './effects/conditions';
+import {
+    setWeatherFxEnabled,
+    setWeatherFxDensity,
+    setWeatherFxTarget,
+    setWeatherScene,
+} from './effects/weatherFx';
 import { getIconSvg, iconSvgPath } from './icons';
 import { useWeatherStore } from './store';
-import { formatTime } from './utils';
+import { formatTime, moonPhaseLitPath } from './utils';
 import { tooltipPosition } from './tooltipPosition';
 
 const config = useConfigStore();
@@ -379,6 +438,8 @@ const showVisibility = computed(() => API_WITH_VISIBILITY.includes(api.value));
 const showDetailRow = computed(() => API_WITH_DETAIL.includes(api.value));
 const showCloud = computed(() => API_WITH_CLOUD.includes(api.value));
 const showMoonphase = computed(() => API_WITH_MOON.includes(api.value));
+// 月相预览：按周期值（0=新月，0.5=满月）绘制亮面；未知值 path 为空则只显示文字
+const moonPreviewPath = computed(() => moonPhaseLitPath(data.value.moonphaseValue ?? -1));
 const showAirRow = computed(() => API_WITH_AIR.includes(api.value));
 const showPrecip = computed(() => API_WITH_PRECIP.includes(api.value));
 
@@ -462,8 +523,9 @@ const hourlyIconSvg = computed(() => {
 });
 
 // 降水/温度切换（直接复用 store 的派生 + 本地动画状态）
-// 恢复旧版 precipToggle 的两段式动画：label 脉冲 + 数值 fade-out(150ms) → 换值 → fade-in(300ms)
-// store 侧仅做布尔翻转与 350ms 防抖，视图侧用本地 displayedValues / displayedCellClass 延迟换值以保留动画
+// 两段式替换动画：label 脉冲 + 数值 fade-out(0.25s 上浮淡出) → 完全隐藏后换值 →
+// fade-in(0.25s 自下方上浮就位，见 _weather.scss .precip-value-cell / precip-value-rise)
+// store 侧仅做布尔翻转与防抖，视图侧用本地 displayedValues / displayedCellClass 延迟换值以保留动画
 const precipLabel = computed(() => store.precipLabel);
 const precipLabelKey = computed(() => store.precipLabelKey);
 const precipDisplayType = computed(() => store.precipDisplayType);
@@ -477,19 +539,24 @@ const valuesPhase = ref<'idle' | 'out' | 'in'>('idle');
 const displayedValues = ref<string[]>([...store.hourlyValues]);
 const displayedCellClass = ref<string>(store.precipCellClass);
 
-// 非切换引起的数据刷新（如首次加载）直接同步，不走动画
+// 非切换引起的数据刷新（如首次加载）直接同步，不走动画。
+// 注意：字段切换时 hourlyValues（computed）也会变化，且本 watcher 先于下方
+// currentHourlyField watcher 执行，必须用 syncedField 识别并让位，否则数值会在
+// fade-out 前被直接换新，两段式过渡动画失效（表现为瞬间换值）。
+let syncedField = currentHourlyField.value;
 watch(
     () => store.hourlyValues,
     newVals => {
-        if (valuesPhase.value === 'idle' && !isLabelAnimating.value) {
-            displayedValues.value = [...newVals];
-            displayedCellClass.value = store.precipCellClass;
-        }
+        if (currentHourlyField.value !== syncedField) return;
+        if (valuesPhase.value !== 'idle' || isLabelAnimating.value) return;
+        displayedValues.value = [...newVals];
+        displayedCellClass.value = store.precipCellClass;
     },
     { deep: true }
 );
 
 watch(currentHourlyField, () => {
+    syncedField = currentHourlyField.value;
     if (!data.value.sevenHourlyData?.Times?.length) {
         displayedValues.value = [...store.hourlyValues];
         displayedCellClass.value = store.precipCellClass;
@@ -499,32 +566,44 @@ watch(currentHourlyField, () => {
     valuesPhase.value = 'out';
     const nextValues = [...store.hourlyValues];
     const nextClass = store.precipCellClass;
+    // 换值必须等 fade-out 完全走完（SCSS .precip-value-cell.fade-out 0.25s），
+    // 提前换文本会看到“先变字、再补上浮”；260ms 留出定时器抖动余量
     window.setTimeout(() => {
         displayedValues.value = nextValues;
         displayedCellClass.value = nextClass;
         valuesPhase.value = 'in';
         window.setTimeout(() => {
             valuesPhase.value = 'idle';
+            // 动画期间被跳过的数据刷新在这里兜底同步
+            displayedValues.value = [...store.hourlyValues];
+            displayedCellClass.value = store.precipCellClass;
         }, 300);
-    }, 150);
+    }, 260);
     window.setTimeout(() => {
         isLabelAnimating.value = false;
     }, 300);
 });
 
 // ===== 模板驱动 tooltip 状态 =====
-const alertTip = ref<{ show: boolean; pos: { left: string; top: string }; alerts: typeof data.value.weatherAlert }>(
-    { show: false, pos: { left: '0px', top: '0px' }, alerts: [] }
-);
+const alertTip = ref<{
+    show: boolean;
+    pos: { left: string; top: string };
+    alerts: typeof data.value.weatherAlert;
+}>({ show: false, pos: { left: '0px', top: '0px' }, alerts: [] });
 const hourlyTip = ref<{ show: boolean; pos: { left: string; top: string }; index: number }>({
     show: false,
     pos: { left: '0px', top: '0px' },
     index: -1,
 });
+// 降水/温度轮播条：悬停列高亮（时间格 + 同列数值格联动）
+const hoveredIndex = ref(-1);
 
 let alertHideTimer: number | null = null;
 function onAlertEnter(e: MouseEvent, name: string): void {
-    if (alertHideTimer) { clearTimeout(alertHideTimer); alertHideTimer = null; }
+    if (alertHideTimer) {
+        clearTimeout(alertHideTimer);
+        alertHideTimer = null;
+    }
     if (name === '' || name === '一切正常') return;
     const matched = data.value.weatherAlert.filter(a => a.alert === name);
     // 旧链路在 mouseenter 时同步驱动图标 fetch 并在 then 中 innerHTML；
@@ -565,6 +644,7 @@ function onAlertLeave(): void {
     }, 250);
 }
 function onHourlyEnter(e: MouseEvent, i: number): void {
+    hoveredIndex.value = i;
     const svg = data.value.sevenHourlyData.Icons[i];
     if (svg !== undefined && !alertIconCache.value[svg]) {
         void getIconSvg(iconSvgPath(svg, true)).then(s => {
@@ -582,6 +662,65 @@ function onHourlyMove(e: MouseEvent): void {
     hourlyTip.value.pos = tooltipPosition(e, hourlyTooltipRef.value);
 }
 function onHourlyLeave(): void {
+    hoveredIndex.value = -1;
     hourlyTip.value.show = false;
 }
+
+// ===== 天气彩蛋特效（统一场景引擎驱动） =====
+// 季节/昼夜在数据刷新时重估（各 API 自动刷新间隔 15~60min，足够及时）
+const fxLatitude = computed(() => {
+    const n = parseFloat(address.value.latitude);
+    return Number.isFinite(n) ? n : null;
+});
+const fxScene = computed(() => resolveWeatherScene(data.value, new Date(), fxLatitude.value));
+
+// 显示目标：默认限制在天气面板区域内，勾选"全屏显示"后覆盖全屏
+const weatherRootRef = useTemplateRef<HTMLElement>('weatherRootRef');
+watch(
+    [() => config.weather_fx_fullscreen, weatherRootRef],
+    ([fullscreen, el]) => {
+        setWeatherFxTarget(fullscreen ? 'fullscreen' : 'panel', el ?? null);
+    },
+    { immediate: true, flush: 'post' }
+);
+
+watch(
+    fxScene,
+    scene => {
+        if (config.weather_fx_enabled === false || !ui.value.visible) {
+            setWeatherScene(null);
+        } else {
+            setWeatherScene(scene);
+        }
+    },
+    { immediate: true }
+);
+
+watch(
+    () => config.weather_fx_enabled,
+    enabled => {
+        setWeatherFxEnabled(enabled !== false);
+        if (enabled !== false && ui.value.visible) setWeatherScene(fxScene.value);
+    },
+    { immediate: true }
+);
+
+watch(
+    () => config.weather_fx_density,
+    density => {
+        if (typeof density === 'number') setWeatherFxDensity(density);
+    },
+    { immediate: true }
+);
+
+watch(
+    () => ui.value.visible,
+    visible => {
+        if (!visible) {
+            setWeatherScene(null);
+        } else if (config.weather_fx_enabled !== false) {
+            setWeatherScene(fxScene.value);
+        }
+    }
+);
 </script>

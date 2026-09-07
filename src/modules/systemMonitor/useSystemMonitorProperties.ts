@@ -1,6 +1,6 @@
 ﻿import { getSystemMonitor, initSystemMonitor, updateConfig } from '@/modules/systemMonitor';
 import { useConfigStore } from '@/stores/config';
-import { applyGlass } from '@/tokens/glass.tokens';
+import { applyGlass, buildAcrylicShadow } from '@/tokens/glass.tokens';
 import { elements } from '@/utils/elementManager';
 import { debugLogger } from '@/utils/logger';
 
@@ -13,6 +13,9 @@ const DISPLAY_MODES: Array<'none' | 'text' | 'bar' | 'curve'> = ['none', 'text',
 const BAR_LAYOUTS: Array<'horizontal' | 'vertical'> = ['horizontal', 'vertical'];
 /** WE 下拉索引 → 位置 映射表（sysmon_position 取值 0~1） */
 const MONITOR_POSITIONS: Array<'left' | 'right'> = ['left', 'right'];
+
+// 背景阴影状态（sysmon 与 yakeli 一致不入 config store，靠模块级状态在多次推送间合并值）
+const sysmonShadow = { show: false, strength: 50 };
 
 /**
  * Handle auto-start setting change.
@@ -187,6 +190,16 @@ export function useSystemMonitorProperties(
 
     if (properties.sysmon_roundedcorners) {
         applyGlass('sysmon', { roundedCorners: properties.sysmon_roundedcorners.value });
+    }
+
+    // 背景阴影（独立于全局亚克力覆盖；关闭时删除变量回退 SCSS 默认）
+    if (properties.sysmon_shadow_show || properties.sysmon_shadow_strength) {
+        if (properties.sysmon_shadow_show) sysmonShadow.show = properties.sysmon_shadow_show.value;
+        if (properties.sysmon_shadow_strength)
+            sysmonShadow.strength = properties.sysmon_shadow_strength.value;
+        applyGlass('sysmon', {
+            boxShadow: sysmonShadow.show ? buildAcrylicShadow(sysmonShadow.strength) : null,
+        });
     }
 
     if (properties.sysmon_display_style) {

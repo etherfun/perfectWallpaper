@@ -6,7 +6,8 @@ import type { WallpaperProperties } from '../../../types/types';
 import type { ConfigStore } from './types';
 
 /**
- * 应用音频可视化参数（通过 wallpaper.getAudioVisualizer() 下发）
+ * 应用音频可视化参数（通过 wallpaper.audiovisualizer('set', ...) 下发；
+ * 控制器惰性创建，未创建时参数被缓冲，创建后重放）
  */
 export function applyAudioProperties(
     properties: WallpaperProperties,
@@ -16,47 +17,47 @@ export function applyAudioProperties(
 ): void {
     if (properties.audio_amplitude) {
         patch.audio_amplitude = properties.audio_amplitude.value;
-        w?.getAudioVisualizer()?.set('amplitude', properties.audio_amplitude.value);
+        w?.audiovisualizer('set', 'amplitude', properties.audio_amplitude.value);
     }
 
     if (properties.audio_decline) {
         patch.audio_decline = properties.audio_decline.value;
-        w?.getAudioVisualizer()?.set('decline', properties.audio_decline.value / 100);
+        w?.audiovisualizer('set', 'decline', properties.audio_decline.value / 100);
     }
 
     if (properties.audio_isRing) {
         patch.audio_is_ring = properties.audio_isRing.value;
-        w?.getAudioVisualizer()?.set('isRing', properties.audio_isRing.value);
+        w?.audiovisualizer('set', 'isRing', properties.audio_isRing.value);
     }
 
     if (properties.audio_isStaticRing) {
         patch.audio_is_static_ring = properties.audio_isStaticRing.value;
-        w?.getAudioVisualizer()?.set('isStaticRing', properties.audio_isStaticRing.value);
+        w?.audiovisualizer('set', 'isStaticRing', properties.audio_isStaticRing.value);
     }
 
     if (properties.audio_isInnerRing) {
         patch.audio_is_inner_ring = properties.audio_isInnerRing.value;
-        w?.getAudioVisualizer()?.set('isInnerRing', properties.audio_isInnerRing.value);
+        w?.audiovisualizer('set', 'isInnerRing', properties.audio_isInnerRing.value);
     }
 
     if (properties.audio_isOuterRing) {
         patch.audio_is_outer_ring = properties.audio_isOuterRing.value;
-        w?.getAudioVisualizer()?.set('isOuterRing', properties.audio_isOuterRing.value);
+        w?.audiovisualizer('set', 'isOuterRing', properties.audio_isOuterRing.value);
     }
 
     if (properties.audio_radius) {
         patch.audio_radius = properties.audio_radius.value;
-        w?.getAudioVisualizer()?.set('radius', properties.audio_radius.value / 10);
+        w?.audiovisualizer('set', 'radius', properties.audio_radius.value / 10);
     }
 
     if (properties.audio_ringRotation) {
         patch.audio_ring_rotation = properties.audio_ringRotation.value;
-        w?.getAudioVisualizer()?.set('ringRotation', properties.audio_ringRotation.value);
+        w?.audiovisualizer('set', 'ringRotation', properties.audio_ringRotation.value);
     }
 
     if (properties.audio_opacity) {
         patch.audio_opacity = properties.audio_opacity.value;
-        w?.getAudioVisualizer()?.set('opacity', properties.audio_opacity.value / 100);
+        w?.audiovisualizer('set', 'opacity', properties.audio_opacity.value / 100);
     }
 
     if (properties.audio_color) {
@@ -64,7 +65,7 @@ export function applyAudioProperties(
             .split(' ')
             .map((c: string) => Math.ceil(parseFloat(c) * 255));
         patch.audio_color = c as [number, number, number];
-        w?.getAudioVisualizer()?.set('color', c);
+        w?.audiovisualizer('set', 'color', c);
     }
 
     if (properties.audio_shadowColor) {
@@ -72,77 +73,77 @@ export function applyAudioProperties(
             .split(' ')
             .map((c: string) => Math.ceil(parseFloat(c) * 255));
         patch.audio_shadow_color = c as [number, number, number];
-        w?.getAudioVisualizer()?.set('shadowColor', c);
+        w?.audiovisualizer('set', 'shadowColor', c);
     }
 
     if (properties.audio_shadowBlur) {
         patch.audio_shadow_blur = properties.audio_shadowBlur.value;
-        w?.getAudioVisualizer()?.set('shadowBlur', properties.audio_shadowBlur.value);
+        w?.audiovisualizer('set', 'shadowBlur', properties.audio_shadowBlur.value);
     }
 
     if (properties.audio_offsetX) {
         patch.audio_offset_x = properties.audio_offsetX.value;
-        w?.getAudioVisualizer()?.set('offsetX', properties.audio_offsetX.value / 100);
+        w?.audiovisualizer('set', 'offsetX', properties.audio_offsetX.value / 100);
     }
 
     if (properties.audio_offsetY) {
         patch.audio_offset_y = properties.audio_offsetY.value;
-        w?.getAudioVisualizer()?.set('offsetY', properties.audio_offsetY.value / 100);
+        w?.audiovisualizer('set', 'offsetY', properties.audio_offsetY.value / 100);
     }
 
     if (properties.audio_isClickOffset) {
         patch.audio_is_click_offset = properties.audio_isClickOffset.value;
-        w?.getAudioVisualizer()?.set('isClickOffset', properties.audio_isClickOffset.value);
+        w?.audiovisualizer('set', 'isClickOffset', properties.audio_isClickOffset.value);
     }
 
     if (properties.audio_isLineTo) {
         patch.audio_is_line_to = properties.audio_isLineTo.value;
-        w?.getAudioVisualizer()?.set('isLineTo', properties.audio_isLineTo.value);
+        w?.audiovisualizer('set', 'isLineTo', properties.audio_isLineTo.value);
     }
 
     if (properties.audio_firstPoint) {
         patch.audio_first_point = properties.audio_firstPoint.value;
-        w?.getAudioVisualizer()?.set('firstPoint', properties.audio_firstPoint.value);
+        w?.audiovisualizer('set', 'firstPoint', properties.audio_firstPoint.value);
     }
 
     if (properties.audio_secondPoint) {
         patch.audio_second_point = properties.audio_secondPoint.value;
-        w?.getAudioVisualizer()?.set('secondPoint', properties.audio_secondPoint.value);
+        w?.audiovisualizer('set', 'secondPoint', properties.audio_secondPoint.value);
     }
 
     if (properties.audio_pointNum) {
         patch.audio_point_num = properties.audio_pointNum.value;
-        w?.getAudioVisualizer()?.set('pointNum', properties.audio_pointNum.value);
+        w?.audiovisualizer('set', 'pointNum', properties.audio_pointNum.value);
     }
 
     if (properties.audio_distance) {
         patch.audio_distance = properties.audio_distance.value;
-        w?.getAudioVisualizer()?.set('distance', properties.audio_distance.value);
+        w?.audiovisualizer('set', 'distance', properties.audio_distance.value);
     }
 
     if (properties.audio_lineWidth) {
         patch.audio_line_width = properties.audio_lineWidth.value;
-        w?.getAudioVisualizer()?.set('lineWidth', properties.audio_lineWidth.value);
+        w?.audiovisualizer('set', 'lineWidth', properties.audio_lineWidth.value);
     }
 
     if (properties.audio_isBall) {
         patch.audio_is_ball = properties.audio_isBall.value;
-        w?.getAudioVisualizer()?.set('isBall', properties.audio_isBall.value);
+        w?.audiovisualizer('set', 'isBall', properties.audio_isBall.value);
     }
 
     if (properties.audio_ballSpacer) {
         patch.audio_ball_spacer = properties.audio_ballSpacer.value;
-        w?.getAudioVisualizer()?.set('ballSpacer', properties.audio_ballSpacer.value);
+        w?.audiovisualizer('set', 'ballSpacer', properties.audio_ballSpacer.value);
     }
 
     if (properties.audio_ballSize) {
         patch.audio_ball_size = properties.audio_ballSize.value;
-        w?.getAudioVisualizer()?.set('ballSize', properties.audio_ballSize.value);
+        w?.audiovisualizer('set', 'ballSize', properties.audio_ballSize.value);
     }
 
     if (properties.audio_ballRotation) {
         patch.audio_ball_rotation = properties.audio_ballRotation.value;
-        w?.getAudioVisualizer()?.set('ballRotation', properties.audio_ballRotation.value);
+        w?.audiovisualizer('set', 'ballRotation', properties.audio_ballRotation.value);
     }
 
     if (properties.audioSmoothEnabled) {

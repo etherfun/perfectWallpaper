@@ -1,10 +1,13 @@
 import { getDockBar, initDockBar } from '@/modules/dockbar';
 import { useConfigStore } from '@/stores/config';
-import { applyGlass } from '@/tokens/glass.tokens';
+import { applyGlass, buildAcrylicShadow } from '@/tokens/glass.tokens';
 import { elements } from '@/utils/elementManager';
 
 import { WallpaperProperties } from '../../types/types';
 import { logInitComplete } from '../../utils/helpers';
+
+// 背景阴影状态（dockbar 与 yakeli 一致不入 config store，靠模块级状态在多次推送间合并值）
+const dockbarShadow = { show: false, strength: 50 };
 
 /**
  * 处理 Dock 栏属性
@@ -89,6 +92,17 @@ export function useDockBarProperties(properties: WallpaperProperties, FirstLoad:
     if (properties.dockbar_roundedcorners) {
         dockbar.updateConfig({ roundedCorners: properties.dockbar_roundedcorners.value });
         applyGlass('dockbar', { roundedCorners: properties.dockbar_roundedcorners.value });
+    }
+
+    // 背景阴影（独立于全局亚克力覆盖；关闭时删除变量回退 SCSS 默认的原静态阴影）
+    if (properties.dockbar_shadow_show || properties.dockbar_shadow_strength) {
+        if (properties.dockbar_shadow_show)
+            dockbarShadow.show = properties.dockbar_shadow_show.value;
+        if (properties.dockbar_shadow_strength)
+            dockbarShadow.strength = properties.dockbar_shadow_strength.value;
+        applyGlass('dockbar', {
+            boxShadow: dockbarShadow.show ? buildAcrylicShadow(dockbarShadow.strength) : null,
+        });
     }
 
    // X轴位置

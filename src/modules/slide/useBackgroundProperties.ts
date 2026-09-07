@@ -2,7 +2,7 @@ import { ChangeAudioModel, ChangeVideoModel, updateMusicPlaylist } from '@/modul
 import { applyBackgroundStyle, changeBackground, shouldShow, TransitionSwith } from '@/modules/slide';
 import { useConfigStore } from '@/stores/config';
 import { WallpaperProperties } from '@/types/types';
-import { applyGlass, applyPictureInfoTokens } from '@/tokens/glass.tokens';
+import { applyGlass, applyPictureInfoTokens, buildAcrylicShadow } from '@/tokens/glass.tokens';
 import { applyVisibility } from '@/tokens/visibility.tokens';
 import { parseColorString } from '@/utils/color';
 import { registerDeferred } from '@/utils/deferredScheduler';
@@ -303,6 +303,19 @@ export function useBackgroundProperties(properties: WallpaperProperties, FirstLo
         patch.pictures_info_bluryakeli = blur;
         applyGlass('picture-info', { blurYakeli: `${blur}px` });
         patch.frist_picturesinfo = false;
+    }
+
+    // 背景阴影（独立于全局亚克力覆盖；关闭时删除变量回退 SCSS 默认）
+    if (properties.picturesinfo_shadow_show || properties.picturesinfo_shadow_strength) {
+        const show =
+            properties.picturesinfo_shadow_show?.value ?? store.pictures_info_shadow_show ?? false;
+        const strength =
+            properties.picturesinfo_shadow_strength?.value ??
+            store.pictures_info_shadow_strength ??
+            50;
+        if (properties.picturesinfo_shadow_show) patch.pictures_info_shadow_show = show;
+        if (properties.picturesinfo_shadow_strength) patch.pictures_info_shadow_strength = strength;
+        applyGlass('picture-info', { boxShadow: show ? buildAcrylicShadow(strength) : null });
     }
 
     if (properties.picturesinfo_timetransparency) {

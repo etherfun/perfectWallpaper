@@ -31,8 +31,8 @@ export const EMPTY_TIME_TEXT = '--:--';
 /** 降水/温度显示轮换间隔（ms） */
 export const PRECIP_TOGGLE_INTERVAL_MS = 20000;
 
-/** 降水/温度切换动画时长（ms） */
-export const PRECIP_TOGGLE_ANIM_MS = 350;
+/** 降水/温度切换动画时长（ms）：视图侧 fade-out 0.25s + fade-in 0.25s ≈ 0.56s（见 Weather.vue/_weather.scss） */
+export const PRECIP_TOGGLE_ANIM_MS = 600;
 
 /** 逐时轮播字段 */
 export const HOURLY_FIELD_KEYS = [

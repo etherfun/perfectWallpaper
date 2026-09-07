@@ -73,6 +73,8 @@ export interface WeatherData {
     sunrise: string;
     sunset: string;
     moonphase: string;
+    // 月相周期值 0~1（0=新月，0.5=满月），用于绘制月相预览；负数/缺省表示未知
+    moonphaseValue?: number;
     cloud: string;
     vis: string;
     dew: string;

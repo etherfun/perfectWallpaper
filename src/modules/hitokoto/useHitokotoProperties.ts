@@ -1,5 +1,5 @@
 import { useConfigStore } from '@/stores/config';
-import { applyGlass } from '@/tokens/glass.tokens';
+import { applyGlass, buildAcrylicShadow } from '@/tokens/glass.tokens';
 import { registerDeferred } from '@/utils/deferredScheduler';
 import { applyShowHide, setShowWidth, syncElementHeightToCssVar } from '@/utils/dom';
 import { elements } from '@/utils/elementManager';
@@ -118,6 +118,17 @@ export function useHitokotoProperties(
         const show = properties.hitokoto_yakeli_show.value;
         patch.hitokoto_yakeli_show = show;
         applyGlass('hitokoto', { yakeliEnabled: show });
+    }
+
+    // 背景阴影（独立于全局亚克力覆盖；关闭时删除变量回退 SCSS 默认）
+    if (properties.hitokoto_shadow_show || properties.hitokoto_shadow_strength) {
+        const show =
+            properties.hitokoto_shadow_show?.value ?? store.hitokoto_shadow_show ?? false;
+        const strength =
+            properties.hitokoto_shadow_strength?.value ?? store.hitokoto_shadow_strength ?? 50;
+        if (properties.hitokoto_shadow_show) patch.hitokoto_shadow_show = show;
+        if (properties.hitokoto_shadow_strength) patch.hitokoto_shadow_strength = strength;
+        applyGlass('hitokoto', { boxShadow: show ? buildAcrylicShadow(strength) : null });
     }
 
     if (properties.hitokoto_timetransparency) {

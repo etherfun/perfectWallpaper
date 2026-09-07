@@ -9,7 +9,7 @@
     - date_color_rhythm 为 true 时按 RAF 循环调整容器 hsl 颜色
 -->
 <template>
-    <div ref="container" id="oDate" :style="{ color: containerColor }">
+    <div ref="container" id="oDate">
         <div class="text">{{ dateText }}</div>
     </div>
 </template>
@@ -24,11 +24,11 @@ import { useConfigStore } from '@/stores/config';
 const config = useConfigStore();
 
 const container = ref<HTMLElement | null>(null);
-const containerColor = ref('');
+// 60fps 的颜色更新直写 DOM style，避免每帧触发组件重渲染
 useColorRhythm(
     () => config.date_color_rhythm,
     color => {
-        containerColor.value = color;
+        if (container.value) container.value.style.color = color;
     }
 );
 

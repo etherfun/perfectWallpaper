@@ -8,7 +8,7 @@
     - 午夜 0:0:0 时调用 getdate() 刷新日期（依赖 date.ts 模块）
 -->
 <template>
-    <div ref="container" id="clock" :style="{ color: containerColor }">
+    <div ref="container" id="clock">
         <div class="clock-block">
             <div class="min">{{ timeLabel }}</div>
             <div class="time-indicators" :style="indicatorsStyle">
@@ -22,7 +22,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 import { useColorRhythm } from '@/modules/core/useColorRhythm';
 import { useUpdateInterval } from '@/modules/core/useUpdateInterval';
@@ -31,16 +31,16 @@ import { useConfigStore } from '@/stores/config';
 const config = useConfigStore();
 
 const container = ref<HTMLElement | null>(null);
-const containerColor = ref('');
 
 /**
  * useColorRhythm 自动 watch config.time_color_rhythm，
  * enabled 时启动 RAF 循环应用 hsl 颜色，disabled 时清空。
+ * 60fps 的颜色更新直写 DOM style，避免每帧触发组件重渲染。
  */
 useColorRhythm(
     () => config.time_color_rhythm,
     color => {
-        containerColor.value = color;
+        if (container.value) container.value.style.color = color;
     }
 );
 
@@ -72,7 +72,20 @@ const indicatorsStyle = computed(() => {
     return {};
 });
 
-useUpdateInterval(1000, () => {
+// 时钟隐藏（show_time=false，CSS 隐藏）时停掉 1Hz 定时器，避免空转更新
+const { stop, restart } = useUpdateInterval(1000, () => {
     now.value = new Date();
 });
+
+watch(
+    () => config.show_time,
+    show => {
+        if (show) {
+            restart();
+        } else {
+            stop();
+        }
+    },
+    { immediate: true }
+);
 </script>

@@ -13,7 +13,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, watch } from 'vue';
 
-import { background2canvas } from '@/modules/rgb-effect/RGB';
+import { background2canvas, resumeRGB } from '@/modules/rgb-effect/RGB';
 import { useConfigStore } from '@/stores/config';
 
 const config = useConfigStore();
@@ -23,7 +23,8 @@ function render(src?: string | null, videoORimages?: boolean): void {
 }
 
 function onVisibilityChange(): void {
-    if (document.visibilityState === 'visible' && config.rgb_show) render(null, undefined);
+    // resumeRGB 内部做可见性/开关判断，并携带最近一次的视频模式参数
+    resumeRGB();
 }
 
 onMounted(() => document.addEventListener('visibilitychange', onVisibilityChange));

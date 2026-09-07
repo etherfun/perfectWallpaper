@@ -82,8 +82,8 @@ export function nextImage(rands: boolean): void {
     if (rands) {
         if (len === 1) { photoInfo.currentImg = list[0] ?? null; }
         else {
-            let next = cur;
             // 单次随机，避免 while 在 len=1 时的潜在死循环
+            let next: number;
             do { next = Math.floor(Math.random() * len); } while (next === cur && len > 1);
             photoInfo.currentImg = list[next] ?? null;
         }

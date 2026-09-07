@@ -168,6 +168,7 @@ export async function visualcrossing(
         ).toString(),
         wind: windDirectionToText(resNow.winddir),
         moonphase: globalT(MOON_PHASE_KEYS[Math.floor((today.moonphase + 0.0625) * 8) % 8] ?? 'weather_no_data'),
+        moonphaseValue: today.moonphase,
     };
 
     // 七小时预报

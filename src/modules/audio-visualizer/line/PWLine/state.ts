@@ -25,6 +25,11 @@ export const state: {
     originY: number;
     lineR: number;
     sw: number;
+    /** 彩虹模式固定色相时的 gradient 缓存（几何变化才重建） */
+    rainbowGradient: CanvasGradient | null;
+    gradX: number;
+    gradY: number;
+    gradR: number;
     hue1: number;
     hue2: number;
     hue3: number;
@@ -48,6 +53,11 @@ export const state: {
     originY: 0,
     lineR: 0,
     sw: 0,
+    rainbowGradient: null,
+    // NaN 使首次几何比较必然失败，强制构建首个 gradient
+    gradX: NaN,
+    gradY: NaN,
+    gradR: NaN,
     hue1: 0,
     hue2: 25,
     hue3: 50,

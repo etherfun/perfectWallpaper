@@ -1,7 +1,7 @@
 /**
  * 播放器底部的音频可视化（条形 / 折线两种模式）。
  *
- * 每次调用 `pc_aubar()` 会重置 canvas 尺寸并启动一个
+ * 每次调用 `pc_aubar()` 会先作废旧的可视化循环（代数令牌）再启动新的
  * requestAnimationFrame 循环；当 `aubarstop` 被置 true、
  * 或可视化被关闭、或播放器停止时自动退出。
  */
@@ -14,6 +14,52 @@ const runtimeStore = useRuntimeStore();
 
 import { AUDIO_BAR_COUNT } from '../constants';
 import { PLAYER_STATE } from '../types';
+
+/**
+ * 可视化循环的代数令牌。pc_aubar 每次启动都会递增；
+ * 旧代数的循环在下一帧检测到换代后直接退出。
+ * 若只依赖 aubarstop 标志，新调用把它重置为 false 会让旧链永不退出，
+ * 媒体事件频繁触发时会叠加出多个常驻 rAF 循环。
+ */
+let currentGeneration = 0;
+/** 当前挂起的 rAF 请求 id，新循环启动前用于取消旧请求 */
+let pendingRafId: number | null = null;
+/** 布局未就绪时的重试帧数上限（约 2 秒），防止布局长期不就绪时每帧重入 */
+const MAX_LAYOUT_RETRIES = 120;
+let layoutRetries = 0;
+
+/** 当前可视化的布局上下文（整个应用只有一个 aubar 画布） */
+let activeLayout: {
+    full: HTMLElement;
+    usage: HTMLElement;
+    aubar: HTMLCanvasElement;
+} | null = null;
+/** 布局变化观察者：标题文字长度改变 min-content 宽度时自动同步 canvas 尺寸 */
+let layoutObserver: ResizeObserver | null = null;
+/** jsdom 等环境没有 ResizeObserver，回退为每帧轮询 */
+const hasResizeObserver = typeof ResizeObserver !== 'undefined';
+
+/** 按容器布局同步 canvas 尺寸（含 backing store） */
+function syncCanvasSize(): void {
+    if (!activeLayout) return;
+    const { full, usage, aubar } = activeLayout;
+    const newHeight = full.clientHeight - usage.clientHeight;
+    const newWidth = usage.clientWidth;
+    if (newHeight > 0 && newWidth > 0 && (newWidth !== aubar.width || newHeight !== aubar.height)) {
+        aubar.width = newWidth;
+        aubar.height = newHeight;
+        aubar.style.width = `${newWidth}px`;
+        aubar.style.height = `${newHeight}px`;
+    }
+}
+
+/** 挂起下一帧并记录 id，便于新循环启动前取消 */
+function scheduleNext(frame: () => void): void {
+    pendingRafId = requestAnimationFrame(() => {
+        pendingRafId = null;
+        frame();
+    });
+}
 
 /**
  * 渲染循环是否应当继续。
@@ -39,6 +85,13 @@ export function pc_aubar(): void {
     const rgbbg = aubar.getContext('2d');
     if (!rgbbg) return;
 
+    // 作废上一代循环：先换代，再取消其挂起的 rAF
+    const generation = ++currentGeneration;
+    if (pendingRafId !== null) {
+        cancelAnimationFrame(pendingRafId);
+        pendingRafId = null;
+    }
+
     // 沿用 main 分支的尺寸算法：让 CSS 把 .info 约束为 min-content（最长
     // 文本行宽），canvas 用 JS 显式 style.width 覆盖父级约束，从而：
     //   标题文字变长/变短 → .info 的 min-content 变化 →
@@ -46,10 +99,14 @@ export function pc_aubar(): void {
     const height = full.clientHeight - usage.clientHeight;
     const width = usage.clientWidth;
     if (height <= 0) {
-        // 布局尚未完成，等下一帧再试
-        requestAnimationFrame(pc_aubar);
+        // 布局尚未完成，等下一帧再试（有上限）
+        if (layoutRetries < MAX_LAYOUT_RETRIES) {
+            layoutRetries += 1;
+            scheduleNext(pc_aubar);
+        }
         return;
     }
+    layoutRetries = 0;
 
     aubar.width = width;
     aubar.height = height;
@@ -58,19 +115,19 @@ export function pc_aubar(): void {
 
     runtimeStore.updatePlayerInfo({ aubarstop: false });
 
-    function syncCanvasSize(): void {
-        const newHeight = full.clientHeight - usage.clientHeight;
-        const newWidth = usage.clientWidth;
-        if (newHeight > 0 && newWidth > 0 && (newWidth !== aubar.width || newHeight !== aubar.height)) {
-            aubar.width = newWidth;
-            aubar.height = newHeight;
-            aubar.style.width = `${newWidth}px`;
-            aubar.style.height = `${newHeight}px`;
-        }
+    // 布局同步改由 ResizeObserver 推送，不再每帧读 clientHeight（强制布局）。
+    // 断开重连：pc_aubar 可能在 DOM 结构变化后以新的元素被调用。
+    activeLayout = { full, usage, aubar };
+    if (hasResizeObserver) {
+        layoutObserver ??= new ResizeObserver(() => syncCanvasSize());
+        layoutObserver.disconnect();
+        layoutObserver.observe(full);
+        layoutObserver.observe(usage);
     }
 
     const draw = (): void => {
-        syncCanvasSize();
+        if (generation !== currentGeneration) return; // 已被新循环取代
+        if (!hasResizeObserver) syncCanvasSize();
         rgbbg.clearRect(0, 0, aubar.width, aubar.height);
         const barWidth = aubar.width / AUDIO_BAR_COUNT;
         rgbbg.fillStyle = 'rgb(' + runtimeStore.playerInfo.fontcolor + ')';
@@ -94,14 +151,15 @@ export function pc_aubar(): void {
         }
 
         if (shouldContinueDrawing()) {
-            requestAnimationFrame(draw);
+            scheduleNext(draw);
         } else {
             rgbbg.clearRect(0, 0, aubar.width, aubar.height);
         }
     };
 
     const drawline = (): void => {
-        syncCanvasSize();
+        if (generation !== currentGeneration) return; // 已被新循环取代
+        if (!hasResizeObserver) syncCanvasSize();
         rgbbg.clearRect(0, 0, aubar.width, aubar.height);
         rgbbg.lineWidth = 2;
         rgbbg.strokeStyle = 'rgb(' + runtimeStore.playerInfo.fontcolor + ')';
@@ -122,7 +180,7 @@ export function pc_aubar(): void {
 
         if (heights.length < 2) {
             if (shouldContinueDrawing()) {
-                requestAnimationFrame(drawline);
+                scheduleNext(drawline);
             }
             return;
         }
@@ -151,7 +209,7 @@ export function pc_aubar(): void {
         rgbbg.stroke();
 
         if (shouldContinueDrawing()) {
-            requestAnimationFrame(drawline);
+            scheduleNext(drawline);
         } else {
             rgbbg.clearRect(0, 0, aubar.width, aubar.height);
         }

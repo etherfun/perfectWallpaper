@@ -66,9 +66,11 @@ export function bounceParticles(
         if (i === index) continue;
         const p1 = particlesArray[index]!;
         const p2 = particlesArray[i]!;
-        const dist = getDist(p1.x, p1.y, p2.x, p2.y);
+        const dx = p1.x - p2.x;
+        const dy = p1.y - p2.y;
         const distP = p1.radius + p2.radius;
-        if (dist <= distP) {
+        // 平方距离比较，避免热路径上的 sqrt
+        if (dx * dx + dy * dy <= distP * distP) {
             p1.vx = -p1.vx;
             p1.vy = -p1.vy;
             p2.vx = -p2.vx;
@@ -83,38 +85,27 @@ export function marginalCheck(
     canvasWidth: number,
     canvasHeight: number
 ): void {
-    let newPos: { x_left: number; x_right: number; y_top: number; y_bottom: number };
-
-    if (moveOutMode === 'bounce') {
-        newPos = {
-            x_left: particles.radius,
-            x_right: canvasWidth,
-            y_top: particles.radius,
-            y_bottom: canvasHeight,
-        };
-    } else {
-        newPos = {
-            x_left: -particles.radius,
-            x_right: canvasWidth + particles.radius,
-            y_top: -particles.radius,
-            y_bottom: canvasHeight + particles.radius,
-        };
-    }
+    // 边界值内联为局部变量，避免每粒子每帧分配一个 4 字段临时对象
+    const isBounceMode = moveOutMode === 'bounce';
+    const xLeft = isBounceMode ? particles.radius : -particles.radius;
+    const xRight = isBounceMode ? canvasWidth : canvasWidth + particles.radius;
+    const yTop = isBounceMode ? particles.radius : -particles.radius;
+    const yBottom = isBounceMode ? canvasHeight : canvasHeight + particles.radius;
 
     // Check bounds and reposition
     if (particles.x - particles.radius > canvasWidth) {
-        particles.x = newPos.x_left;
+        particles.x = xLeft;
         particles.y = Math.random() * canvasHeight;
     } else if (particles.x + particles.radius < 0) {
-        particles.x = newPos.x_right;
+        particles.x = xRight;
         particles.y = Math.random() * canvasHeight;
     }
 
     if (particles.y - particles.radius > canvasHeight) {
-        particles.y = newPos.y_top;
+        particles.y = yTop;
         particles.x = Math.random() * canvasWidth;
     } else if (particles.y + particles.radius < 0) {
-        particles.y = newPos.y_bottom;
+        particles.y = yBottom;
         particles.x = Math.random() * canvasWidth;
     }
 

@@ -7,14 +7,14 @@
  * DebugModal.vue 模板渲染。
  *
  * 拆分说明：日志渲染 → ./render，事件绑定与关闭 → ./events，
- * 响应式状态 → ./state。主入口与 window 全局导出保留在本文件，
- * 对外 API 与拆分前一致（showDebugLogModal / closeDebugLogModal /
- * toggleLogDetails）。
+ * 响应式状态 → ./state。对外 API：showDebugLogModal / refreshDebugLogs。
+ * （曾经的 window 全局导出已删除：全仓没有任何内联 onclick 依赖它们，
+ * DebugModal.vue 直接从 ./events、./render 导入。）
  */
 
 import { debugLogger, type LogEntry } from '../../../utils/logger';
-import { closeDebugLogModal, handleConsoleKeydown } from './events';
-import { renderLogs, toggleLogDetails } from './render';
+import { handleConsoleKeydown } from './events';
+import { renderLogs } from './render';
 import { useDebugStore } from './store';
 
 // Pinia 惰性访问：避免模块加载期无 Pinia 调用（Top-level useDebugStore() 在测试环境会报错）
@@ -39,8 +39,3 @@ export function showDebugLogModal(): void {
 export function refreshDebugLogs(): void {
     renderLogs(debugLogger?.logs || []);
 }
-
-// 导出到 window - 内联 onclick 处理需要全局访问
-window.showDebugLogModal = showDebugLogModal;
-window.closeDebugLogModal = closeDebugLogModal;
-window.toggleLogDetails = toggleLogDetails;

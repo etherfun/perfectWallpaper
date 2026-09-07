@@ -1,0 +1,41 @@
+/*
+  Lyrics overlay 样式（原 ui/dom.ts 内联注入的 LYRICS_CSS）。
+
+  注意：不能放在 FullscreenLyrics.vue 的 <style> 块里——Vite lib 构建
+  会把组件样式抽到 dist/style.css，而 dist/index.html 只链接
+  default.css，样式会整体丢失（历史回归）。
+*/
+#fullscreen-lyrics .lyric-line {
+    text-align: center;
+    padding: 8px 0;
+    transition: all 0.3s ease;
+    cursor: default;
+}
+#fullscreen-lyrics .lyric-line.active {
+    transform: scale(1.1);
+}
+#fullscreen-lyrics .lyric-line .original {
+    font-size: 28px;
+    font-weight: bold;
+    color: white;
+    text-shadow: 2px 2px 8px rgba(0, 0, 0, 0.8);
+    margin-bottom: 4px;
+}
+#fullscreen-lyrics .lyric-line .translation {
+    font-size: 16px;
+    color: rgba(255, 255, 255, 0.8);
+    text-shadow: 1px 1px 4px rgba(0, 0, 0, 0.6);
+}
+#fullscreen-lyrics .lyric-line .roman {
+    font-size: 14px;
+    color: rgba(255, 255, 255, 0.6);
+    text-shadow: 1px 1px 4px rgba(0, 0, 0, 0.4);
+}
+#fullscreen-lyrics .word {
+    display: inline-block;
+    transition: all 0.15s ease;
+}
+#fullscreen-lyrics .word.active {
+    color: #4ecdc4;
+    transform: scale(1.2);
+}

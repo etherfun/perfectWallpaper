@@ -9,6 +9,7 @@
 export interface WallpaperPropertiesMedia {
     // 壁纸/背景相关
     image?: { value: string };
+    loadingImage?: { value: string };
     galaxyapi?: { value: number };
     chiyuanapi?: { value: number };
     customdirectory?: { value: string };
@@ -47,6 +48,8 @@ export interface WallpaperPropertiesMedia {
     picturesinfo_bluryakeli?: { value: number };
     picturesinfo_timetransparency?: { value: number };
     picturesinfo_roundedcorners?: { value: number };
+    picturesinfo_shadow_show?: { value: boolean };
+    picturesinfo_shadow_strength?: { value: number };
     picturesinfo_showaway?: { value: boolean };
     picturesinfo_showRorL?: { value: boolean };
     picturesinfo_showwidth?: { value: number };
@@ -73,6 +76,8 @@ export interface WallpaperPropertiesMedia {
     countdown_bluryakeli?: { value: number };
     countdown_timetransparency?: { value: number };
     countdown_roundedcorners?: { value: number };
+    countdown_shadow_show?: { value: boolean };
+    countdown_shadow_strength?: { value: number };
 
     // RGB灯光效果相关
     rgb_fps?: { value: number };

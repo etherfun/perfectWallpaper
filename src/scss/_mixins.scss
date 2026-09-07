@@ -32,6 +32,7 @@
     backdrop-filter: blur(calc(var(--#{$prefix}-blur-yakeli) * var(--#{$prefix}-yakeli-enabled)));
     border-radius: calc((var(--#{$prefix}-height) / 2) * (var(--#{$prefix}-roundedcorners) / 100));
     padding-inline: calc((var(--#{$prefix}-height) / 2) * (var(--#{$prefix}-roundedcorners) / 200));
+    box-shadow: var(--#{$prefix}-box-shadow, none);
 }
 
 // Scrollbar hiding mixin

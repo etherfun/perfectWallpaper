@@ -1,5 +1,5 @@
 import { useConfigStore } from '@/stores/config';
-import { applyGlass } from '@/tokens/glass.tokens';
+import { applyGlass, buildAcrylicShadow } from '@/tokens/glass.tokens';
 import { registerDeferred } from '@/utils/deferredScheduler';
 import { applyShowHide, setShowWidth, syncElementHeightToCssVar } from '@/utils/dom';
 import { elements } from '@/utils/elementManager';
@@ -80,6 +80,16 @@ export function useDateProperties(properties: WallpaperProperties, FirstLoad: bo
     if (properties.odate_bluryakeli) {
         patch.odate_bluryakeli = properties.odate_bluryakeli.value;
         applyGlass('date', { blurYakeli: `${properties.odate_bluryakeli.value}px` });
+    }
+
+    // 背景阴影（独立于全局亚克力覆盖；关闭时删除变量回退 SCSS 默认）
+    if (properties.odate_shadow_show || properties.odate_shadow_strength) {
+        const show = properties.odate_shadow_show?.value ?? store.odate_shadow_show ?? false;
+        const strength =
+            properties.odate_shadow_strength?.value ?? store.odate_shadow_strength ?? 50;
+        if (properties.odate_shadow_show) patch.odate_shadow_show = show;
+        if (properties.odate_shadow_strength) patch.odate_shadow_strength = strength;
+        applyGlass('date', { boxShadow: show ? buildAcrylicShadow(strength) : null });
     }
 
     if (properties.DateX) {

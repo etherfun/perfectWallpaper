@@ -67,6 +67,11 @@ const DEFAULTS: AudioVisualizerOptions = {
     ballRotation: 0,
 };
 
+interface Point {
+    x: number;
+    y: number;
+}
+
 export class NativeAudioVisualizer {
     private canvas!: HTMLCanvasElement;
     private context!: CanvasRenderingContext2D;
@@ -76,10 +81,19 @@ export class NativeAudioVisualizer {
     private originY = 0;
     private minLength = 300;
 
-    private pointArray1: { x: number; y: number }[] = [];
-    private pointArray2: { x: number; y: number }[] = [];
-    private staticPointsArray: { x: number; y: number }[] = [];
-    private ballPointArray: { x: number; y: number }[] = [];
+    // 预分配的点数组：每帧原地更新坐标，避免每帧 ~400 个短命对象的 GC 压力
+    private pointArray1: Point[] = [];
+    private pointArray2: Point[] = [];
+    private staticPointsArray: Point[] = [];
+    private ballPointArray: Point[] = [];
+
+    // 静态环缓存：半径固定、角度为 0，不依赖音频值，仅几何参数变化时重算
+    private staticOriginX = NaN;
+    private staticOriginY = NaN;
+    private staticMinLength = NaN;
+    private staticPointNum = NaN;
+    private staticRadius = NaN;
+    private staticAudioLen = NaN;
 
     private lastAudioSamples: number[] = Array(128).fill(0);
     private rotationAngle1 = 0;
@@ -149,6 +163,10 @@ export class NativeAudioVisualizer {
         this.originY = this.canvasHeight * this.offsetY;
 
         this.context = this.canvas.getContext('2d')!;
+        this.applyContextStyles();
+    }
+
+    private applyContextStyles(): void {
         this.context.fillStyle = `rgb(${this.color})`;
         this.context.lineWidth = this.lineWidth;
         this.context.strokeStyle = `rgb(${this.color})`;
@@ -156,46 +174,54 @@ export class NativeAudioVisualizer {
         this.context.shadowBlur = this.shadowBlur;
     }
 
-    private setupPointerEvents(): void {
-        this.canvas.addEventListener('click', e => {
-            if (this.isClickOffset) {
-                this.offsetX = e.clientX / this.canvasWidth;
-                this.offsetY = e.clientY / this.canvasHeight;
-            }
-        });
+    private resizeHandler = (): void => {
+        this.canvasWidth =
+            window.innerWidth ||
+            document.documentElement.clientWidth ||
+            document.body.clientWidth;
+        this.canvasHeight =
+            window.innerHeight ||
+            document.documentElement.clientHeight ||
+            document.body.clientHeight;
+        this.minLength = Math.min(this.canvasWidth, this.canvasHeight);
+        this.originX = this.canvasWidth * this.offsetX;
+        this.originY = this.canvasHeight * this.offsetY;
+        // 更新画布分辨率（赋值会重置 2D 上下文状态）
+        this.canvas.width = this.canvasWidth;
+        this.canvas.height = this.canvasHeight;
+        this.applyContextStyles();
+    };
 
-        window.addEventListener('resize', () => {
-            this.canvasWidth =
-                window.innerWidth ||
-                document.documentElement.clientWidth ||
-                document.body.clientWidth;
-            this.canvasHeight =
-                window.innerHeight ||
-                document.documentElement.clientHeight ||
-                document.body.clientHeight;
-            this.minLength = Math.min(this.canvasWidth, this.canvasHeight);
-            this.originX = this.canvasWidth * this.offsetX;
-            this.originY = this.canvasHeight * this.offsetY;
-            // 更新画布分辨率
-            this.canvas.width = this.canvasWidth;
-            this.canvas.height = this.canvasHeight;
-        });
+    private clickHandler = (e: MouseEvent): void => {
+        if (this.isClickOffset) {
+            this.offsetX = e.clientX / this.canvasWidth;
+            this.offsetY = e.clientY / this.canvasHeight;
+        }
+    };
+
+    private setupPointerEvents(): void {
+        this.canvas.addEventListener('click', this.clickHandler);
+        window.addEventListener('resize', this.resizeHandler);
     }
 
-    private getRingArray(audioSamples: number[], num: number): number[] {
-        const AudioArray = [...(audioSamples || [])];
-        const max = AudioArray.length - num;
-        let isFirst = true;
-        for (let i = 0; i < max; i++) {
-            if (isFirst) {
-                AudioArray.shift();
-                isFirst = false;
-            } else {
-                AudioArray.pop();
-                isFirst = true;
-            }
+    /**
+     * 把点数组调整为指定长度，复用已有点对象，仅在新增长度时分配。
+     */
+    private ensurePointArray(arr: Point[], size: number): void {
+        while (arr.length < size) {
+            arr.push({ x: 0, y: 0 });
         }
-        return AudioArray;
+        if (arr.length > size) {
+            arr.length = size;
+        }
+    }
+
+    /**
+     * getRingArray 旧实现（拷贝后交替 shift/pop）的返回值只被用于取
+     * `.length`，其结果恒等于 min(sampleLen, num)，直接计算即可。
+     */
+    private ringLength(sampleLen: number, num: number): number {
+        return Math.min(sampleLen, num);
     }
 
     /**
@@ -206,16 +232,6 @@ export class NativeAudioVisualizer {
     private ringStartIndex(sampleLen: number, num: number): number {
         const max = Math.max(0, sampleLen - num);
         return Math.ceil(max / 2);
-    }
-
-    private getBallArray(audioSamples: number[], num: number): number[] {
-        const AudioArray: number[] = [];
-        // 全数组采样：旧实现硬编码 i < 120，bin 120..127 永不使用
-        const len = audioSamples.length || 128;
-        for (let i = 0; i < len; i += num) {
-            AudioArray.push(audioSamples[i] || 0);
-        }
-        return AudioArray;
     }
 
     private getAudioSamples(
@@ -243,27 +259,21 @@ export class NativeAudioVisualizer {
         return (Math.PI / 180) * (360 / point) * (index + angle / 3);
     }
 
-    private getXY(radius: number, deg: number, x: number, y: number): { x: number; y: number } {
-        return {
-            x: Math.cos(deg) * radius + x,
-            y: Math.sin(deg) * radius + y,
-        };
-    }
-
     private setPoint(
         audioSamples: number[],
         direction: number,
-        isChange: boolean
-    ): { x: number; y: number }[] {
-        const pointArray: { x: number; y: number }[] = [];
-        const ringArray = this.getRingArray(audioSamples, this.pointNum);
+        isChange: boolean,
+        out: Point[]
+    ): void {
+        const ringLen = this.ringLength(audioSamples.length, this.pointNum);
         // 值与位置对齐：第 i 个点位对应保留窗口内的 bin (startIdx + i)，
         // 旧实现固定读 bins 0..119，与窗口错位且永不使用尾部样本
         const startIdx = this.ringStartIndex(audioSamples.length, this.pointNum);
         this.rotationAngle1 = this.rotation(this.rotationAngle1, this.ringRotation);
+        this.ensurePointArray(out, ringLen);
 
-        for (let i = 0; i < ringArray.length; i++) {
-            const deg = this.getDeg(ringArray.length, i, this.rotationAngle1);
+        for (let i = 0; i < ringLen; i++) {
+            const deg = this.getDeg(ringLen, i, this.rotationAngle1);
             const audioValue = this.getAudioSamples(
                 audioSamples,
                 startIdx + i,
@@ -273,45 +283,66 @@ export class NativeAudioVisualizer {
             const radius =
                 this.radius * (this.minLength / 2) +
                 direction * (this.distance + audioValue * (this.amplitude * 15));
-            const point = this.getXY(radius, deg, this.originX, this.originY);
-            pointArray.push({ x: point.x, y: point.y });
+            const point = out[i]!;
+            point.x = Math.cos(deg) * radius + this.originX;
+            point.y = Math.sin(deg) * radius + this.originY;
         }
-        return pointArray;
     }
 
-    private setStaticPoint(audioSamples: number[]): { x: number; y: number }[] {
-        const pointArray: { x: number; y: number }[] = [];
-        const ringArray = this.getRingArray(audioSamples, this.pointNum);
+    private setStaticPoint(audioSamples: number[]): void {
+        const audioLen = audioSamples.length;
+        if (
+            this.staticOriginX === this.originX &&
+            this.staticOriginY === this.originY &&
+            this.staticMinLength === this.minLength &&
+            this.staticPointNum === this.pointNum &&
+            this.staticRadius === this.radius &&
+            this.staticAudioLen === audioLen
+        ) {
+            return;
+        }
+        this.staticOriginX = this.originX;
+        this.staticOriginY = this.originY;
+        this.staticMinLength = this.minLength;
+        this.staticPointNum = this.pointNum;
+        this.staticRadius = this.radius;
+        this.staticAudioLen = audioLen;
 
-        for (let i = 0; i < ringArray.length; i++) {
-            const deg = this.getDeg(ringArray.length, i, 0);
+        const ringLen = this.ringLength(audioLen, this.pointNum);
+        this.ensurePointArray(this.staticPointsArray, ringLen);
+
+        for (let i = 0; i < ringLen; i++) {
+            const deg = this.getDeg(ringLen, i, 0);
             const radius = this.radius * (this.minLength / 2);
-            const point = this.getXY(radius, deg, this.originX, this.originY);
-            pointArray.push({ x: point.x, y: point.y });
+            const point = this.staticPointsArray[i]!;
+            point.x = Math.cos(deg) * radius + this.originX;
+            point.y = Math.sin(deg) * radius + this.originY;
         }
-        return pointArray;
     }
 
-    private setBall(audioSamples: number[]): { x: number; y: number }[] {
-        const pointArray: { x: number; y: number }[] = [];
-        const ballArray = this.getBallArray(audioSamples, this.ballSpacer);
+    private setBall(audioSamples: number[]): void {
+        // getBallArray 旧实现的返回值同样只被用于取 `.length`：
+        // 全数组按 ballSpacer 步进采样，个数恒等于 ceil(len / ballSpacer)
+        const len = audioSamples.length || 128;
+        const ballLen = Math.ceil(len / this.ballSpacer);
         this.rotationAngle2 = this.rotation(this.rotationAngle2, this.ballRotation);
+        this.ensurePointArray(this.ballPointArray, ballLen);
 
         // 值与位置对齐：第 i 个球对应 bin (i * ballSpacer)，
         // 旧实现固定读 audioSamples[i]，所有球只反映低频段
-        for (let i = 0; i < ballArray.length; i++) {
-            const deg = this.getDeg(ballArray.length, i, this.rotationAngle2);
+        for (let i = 0; i < ballLen; i++) {
+            const deg = this.getDeg(ballLen, i, this.rotationAngle2);
             const bin = i * this.ballSpacer;
             const audioValue = Math.min(audioSamples[bin] ?? 0, 1);
             const radius =
                 this.radius * (this.minLength / 2) + (this.distance + 50) + audioValue * 75;
-            const point = this.getXY(radius, deg, this.originX, this.originY);
-            pointArray.push({ x: point.x, y: point.y });
+            const point = this.ballPointArray[i]!;
+            point.x = Math.cos(deg) * radius + this.originX;
+            point.y = Math.sin(deg) * radius + this.originY;
         }
-        return pointArray;
     }
 
-    private getPointArray(num: number): { x: number; y: number }[] {
+    private getPointArray(num: number): Point[] {
         switch (num) {
             case 1:
                 return this.staticPointsArray;
@@ -324,7 +355,7 @@ export class NativeAudioVisualizer {
         }
     }
 
-    private drawRing(pointArray: { x: number; y: number }[]): void {
+    private drawRing(pointArray: Point[]): void {
         if (pointArray.length === 0) return;
         this.context.beginPath();
         this.context.moveTo(pointArray[0]!.x, pointArray[0]!.y);
@@ -335,7 +366,7 @@ export class NativeAudioVisualizer {
         this.context.stroke();
     }
 
-    private drawBall(pointArray: { x: number; y: number }[], ballSize: number): void {
+    private drawBall(pointArray: Point[], ballSize: number): void {
         for (let i = 0; i < pointArray.length; i++) {
             this.context.beginPath();
             this.context.arc(
@@ -343,7 +374,7 @@ export class NativeAudioVisualizer {
                 pointArray[i]!.y - 0.5,
                 ballSize,
                 0,
-                360,
+                Math.PI * 2,
                 false
             );
             this.context.closePath();
@@ -351,10 +382,7 @@ export class NativeAudioVisualizer {
         }
     }
 
-    private drawLine(
-        pointArray1: { x: number; y: number }[],
-        pointArray2: { x: number; y: number }[]
-    ): void {
+    private drawLine(pointArray1: Point[], pointArray2: Point[]): void {
         this.context.beginPath();
         const max = Math.min(pointArray1.length, pointArray2.length);
         for (let i = 0; i < max; i++) {
@@ -375,10 +403,10 @@ export class NativeAudioVisualizer {
         this.originX = this.canvasWidth * this.offsetX;
         this.originY = this.canvasHeight * this.offsetY;
 
-        this.pointArray1 = this.setPoint(audioSamples, -1, true);
-        this.pointArray2 = this.setPoint(audioSamples, 1, false);
-        this.staticPointsArray = this.setStaticPoint(audioSamples);
-        this.ballPointArray = this.setBall(audioSamples);
+        this.setPoint(audioSamples, -1, true, this.pointArray1);
+        this.setPoint(audioSamples, 1, false, this.pointArray2);
+        this.setStaticPoint(audioSamples);
+        this.setBall(audioSamples);
 
         // Draw rings
         if (this.isRing) {
@@ -462,6 +490,8 @@ export class NativeAudioVisualizer {
     }
 
     destroy(): void {
+        this.canvas.removeEventListener('click', this.clickHandler);
+        window.removeEventListener('resize', this.resizeHandler);
         this.canvas.remove();
     }
 }

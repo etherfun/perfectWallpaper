@@ -17,6 +17,9 @@ export type Direction =
 export type MoveOutMode = 'out' | 'bounce';
 export type ShapeType = 'circle' | 'edge' | 'triangle' | 'star' | 'image';
 
+/** 粒子数量上限：连线开启时距离检查是 O(n²)，防止数量失控拖垮帧率 */
+export const MAX_PARTICLES = 500;
+
 export interface Particle {
     opacity: number;
     color: string;

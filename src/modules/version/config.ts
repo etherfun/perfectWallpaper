@@ -65,6 +65,13 @@ export const versionConfig = {
     },
 };
 
-export const VERSION_HISTORY_PROMISE = fetch_with_retry('update/history.json').then(res =>
-    res.json()
-);
+/**
+ * 版本历史加载（惰性单例）：首次调用才发起 fetch（含退避重试）。
+ * 模块加载即请求会让已关闭更新提示的用户也付出网络开销。
+ */
+let _versionHistoryPromise: Promise<VersionHistoryEntry[]> | null = null;
+
+export function getVersionHistoryPromise(): Promise<VersionHistoryEntry[]> {
+    _versionHistoryPromise ??= fetch_with_retry('update/history.json').then(res => res.json());
+    return _versionHistoryPromise;
+}

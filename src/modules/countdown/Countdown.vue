@@ -13,7 +13,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 import { useUpdateInterval } from '@/modules/core/useUpdateInterval';
 import { useConfigStore } from '@/stores/config';
@@ -42,7 +42,20 @@ const countdownText = computed(() => {
     );
 });
 
-useUpdateInterval(1000, () => {
+// 倒计时关闭（CSS 隐藏）时停掉 1Hz 定时器，避免空转的响应式更新与 DOM patch
+const { stop, restart } = useUpdateInterval(1000, () => {
     now.value = new Date();
 });
+
+watch(
+    () => config.countdown_show,
+    show => {
+        if (show) {
+            restart();
+        } else {
+            stop();
+        }
+    },
+    { immediate: true }
+);
 </script>

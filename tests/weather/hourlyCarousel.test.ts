@@ -15,7 +15,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { useConfigStore } from '@/stores/config';
-import { useWeatherStore } from '@/modules/weather';
+import { PRECIP_TOGGLE_ANIM_MS, useWeatherStore } from '@/modules/weather';
 
 const { mockTimerCreate, mockTimerRemove } = vi.hoisted(() => ({
     mockTimerCreate: vi.fn(),
@@ -106,7 +106,7 @@ describe('hourly carousel — togglePrecip 循环', () => {
         expect(weather.currentHourlyField).toBe('pop');
         weather.togglePrecip();
         expect(weather.currentHourlyField).toBe('temp');
-        vi.advanceTimersByTime(400); // 越过动画防抖
+        vi.advanceTimersByTime(PRECIP_TOGGLE_ANIM_MS + 50); // 越过动画防抖
         weather.togglePrecip();
         expect(weather.currentHourlyField).toBe('pop');
     });
@@ -115,10 +115,10 @@ describe('hourly carousel — togglePrecip 循环', () => {
         config.weather_hourly_humidity = true;
         expect(weather.currentHourlyField).toBe('pop');
         weather.togglePrecip(); // → temp
-        vi.advanceTimersByTime(400);
+        vi.advanceTimersByTime(PRECIP_TOGGLE_ANIM_MS + 50);
         weather.togglePrecip(); // → humidity
         expect(weather.currentHourlyField).toBe('humidity');
-        vi.advanceTimersByTime(400);
+        vi.advanceTimersByTime(PRECIP_TOGGLE_ANIM_MS + 50);
         weather.togglePrecip(); // → pop（回绕）
         expect(weather.currentHourlyField).toBe('pop');
     });
@@ -136,7 +136,7 @@ describe('hourly carousel — togglePrecip 循环', () => {
         expect(weather.isAnimatingPrecipToggle).toBe(true);
         weather.togglePrecip(); // 动画中，忽略
         expect(weather.currentHourlyField).toBe('temp');
-        vi.advanceTimersByTime(400);
+        vi.advanceTimersByTime(PRECIP_TOGGLE_ANIM_MS + 50);
         expect(weather.isAnimatingPrecipToggle).toBe(false);
     });
 });
@@ -181,7 +181,7 @@ describe('hourly carousel — hourlyValues 格式化', () => {
             let guard = 0;
             while (weather.currentHourlyField !== c.field && guard < 12) {
                 weather.togglePrecip();
-                vi.advanceTimersByTime(400);
+                vi.advanceTimersByTime(PRECIP_TOGGLE_ANIM_MS + 50);
                 guard++;
             }
             expect(weather.currentHourlyField).toBe(c.field);

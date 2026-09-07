@@ -5,9 +5,12 @@
  *   sakuraReLoadEffect       重新编译效果库（亮度等参数变化时）
  *   sakuraResize             触发窗口尺寸重置
  *   sakuraLoad               初始化 WebGL 上下文并启动场景
- *   removesakura            手动把当前帧从 WebGL 画布拷贝到 2D 显示画布
+ *   removesakura             把当前帧快照到隐藏的 2D 画布（防御性保留）
  *   initSakura              注册 window load 事件（模块加载时自动执行一次）
- *   applySakuraTransparency 设置 #sakurashow 的 CSS opacity
+ *   applySakuraTransparency 设置 #sakura（显示画布）的 CSS opacity
+ *
+ * 显示架构：WebGL 画布 #sakura 以 preserveDrawingBuffer 直接显示；
+ * #sakurashow 仅作隐藏的快照缓冲，不再参与每帧渲染。
  *
  * 模块加载时自动调用 initSakura()，bundle.ts 只需 import './sakura' 即可挂载。
  */
@@ -28,6 +31,9 @@ export function sakuraReLoadEffect(): void {
     setAnimating(false);
     createEffectLib();
     setAnimating(true);
+    // animate() 内部有 rafRunning 防重入：循环仍在跑时是 no-op；
+    // 循环已停（如隐藏期间改参数）时负责重启，避免动画冻结
+    animate();
 }
 
 /** 触发窗口尺寸重置（粒子数量变化时） */
@@ -35,6 +41,8 @@ export function sakuraResize(): void {
     setAnimating(false);
     onResize();
     setAnimating(true);
+    // 同 sakuraReLoadEffect：循环不在跑时重启，修复改粒子数后动画冻结
+    animate();
 }
 
 /** 初始化 WebGL 上下文并启动场景 */
@@ -56,7 +64,11 @@ export function sakuraLoad(): void {
 
     try {
         makeCanvasFullScreen(canvas, canvasshow);
-        setGl(canvas.getContext('webgl'));
+        // preserveDrawingBuffer：rAF 暂停（WE 暂停/被全屏应用遮挡）期间页面
+        // 仍会因其他元素更新而重合成，无此选项 WebGL 画布会被清成透明，
+        // 这正是旧实现每帧把 WebGL 拷贝到 2D 画布的原因。开启后帧内容
+        // 常驻，#sakura 可直接作为显示画布。
+        setGl(canvas.getContext('webgl', { preserveDrawingBuffer: true }));
     } catch (e: unknown) {
         const errMsg = e instanceof Error ? e.message : String(e);
         alert('WebGL not supported.' + errMsg);
@@ -79,7 +91,7 @@ export function sakuraLoad(): void {
     animate();
 }
 
-/** 把当前 WebGL 帧拷贝到 2D 显示画布（樱花切换为显示时由 propertyHandler 调用） */
+/** 把当前 WebGL 帧快照到隐藏的 2D 画布（樱花切换为显示/恢复播放时调用，防御性保留） */
 export function removesakura(): void {
     const raw = document.getElementById('sakura') as HTMLCanvasElement | null;
     const showCanvas = document.getElementById('sakurashow') as HTMLCanvasElement | null;
@@ -106,12 +118,12 @@ export function initSakura(): void {
     window.addEventListener('load', sakuraLoad);
 }
 
-/** 把 #sakurashow 的 opacity 设为 config.sakura_transparency */
+/** 把 #sakura（显示画布）的 opacity 设为 config.sakura_transparency */
 export function applySakuraTransparency(): void {
     const transparency = config.sakura_transparency;
-    const ctx = (document.getElementById('sakurashow') as HTMLCanvasElement | null)?.getContext('2d') ?? null;
-    if (ctx) {
-        ctx.canvas.style.opacity = String(transparency);
+    const canvas = document.getElementById('sakura') as HTMLCanvasElement | null;
+    if (canvas) {
+        canvas.style.opacity = String(transparency);
     }
 }
 

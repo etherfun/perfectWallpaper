@@ -1,0 +1,63 @@
+// ============================================
+// Weather FX — 雷暴闪电与玻璃面板联动
+//
+// 雷击时引擎给 body 挂 pw-lightning-close / pw-lightning-far：
+//   - close：全屏压暗（canvas 暗幕）+ 面板强增亮 + 内发白光 → "闪电照亮玻璃"
+//   - far：面板轻微反光脉冲
+// 转场节奏：加 class 快（~90ms，模拟电光石火）、移除后慢回落（700ms 基础过渡）。
+// 仅作用于无 fixed 后代的玻璃面板，避免 filter 产生 containing-block 副作用。
+// ============================================
+
+#weather,
+#clock,
+#date,
+#countdown,
+#hitokoto {
+    transition: filter 0.7s ease;
+}
+
+body.pw-lightning-far {
+    #weather,
+    #clock,
+    #date,
+    #countdown,
+    #hitokoto {
+        transition: filter 0.12s ease-out;
+        filter: brightness(1.22);
+    }
+}
+
+body.pw-lightning-close {
+    #weather,
+    #clock,
+    #date,
+    #countdown,
+    #hitokoto {
+        transition: filter 0.09s ease-out;
+        filter: brightness(1.5) saturate(1.1);
+    }
+
+    // 内发白光：面板像被闪电穿透般短暂泛白（不占用 yakeli 的 box-shadow 变量）
+    #weather::after,
+    #clock::after,
+    #date::after,
+    #countdown::after,
+    #hitokoto::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        background: radial-gradient(ellipse at 50% 0%, rgba(235, 242, 255, 0.28), transparent 70%);
+        pointer-events: none;
+        animation: lightning-panel-glow 0.7s ease-out forwards;
+    }
+}
+
+@keyframes lightning-panel-glow {
+    0% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+    }
+}

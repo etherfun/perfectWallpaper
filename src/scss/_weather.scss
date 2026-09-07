@@ -1,5 +1,5 @@
 // ============================================
-// Weather Component
+// Weather Component — 现代化胶囊布局
 // ============================================
 @use 'config' as *;
 
@@ -44,17 +44,20 @@
                     color: white;
                     width: 100%;
                     height: 100%;
+                    filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.35));
                 }
             }
 
             .weather-temp {
-                font-size: calc(var(--weather-font-size) * 1.2);
-                font-weight: bold;
+                font-size: calc(var(--weather-font-size) * 1.25);
+                font-weight: 800;
+                letter-spacing: 0.01em;
                 margin-top: 0.4em;
+                text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
             }
 
             .weather-text {
-                opacity: 0.9;
+                opacity: 0.92;
                 margin-top: 0.25em;
             }
 
@@ -80,25 +83,30 @@
                 width: 100%;
                 font-size: 0.9em;
 
-                // 三行共享的基础样式
+                // 行共享：取消分隔线，改为间距制
                 %weather-row-base {
-                    justify-content: space-evenly;
                     display: flex;
                     flex-wrap: nowrap;
-                    border-bottom: 1px solid rgba(255, 255, 255, 0.2);
-                    padding: 6px 0;
+                    justify-content: space-evenly;
+                    gap: 4px;
+                    padding: 5px 0;
                     align-items: center;
                 }
 
-                // 行内 cell 共享样式（用于 main / detail / air 三行）
+                // 胶囊 chip 共享样式（半透白底 + 细描边 + 全圆角）
                 .weather-info-item,
                 .weather-detail-item,
                 .weather-air-item {
-                    padding: 0px 0.3em;
+                    padding: 1px 0.7em;
                     flex: 0 0 auto;
                     text-align: center;
                     white-space: nowrap;
                     overflow: visible;
+                    background: rgba(255, 255, 255, 0.1);
+                    border: 1px solid rgba(255, 255, 255, 0.12);
+                    border-radius: 999px;
+                    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+                    transition: background 0.25s ease;
                 }
 
                 // -- 主信息行（温度范围、湿度、风向、风级、风速、能见度）--
@@ -109,6 +117,23 @@
                 // -- 详情行（UV、云量、日出日落、月相）--
                 .weather-detail-row {
                     @extend %weather-row-base;
+
+                    // 月相预览：SVG 圆盘随月相值绘制亮面，随文字颜色自适应
+                    .moonphase-preview {
+                        width: 1.1em;
+                        height: 1.1em;
+                        margin-right: 0.35em;
+                        vertical-align: -0.18em;
+
+                        circle,
+                        path {
+                            fill: currentColor;
+                        }
+
+                        .moon-dark {
+                            opacity: 0.25;
+                        }
+                    }
                 }
 
                 // -- 空气质量 / 预警行 --
@@ -121,7 +146,7 @@
                         white-space: nowrap;
                         text-align: right;
 
-                        // 预警滚动容器（由 updateAirQualityAndAlerts 动态注入）
+                        // 预警滚动容器
                         .weather-alert-items-warp {
                             max-width: 82%;
                             display: inline-block;
@@ -138,19 +163,39 @@
                                 }
                             }
                         }
+
+                        // 预警徽章：预警色描边 + 圆点 + 加粗（颜色沿用内联 style 的 color）
+                        .weather-alert-item {
+                            display: inline-flex;
+                            align-items: center;
+                            gap: 0.35em;
+                            padding: 1px 0.7em;
+                            border: 1px solid currentColor;
+                            border-radius: 999px;
+                            font-weight: bold;
+                            margin-right: 10px;
+
+                            &::before {
+                                content: '';
+                                width: 0.45em;
+                                height: 0.45em;
+                                border-radius: 50%;
+                                background: currentColor;
+                                box-shadow: 0 0 6px currentColor;
+                            }
+                        }
                     }
                 }
 
                 // -- 降水概率 / 逐时温度切换容器 --
                 .weather-precip-container {
                     display: flex;
-                    border-bottom: 1px solid rgba(255, 255, 255, 0.2);
-                    padding: 6px 0;
+                    padding: 5px 0;
                     align-items: stretch;
-
-                    &:last-child {
-                        border-bottom: none;
-                    }
+                    margin-top: 2px;
+                    background: rgba(255, 255, 255, 0.08);
+                    border: 1px solid rgba(255, 255, 255, 0.1);
+                    border-radius: 12px;
 
                     .precip-label {
                         width: 3em;
@@ -177,14 +222,20 @@
                             font-size: 0.85em;
                             text-align: center;
                             letter-spacing: 1px;
-                            border-bottom: 1px solid rgba(255, 255, 255, 0.2);
                             display: flex;
                             margin-left: 0;
 
                             .precip-time-cell {
-                                padding: 0.5em;
+                                padding: 0.45em;
                                 flex: 1;
                                 text-align: center;
+                                border-radius: 8px;
+                                transition: background 0.2s ease;
+                                cursor: default;
+
+                                &.hovered {
+                                    background: rgba(255, 255, 255, 0.16);
+                                }
                             }
                         }
 
@@ -195,24 +246,34 @@
                             letter-spacing: 1px;
                             display: flex;
 
-                            .precip-prob-cell,
-                            .precip-temp-cell {
-                                padding-top: 0.5em;
+                            // 数值格基础类：所有轮播字段共用（pop/temp/humidity/... 的
+                            // 字段专属 class 仅作标记，布局统一走 precip-value-cell）
+                            // 换字段动画两段式：fade-out 完整上浮淡出（0.25s）→ JS 换值 →
+                            // fade-in 自下方上浮就位（0.25s，precip-value-rise）
+                            .precip-value-cell {
+                                padding-top: 0.45em;
                                 flex: 1;
                                 text-align: center;
-                                transition: all 0.3s ease;
+                                border-radius: 8px;
+                                transition:
+                                    opacity 0.25s ease,
+                                    transform 0.25s ease,
+                                    background 0.2s ease;
                                 opacity: 1;
                                 transform: translateY(0);
+                                cursor: default;
+
+                                &.hovered {
+                                    background: rgba(255, 255, 255, 0.16);
+                                }
 
                                 &.fade-out {
                                     opacity: 0;
-                                    transform: translateY(-5px);
+                                    transform: translateY(-10px);
                                 }
 
                                 &.fade-in {
-                                    opacity: 0;
-                                    transform: translateY(5px);
-                                    animation: fadeInUp 0.3s ease forwards;
+                                    animation: precip-value-rise 0.25s ease both;
                                 }
                             }
                         }
@@ -225,10 +286,9 @@
                     display: flex;
                     padding: 6px 0;
                     text-align: center;
+                    opacity: 0.9;
                 }
             }
         }
     }
 }
-
-

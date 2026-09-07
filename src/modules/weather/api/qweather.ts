@@ -5,6 +5,7 @@ const config = useConfigStore();
 
 import { fetch_with_retry, weather_paymode } from '../../../utils/tool';
 import type { WeatherAddress, WeatherData, WeatherUnit } from '../types';
+import { moonPhaseTextToValue } from '../utils';
 import type {
     QWeather3dResponse,
     QWeather24hResponse,
@@ -260,6 +261,7 @@ async function fetch3dForecast(out: Partial<WeatherData>, address: WeatherAddres
     out.sunrise = today.sunrise;
     out.sunset = today.sunset;
     out.moonphase = today.moonPhase;
+    out.moonphaseValue = moonPhaseTextToValue(today.moonPhase);
     out.uvindex = today.uvIndex;
     out.rangetemperature = `${today.tempMin}~${today.tempMax}`;
     out.rangefeelstemperature = `${today.feelsLikeMin || today.tempMin}~${today.feelsLikeMax || today.tempMax}`;

@@ -12,6 +12,12 @@ export interface ConfigStoreState {
     language: string;
     language_code: string;
     font_setting: string;
+    /** 加载画面自定义字体（空 = 默认字体栈），WE key: loadingFont */
+    loading_font: string;
+    /** 加载画面文字（空 = "完美壁纸"），WE key: loadingText */
+    loading_text: string;
+    /** 加载画面背景图片路径（空 = 纯黑背景），WE key: loadingImage */
+    loading_image: string;
     first_load: boolean;
     paused: boolean;
     date_init_complete: boolean;
@@ -295,6 +301,11 @@ export interface ConfigStoreState {
     weather_hourly_dew?: boolean;
     weather_hourly_windlv?: boolean;
 
+    // 天气特效（彩蛋）
+    weather_fx_enabled?: boolean;
+    weather_fx_density?: number;
+    weather_fx_fullscreen?: boolean;
+
     // PlayerControl 补强
     color_pickup_method?: number;
     player_control_barline?: number;
@@ -442,6 +453,23 @@ export interface ConfigStoreState {
     global_yakeli?: number;
     global_bluryakeli?: number;
     global_yakeli_roundedcorners?: number;
+
+    // Per-component acrylic background shadow (independent of the override above;
+    // sysmon/dockbar 阴影不经 store，由各自 handler 直写)
+    oclock_shadow_show?: boolean;
+    oclock_shadow_strength?: number;
+    odate_shadow_show?: boolean;
+    odate_shadow_strength?: number;
+    hitokoto_shadow_show?: boolean;
+    hitokoto_shadow_strength?: number;
+    countdown_shadow_show?: boolean;
+    countdown_shadow_strength?: number;
+    weather_shadow_show?: boolean;
+    weather_shadow_strength?: number;
+    player_control_shadow_show?: boolean;
+    player_control_shadow_strength?: number;
+    pictures_info_shadow_show?: boolean;
+    pictures_info_shadow_strength?: number;
 
     // Shared flags (used by wallpaperPropertyListener + background + systemMonitor)
     server_mode?: boolean;

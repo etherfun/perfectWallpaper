@@ -28,6 +28,7 @@ import { debugLogger } from '../../utils/logger';
 import { resize as pwCircleResize } from '../audio-visualizer/circle/PWCircle';
 import { PWLineInit } from '../audio-visualizer/line/PWLine';
 import { pinia } from './piniaInit';
+import { restoreLoadingOverlayStyle } from './useLoadingOverlayProperties';
 import { WallpaperEffectController } from './WallpaperEffectController';
 import { setupWallpaperPropertyListener } from './wallpaperPropertyListener';
 
@@ -35,6 +36,9 @@ import { setupWallpaperPropertyListener } from './wallpaperPropertyListener';
 
 const _runtimeStore = useRuntimeStore();
 _runtimeStore.wallpaper = new WallpaperEffectController(document.body);
+
+// 在 WE 首帧推送前从 localStorage 恢复加载画面外观（bundle 执行时覆盖层已存在）
+restoreLoadingOverlayStyle();
 
 setupWallpaperPropertyListener();
 pwCircleResize();
@@ -97,14 +101,16 @@ async function bootstrap(): Promise<void> {
         const waitConfig = new Promise<void>(resolve => {
             if (!configStore.first_load) {
                 resolve();
-            } else {
-                watch(
-                    () => configStore.first_load,
-                    (val) => {
-                        if (!val) resolve();
-                    }
-                );
+                return;
             }
+            // once：first_load 只会 true→false 一次，触发即自动停止 watcher
+            watch(
+                () => configStore.first_load,
+                val => {
+                    if (!val) resolve();
+                },
+                { once: true }
+            );
         });
 
         void Promise.all([minTimer, waitConfig]).then(hideLoading);

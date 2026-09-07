@@ -58,6 +58,9 @@
     }
 
     // Fluid effect rectangle (SVG filter host)
+    // 旋转由 rotationDriver 以 JS 驱动（30fps 节流）：canvas 旋转是滤镜的
+    // 输入，CSS 动画会以显示刷新率推进，强制滤镜链与 backdrop-filter
+    // 每帧重跑；见 rotationDriver.ts 头部说明。
     .fluid-effect-rect {
         position: absolute;
         top: 0;
@@ -67,7 +70,6 @@
         pointer-events: none;
         overflow: visible;
         filter: url(#fluid-filter-2);
-        animation: fluid-container-rotate 150s linear infinite;
     }
 
     // Fluid effect canvas (×4, 2×2 grid)
@@ -76,17 +78,7 @@
         image-rendering: auto;
         will-change: transform;
         transform-origin: center center;
-        animation: fluid-block-rotate 60s linear infinite;
         backface-visibility: hidden;
         -webkit-backface-visibility: hidden;
-    }
-}
-
-// Body paused state — controls all fluid effect animations globally
-body.paused {
-    .fluid-effect-wrapper,
-    .fluid-effect-rect,
-    .fluid-effect-canvas {
-        animation-play-state: paused !important;
     }
 }

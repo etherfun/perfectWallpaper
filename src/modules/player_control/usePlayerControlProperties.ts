@@ -10,7 +10,7 @@
 import { pc_aubar, playertitle, thumbnailsue } from '@/modules/player_control';
 import { useConfigStore } from '@/stores/config';
 import { useRuntimeStore } from '@/stores/runtime';
-import { applyGlass } from '@/tokens/glass.tokens';
+import { applyGlass, buildAcrylicShadow } from '@/tokens/glass.tokens';
 import { WallpaperProperties } from '@/types/types';
 import { registerDeferred } from '@/utils/deferredScheduler';
 import { elements } from '@/utils/elementManager';
@@ -238,6 +238,25 @@ export function usePlayerControlProperties(
         patch.player_control_bluryakeli = v;
         config.player_control_bluryakeli = v; // sync
         applyGlass('player', { blurYakeli: `${v}px` });
+    }
+
+    // 背景阴影（独立于全局亚克力覆盖；关闭时删除变量回退 SCSS 默认）
+    if (properties.player_control_shadow_show || properties.player_control_shadow_strength) {
+        const show =
+            properties.player_control_shadow_show?.value ?? store.player_control_shadow_show ?? false;
+        const strength =
+            properties.player_control_shadow_strength?.value ??
+            store.player_control_shadow_strength ??
+            50;
+        if (properties.player_control_shadow_show) {
+            patch.player_control_shadow_show = show;
+            config.player_control_shadow_show = show; // sync
+        }
+        if (properties.player_control_shadow_strength) {
+            patch.player_control_shadow_strength = strength;
+            config.player_control_shadow_strength = strength; // sync
+        }
+        applyGlass('player', { boxShadow: show ? buildAcrylicShadow(strength) : null });
     }
 
     if (properties.player_control_size) {

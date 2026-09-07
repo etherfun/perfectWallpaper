@@ -14,6 +14,7 @@ import { useDockBarProperties } from '@/modules/dockbar/useDockBarProperties';
 import { useFluidEffectProperties } from '@/modules/fluid/useFluidEffectProperties';
 import { useLyricsProperties } from '@/modules/fullscreenLyrics/useLyricsProperties';
 import { useHitokotoProperties } from '@/modules/hitokoto/useHitokotoProperties';
+import { useLoadingOverlayProperties } from '@/modules/core/useLoadingOverlayProperties';
 import { usePlayerControlProperties } from '@/modules/player_control/usePlayerControlProperties';
 import { useRGBProperties } from '@/modules/rgb-effect/useRGBProperties';
 import { useSakuraProperties } from '@/modules/sakura/useSakuraProperties';
@@ -22,6 +23,7 @@ import { useSystemMonitorProperties } from '@/modules/systemMonitor/useSystemMon
 import { useWeatherProperties } from '@/modules/weather/useWeatherProperties';
 import { useGlobalYakeliProperties } from '@/modules/core/useGlobalYakeliProperties';
 import { elements } from '@/utils/elementManager';
+import { parseFontFamilyList } from '@/utils/fonts';
 
 import { WallpaperProperties } from '../../types/types';
 import { debugLogger } from '../../utils/logger';
@@ -45,24 +47,6 @@ function safeHandle(
     } catch (e) {
         debugLogger.error(`[PropertyHandler] ${name} failed`, e);
     }
-}
-
-/**
- * 将属性对象的值提取并保存到 localStorage
- */
-function savePropertiesToLocalStorage(properties: Record<string, any>): void {
-    const existingConfigStr = localStorage.getItem('perfectwall_user_properties');
-    const existingConfig: Record<string, any> = existingConfigStr
-        ? JSON.parse(existingConfigStr)
-        : {};
-
-    for (const [key, prop] of Object.entries(properties)) {
-        if (prop && typeof prop === 'object' && 'value' in prop) {
-            existingConfig[key] = { value: prop.value };
-        }
-    }
-
-    localStorage.setItem('perfectwall_user_properties', JSON.stringify(existingConfig));
 }
 
 /**
@@ -130,22 +114,7 @@ export function createWallpaperPropertyListener(
     // 自定义字体设置
     if (properties.fontSetting) {
         store.$patch({ font_setting: properties.fontSetting.value });
-        const fontSetting = properties.fontSetting.value.trim();
-        const fontGroup = fontSetting
-            .split(';')
-            .map((font: string) => {
-                const trimmedFont = font.trim();
-                if (
-                    trimmedFont.includes(' ') &&
-                    !trimmedFont.startsWith('"') &&
-                    !trimmedFont.startsWith("'")
-                ) {
-                    return `"${trimmedFont}"`;
-                }
-                return trimmedFont;
-            })
-            .filter(font => font !== '')
-            .join(', ');
+        const fontGroup = parseFontFamilyList(properties.fontSetting.value.trim());
         if (fontGroup) {
             document.body.style.fontFamily = fontGroup;
         }
@@ -181,6 +150,12 @@ export function createWallpaperPropertyListener(
         'useSystemMonitorProperties'
     );
     safeHandle(useDockBarProperties, properties, FirstLoad, 'useDockBarProperties');
+    safeHandle(
+        useLoadingOverlayProperties,
+        properties,
+        FirstLoad,
+        'useLoadingOverlayProperties'
+    );
     // 全局亚克力覆盖需在各组件 yakeli 写入后生效，确保覆盖
     safeHandle(useGlobalYakeliProperties, properties, FirstLoad, 'useGlobalYakeliProperties');
 
@@ -210,7 +185,6 @@ export function setupWallpaperPropertyListener(): void {
                 }
 
                 const isFirstLoad = store.first_load;
-                savePropertiesToLocalStorage(properties);
                 createWallpaperPropertyListener(properties as WallpaperProperties, isFirstLoad);
             },
             applyGeneralProperties: (_properties: Record<string, any>) => {

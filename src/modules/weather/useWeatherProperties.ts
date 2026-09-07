@@ -12,7 +12,7 @@
  * - `debounce / timerManager` — 通用工具
  */
 import { useConfigStore } from '@/stores/config';
-import { applyGlass } from '@/tokens/glass.tokens';
+import { applyGlass, buildAcrylicShadow } from '@/tokens/glass.tokens';
 import { registerDeferred } from '@/utils/deferredScheduler';
 import { elements } from '@/utils/elementManager';
 
@@ -82,11 +82,23 @@ export function useWeatherProperties(properties: WallpaperProperties, FirstLoad:
         hourlyPatch.weather_hourly_dew = properties.weather_hourly_dew.value;
     if (properties.weather_hourly_windlv)
         hourlyPatch.weather_hourly_windlv = properties.weather_hourly_windlv.value;
+
+    // 天气特效（彩蛋）：开关 + 粒子密度 + 全屏显示（引擎由 Weather.vue watch config 响应式驱动）
+    if (properties.weather_fx_enabled)
+        hourlyPatch.weather_fx_enabled = properties.weather_fx_enabled.value;
+    if (properties.weather_fx_density)
+        hourlyPatch.weather_fx_density = properties.weather_fx_density.value;
+    if (properties.weather_fx_fullscreen)
+        hourlyPatch.weather_fx_fullscreen = properties.weather_fx_fullscreen.value;
     if (Object.keys(hourlyPatch).length > 0) store.$patch(hourlyPatch);
 
     // 坐标 / 城市文本
     if (properties.weather_lat_latitude)
-        weather.setLocationField('latitude', String(properties.weather_lat_latitude.value), FirstLoad);
+        weather.setLocationField(
+            'latitude',
+            String(properties.weather_lat_latitude.value),
+            FirstLoad
+        );
     if (properties.weather_lat_longitude)
         weather.setLocationField(
             'longitude',
@@ -110,45 +122,59 @@ export function useWeatherProperties(properties: WallpaperProperties, FirstLoad:
         elements.body.style.setProperty('--weather-visibility', show ? 'visible' : 'hidden');
     }
 
+    // 天气外观类键：先收集进同一个 patch 对象，最后一次性 $patch
+    // （原实现逐键 $patch，首帧全量推送会触发十几轮响应式通知）
+    const appearancePatch: Record<string, unknown> = {};
+
     // 天气颜色（原 handler 为立即单独 $patch，保持时序一致）
     if (properties.weather_Color) {
         const c = parseWEColor(properties.weather_Color.value);
         elements.body.style.setProperty('--weather-color', `rgb(${c})`);
-        store.$patch({ weather_color: c as [number, number, number] });
+        appearancePatch.weather_color = c as [number, number, number];
     }
 
     if (properties.weather_blurcolor_show) {
         applyGlass('weather', { blurEnabled: properties.weather_blurcolor_show.value });
-        store.$patch({ weather_blurcolor_show: properties.weather_blurcolor_show.value });
+        appearancePatch.weather_blurcolor_show = properties.weather_blurcolor_show.value;
     }
 
     if (properties.weather_blurcolor) {
         const c = parseWEColor(properties.weather_blurcolor.value);
         applyGlass('weather', { blurColor: c as [number, number, number] });
-        store.$patch({ weather_blurcolor: c as [number, number, number] });
+        appearancePatch.weather_blurcolor = c as [number, number, number];
     }
 
     if (properties.weather_yakeli_show) {
         applyGlass('weather', { yakeliEnabled: properties.weather_yakeli_show.value });
-        store.$patch({ weather_yakeli_show: properties.weather_yakeli_show.value });
+        appearancePatch.weather_yakeli_show = properties.weather_yakeli_show.value;
     }
 
     if (properties.weather_yakelicolor) {
         const c = parseWEColor(properties.weather_yakelicolor.value);
         applyGlass('weather', { yakeliColor: c as [number, number, number] });
-        store.$patch({ weather_yakelic_color: c as [number, number, number] });
+        appearancePatch.weather_yakelic_color = c as [number, number, number];
     }
 
     if (properties.weather_yakeli) {
         const yakeli = properties.weather_yakeli.value / 100;
         applyGlass('weather', { yakeli });
         // 与其他组件一致存 0..1（原为 raw 0..100，导致全局覆盖关闭后 replay 回写 raw 值 → 不透明度变 1）
-        store.$patch({ weather_yakeli: yakeli });
+        appearancePatch.weather_yakeli = yakeli;
     }
 
     if (properties.weather_bluryakeli) {
         applyGlass('weather', { blurYakeli: `${properties.weather_bluryakeli.value}px` });
-        store.$patch({ weather_bluryakeli: properties.weather_bluryakeli.value });
+        appearancePatch.weather_bluryakeli = properties.weather_bluryakeli.value;
+    }
+
+    // 背景阴影（独立于全局亚克力覆盖；关闭时删除变量回退 SCSS 默认）
+    if (properties.weather_shadow_show || properties.weather_shadow_strength) {
+        const show = properties.weather_shadow_show?.value ?? store.weather_shadow_show ?? false;
+        const strength =
+            properties.weather_shadow_strength?.value ?? store.weather_shadow_strength ?? 50;
+        if (properties.weather_shadow_show) appearancePatch.weather_shadow_show = show;
+        if (properties.weather_shadow_strength) appearancePatch.weather_shadow_strength = strength;
+        applyGlass('weather', { boxShadow: show ? buildAcrylicShadow(strength) : null });
     }
 
     // 天气透明度
@@ -157,15 +183,51 @@ export function useWeatherProperties(properties: WallpaperProperties, FirstLoad:
             '--weather-opacity',
             String(properties.weather_timetransparency.value / 100)
         );
-        store.$patch({ weather_timetransparency: properties.weather_timetransparency.value });
+        appearancePatch.weather_timetransparency = properties.weather_timetransparency.value;
     }
 
     // 天气圆角
     if (properties.weather_roundedcorners) {
         // 经 applyGlass 写入：全局亚克力覆盖启用时由全局圆角接管
         applyGlass('weather', { roundedCorners: properties.weather_roundedcorners.value });
-        store.$patch({ weather_roundedcorners: properties.weather_roundedcorners.value });
+        appearancePatch.weather_roundedcorners = properties.weather_roundedcorners.value;
     }
+
+    // 天气大小
+    if (properties.weather_size) {
+        const s = properties.weather_size.value;
+        elements.body.style.setProperty(
+            '--weather-font-size',
+            Math.floor((window.innerHeight / 900) * s) + 'px'
+        );
+        appearancePatch.weather_size = s;
+    }
+
+    if (properties.weather_showwidth) {
+        const v = properties.weather_showwidth.value;
+        if (v === 0) {
+            elements.body.style.setProperty('--weather-show-width', 'auto');
+        } else {
+            elements.body.style.setProperty(
+                '--weather-show-width',
+                `${window.innerWidth * (v / 100)}px`
+            );
+        }
+        appearancePatch.weather_showwidth = v;
+    }
+
+    // 天气位置
+    if (properties.weatherX) {
+        elements.body.style.setProperty('--weather-left', `${properties.weatherX.value}%`);
+        appearancePatch.weather_x = properties.weatherX.value;
+    }
+
+    if (properties.weatherY) {
+        elements.body.style.setProperty('--weather-top', `${properties.weatherY.value}%`);
+        appearancePatch.weather_y = properties.weatherY.value;
+    }
+
+    if (Object.keys(appearancePatch).length > 0) store.$patch(appearancePatch);
 
     // 监听天气容器尺寸变化，同步 --weather-height CSS 变量。
     // 圆角公式依赖 --weather-height；不能仅在 weather_roundedcorners 推送时才监听，
@@ -186,40 +248,6 @@ export function useWeatherProperties(properties: WallpaperProperties, FirstLoad:
         observer.observe(weather);
         return () => observer.disconnect();
     });
-
-    // 天气大小
-    if (properties.weather_size) {
-        const s = properties.weather_size.value;
-        elements.body.style.setProperty(
-            '--weather-font-size',
-            Math.floor((window.innerHeight / 900) * s) + 'px'
-        );
-        store.$patch({ weather_size: s });
-    }
-
-    if (properties.weather_showwidth) {
-        const v = properties.weather_showwidth.value;
-        if (v === 0) {
-            elements.body.style.setProperty('--weather-show-width', 'auto');
-        } else {
-            elements.body.style.setProperty(
-                '--weather-show-width',
-                `${window.innerWidth * (v / 100)}px`
-            );
-        }
-        store.$patch({ weather_showwidth: v });
-    }
-
-    // 天气位置
-    if (properties.weatherX) {
-        elements.body.style.setProperty('--weather-left', `${properties.weatherX.value}%`);
-        store.$patch({ weather_x: properties.weatherX.value });
-    }
-
-    if (properties.weatherY) {
-        elements.body.style.setProperty('--weather-top', `${properties.weatherY.value}%`);
-        store.$patch({ weather_y: properties.weatherY.value });
-    }
 
     if (FirstLoad) {
         logInitComplete('[Weather]', '天气', FirstLoad);

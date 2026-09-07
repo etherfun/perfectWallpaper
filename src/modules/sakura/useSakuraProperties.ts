@@ -98,9 +98,10 @@ export function useSakuraProperties(properties: WallpaperProperties, FirstLoad: 
     // 妯辫姳閫忔槑搴?鈫?DOM
     if (properties.sakuratransparency) {
         const transparency = properties.sakuratransparency.value / 100;
-        const ctx = elements.sakurashow?.getContext('2d');
-        if (ctx) {
-            ctx.canvas.style.opacity = String(transparency);
+        // 透明度应用在显示画布 #sakura 上（#sakurashow 已是隐藏快照缓冲）
+        const canvas = elements.sakura;
+        if (canvas) {
+            canvas.style.opacity = String(transparency);
         }
     }
 

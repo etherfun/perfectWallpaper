@@ -72,13 +72,11 @@
 // ============================================
 
 // Sakura particle canvas（Sakura.vue）
+// #sakura 直接显示（WebGL preserveDrawingBuffer）；
+// #sakurashow 是永久隐藏的快照缓冲（模板内 display:none）
 #sakura,
 #sakurashow {
     position: absolute;
-}
-
-#sakurashow {
-    opacity: 0.2;
 }
 
 // RGB lighting effect canvas（RgbEffect.vue）
@@ -86,6 +84,10 @@
     visibility: hidden;
     height: 20;
     width: 100;
+}
+
+#canvas-audio {
+position: absolute;
 }
 
 // Audio visualizer — circle mode（PWCircle.vue）

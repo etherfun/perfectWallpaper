@@ -14,6 +14,10 @@ const BUILTIN_DEFAULTS: ConfigStoreState = {
     language: 'zh-CN',
     language_code: 'zh',
     font_setting: '',
+    // 加载画面（#app-loading）自定义外观：空值 = 默认外观
+    loading_font: '',
+    loading_text: '',
+    loading_image: '',
     first_load: true,
     paused: false,
     date_init_complete: false,
@@ -164,6 +168,9 @@ const BUILTIN_DEFAULTS: ConfigStoreState = {
     weather_hourly_precip: false,
     weather_hourly_dew: false,
     weather_hourly_windlv: false,
+    weather_fx_enabled: true,
+    weather_fx_density: 200,
+    weather_fx_fullscreen: false,
 
     custom: '',
     customdirectory: '',
@@ -391,6 +398,20 @@ const BUILTIN_DEFAULTS: ConfigStoreState = {
     global_yakeli: 0.3,
     global_bluryakeli: 10,
     global_yakeli_roundedcorners: 12,
+    oclock_shadow_show: false,
+    oclock_shadow_strength: 50,
+    odate_shadow_show: false,
+    odate_shadow_strength: 50,
+    hitokoto_shadow_show: false,
+    hitokoto_shadow_strength: 50,
+    countdown_shadow_show: false,
+    countdown_shadow_strength: 50,
+    weather_shadow_show: false,
+    weather_shadow_strength: 50,
+    player_control_shadow_show: false,
+    player_control_shadow_strength: 50,
+    pictures_info_shadow_show: false,
+    pictures_info_shadow_strength: 50,
     sysmon_enabled: false,
     sysmon_server_port: 27420,
     wallpaper_updata: false,
@@ -407,10 +428,15 @@ export const useConfigStore = defineStore('config', {
          * 由 useWallpaperProperties composable 在 WE 推送时调用。
          */
         applyUserProperties(values: Record<string, { value: unknown }>): void {
+            // 聚合为一次 $patch：首帧全量推送有 ~200 个键，逐键 patch 是平方级的浪费
+            const patch: Record<string, unknown> = {};
             for (const [k, v] of Object.entries(values)) {
                 if (k in this.$state && v && 'value' in v) {
-                    this.$patch({ [k]: v.value });
+                    patch[k] = v.value;
                 }
+            }
+            if (Object.keys(patch).length > 0) {
+                this.$patch(patch);
             }
         },
     },

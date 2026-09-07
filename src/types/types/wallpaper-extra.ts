@@ -53,6 +53,8 @@ export interface WallpaperPropertiesExtra {
     sysmon_yakeli?: { value: number };
     sysmon_yakelicolor?: { value: string };
     sysmon_roundedcorners?: { value: number };
+    sysmon_shadow_show?: { value: boolean };
+    sysmon_shadow_strength?: { value: number };
     sysmon_display_style?: { value: number };
     sysmon_show_disk?: { value: boolean };
 
@@ -66,6 +68,8 @@ export interface WallpaperPropertiesExtra {
     dockbar_bluryakeli?: { value: number };
     dockbar_yakelicolor?: { value: string };
     dockbar_roundedcorners?: { value: number };
+    dockbar_shadow_show?: { value: boolean };
+    dockbar_shadow_strength?: { value: number };
     dockbar_x?: { value: number };
     dockbar_y?: { value: number };
     dockbar_show_add_btn?: { value: boolean };

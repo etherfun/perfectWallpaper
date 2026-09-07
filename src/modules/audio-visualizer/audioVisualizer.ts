@@ -16,9 +16,16 @@ const runtimeStore = useRuntimeStore();
 /** 预分配的缓冲区（避免每帧分配新数组） */
 let _clampBuffer: number[] = [];
 let _spatialBuffer: number[] = [];
+/** 双声道原始数据 / 平滑输出缓冲（每帧原地更新，消费者同步读取） */
+let _leftRaw: number[] = [];
+let _rightRaw: number[] = [];
+let _left: number[] = [];
+let _right: number[] = [];
 /** 上一帧的响应阶段输出（变化幅度 EMA 记忆，按声道独立，始终执行） */
 let _respLeft: number[] | null = null;
 let _respRight: number[] | null = null;
+let _respLeftBuf: number[] = [];
+let _respRightBuf: number[] = [];
 
 /** WE 音频数组的单声道长度（128 = 64 左 + 64 右） */
 const CHANNEL_BINS = 64;
@@ -136,16 +143,28 @@ export function applyResponseGain(
     prevResp: number[] | null,
     setPrevResp: (d: number[]) => void,
     responseRate: number,
-    gain: number
+    gain: number,
+    prevOut?: number[]
 ): void {
     const len = data.length;
+    /** 记忆写入：提供 prevOut 时原地复制（零分配），否则退回 slice */
+    const storePrev = (): void => {
+        if (prevOut) {
+            for (let i = 0; i < len; i++) {
+                prevOut[i] = data[i] ?? 0;
+            }
+            setPrevResp(prevOut);
+        } else {
+            setPrevResp(data.slice());
+        }
+    };
     // 0 档直通：跳过 EMA，只做增益，避免相较原版的缓动
     if (responseRate >= 1 || responseRate <= 0 || isNaN(responseRate)) {
         for (let i = 0; i < len; i++) {
             const v = (data[i] ?? 0) * gain;
             data[i] = v < 0 ? 0 : v > 1 ? 1 : v;
         }
-        setPrevResp(data.slice());
+        storePrev();
         return;
     }
     const hasPrev = prevResp !== null && prevResp.length === len;
@@ -155,7 +174,7 @@ export function applyResponseGain(
         const v = (cur * responseRate + prev * (1 - responseRate)) * gain;
         data[i] = v < 0 ? 0 : v > 1 ? 1 : v;
     }
-    setPrevResp(data.slice());
+    storePrev();
 }
 
 /**
@@ -220,18 +239,26 @@ function smoothChannel(
 function smoothAudioData(
     rawData: number[]
 ): { left: number[]; right: number[] } {
-    const leftRaw = rawData.slice(0, CHANNEL_BINS);
-    const rightRaw = rawData.slice(CHANNEL_BINS, CHANNEL_BINS * 2);
+    // 预分配缓冲区原地更新：替代每帧的 2 次 slice + 2 次 new Array + 2 次 prev slice
+    const leftLen = Math.min(CHANNEL_BINS, rawData.length);
+    const rightLen = Math.min(CHANNEL_BINS, Math.max(0, rawData.length - CHANNEL_BINS));
+    ensureBufferSize(_leftRaw, leftLen);
+    ensureBufferSize(_rightRaw, rightLen);
+    for (let i = 0; i < leftLen; i++) {
+        _leftRaw[i] = rawData[i] ?? 0;
+    }
+    for (let j = 0; j < rightLen; j++) {
+        _rightRaw[j] = rawData[CHANNEL_BINS + j] ?? 0;
+    }
 
-    const enabled = config.audio_smooth_enabled;
     const smoothFactor = config.audio_smooth_factor as number; // 0..1 直接使用
     const spatialWindow = config.audio_spatial_window as number;
 
-    const left: number[] = new Array(leftRaw.length);
-    const right: number[] = new Array(rightRaw.length);
+    ensureBufferSize(_left, leftLen);
+    ensureBufferSize(_right, rightLen);
 
-    smoothChannel(leftRaw, left, smoothFactor, spatialWindow);
-    smoothChannel(rightRaw, right, smoothFactor, spatialWindow);
+    smoothChannel(_leftRaw, _left, smoothFactor, spatialWindow);
+    smoothChannel(_rightRaw, _right, smoothFactor, spatialWindow);
 
     // Step 5/6：帧间响应 + 增益（合并自 audioBar，始终执行，按声道独立记忆）
     // 时序完全由变化幅度控制，与波形平滑（纯空间）解耦，避免叠加缓动
@@ -241,14 +268,16 @@ function smoothAudioData(
         _respLeft = null;
         _respRight = null;
     }
-    applyResponseGain(left, _respLeft, d => {
+    ensureBufferSize(_respLeftBuf, leftLen);
+    ensureBufferSize(_respRightBuf, rightLen);
+    applyResponseGain(_left, _respLeft, d => {
         _respLeft = d;
-    }, responseRate, gain);
-    applyResponseGain(right, _respRight, d => {
+    }, responseRate, gain, _respLeftBuf);
+    applyResponseGain(_right, _respRight, d => {
         _respRight = d;
-    }, responseRate, gain);
+    }, responseRate, gain, _respRightBuf);
 
-    return { left, right };
+    return { left: _left, right: _right };
 }
 
 /**

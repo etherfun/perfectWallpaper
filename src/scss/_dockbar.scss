@@ -26,7 +26,7 @@
         border-radius: calc(
             (var(--dockbar-icon-size, 48px) / 2) * (var(--dockbar-roundedcorners, 50) / 100)
         );
-        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+        box-shadow: var(--dockbar-box-shadow, 0 8px 32px rgba(0, 0, 0, 0.2));
     }
 
     .dockbar-items {

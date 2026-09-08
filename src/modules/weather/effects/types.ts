@@ -21,6 +21,14 @@ export type AmbientKind = 'petals' | 'green-leaves' | 'dry-leaves' | 'fireflies'
 /** 季节（已含半球修正） */
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 
+/**
+ * 特效渲染层：
+ *   - background：后台效果，渲染在面板文字之下（纯背景氛围，如雨丝/雪/雾）
+ *   - foreground：前台效果，渲染在面板文字之上（可覆盖文字，如窗上水滴/闪电/花瓣）
+ * 引擎为两层各维护一块画布，按系统声明的 layer 分流渲染。
+ */
+export type FxLayer = 'background' | 'foreground';
+
 /** 天气场景 —— 多现象并存、互相组合（雷暴=雨+闪电+强阵风等） */
 export interface WeatherScene {
     /** 降水；sleet 引擎内为雨雪混下、hail 为雨+冰雹粒 */
@@ -84,6 +92,8 @@ export interface SceneEnv {
  */
 export interface ParticleSystem {
     readonly id: string;
+    /** 渲染层：必须显式声明渲染在文字之后（background）还是之前（foreground） */
+    readonly layer: FxLayer;
     /** 该系统是否参与当前场景（决定预算是否收敛到 targetCount） */
     applies(scene: WeatherScene): boolean;
     /** 目标粒子数（不含密度系数，引擎统一乘 density 并做渐变） */

@@ -42,55 +42,84 @@ const PRESETS: Preset[] = [
         id: 'rain-light',
         label: '🌧 小雨',
         desc: '1 级降水：稀疏雨丝，无水花',
-        scene: makeScene({ precip: { type: 'rain', level: 1 }, wind: { angleDeg: 315, strength: 0.2 } }),
+        scene: makeScene({
+            precip: { type: 'rain', level: 1 },
+            wind: { angleDeg: 315, strength: 0.2 },
+        }),
     },
     {
         id: 'rain-heavy',
         label: '🌧 大雨',
         desc: '3 级降水：密集雨丝 + 落底水花',
-        scene: makeScene({ precip: { type: 'rain', level: 3 }, wind: { angleDeg: 315, strength: 0.4 } }),
+        scene: makeScene({
+            precip: { type: 'rain', level: 3 },
+            wind: { angleDeg: 315, strength: 0.4 },
+        }),
     },
     {
         id: 'thunder',
         label: '⛈ 雷暴',
         desc: '暴雨 + 枝状闪电（5~14s 自动落雷）：近雷全屏压暗 + 玻璃面板闪光，远雷仅面板微亮',
-        scene: makeScene({ precip: { type: 'rain', level: 4 }, thunder: { intensity: 3 }, wind: { angleDeg: 315, strength: 0.7 } }),
+        scene: makeScene({
+            precip: { type: 'rain', level: 4 },
+            thunder: { intensity: 3 },
+            wind: { angleDeg: 315, strength: 0.7 },
+        }),
     },
     {
         id: 'hail',
         label: '🌨 雷暴冰雹',
         desc: '冰雹粒（落底反弹）+ 雨 + 闪电',
-        scene: makeScene({ precip: { type: 'hail', level: 3 }, thunder: { intensity: 2 }, wind: { angleDeg: 315, strength: 0.5 } }),
+        scene: makeScene({
+            precip: { type: 'hail', level: 3 },
+            thunder: { intensity: 2 },
+            wind: { angleDeg: 315, strength: 0.5 },
+        }),
     },
     {
         id: 'snow-light',
         label: '❄ 小雪',
         desc: '1 级降雪：零星雪花，底缘缓慢积雪',
-        scene: makeScene({ precip: { type: 'snow', level: 1 }, wind: { angleDeg: 315, strength: 0.15 } }),
+        scene: makeScene({
+            precip: { type: 'snow', level: 1 },
+            wind: { angleDeg: 315, strength: 0.15 },
+        }),
     },
     {
         id: 'snow-blizzard',
         label: '❄ 暴雪',
         desc: '4 级降雪：大雪量 + 明显积雪',
-        scene: makeScene({ precip: { type: 'snow', level: 4 }, wind: { angleDeg: 315, strength: 0.6 } }),
+        scene: makeScene({
+            precip: { type: 'snow', level: 4 },
+            wind: { angleDeg: 315, strength: 0.6 },
+        }),
     },
     {
         id: 'sleet',
         label: '🌧 雨夹雪',
         desc: 'sleet：雨雪同屏混下（60%/40%）',
-        scene: makeScene({ precip: { type: 'sleet', level: 2 }, wind: { angleDeg: 315, strength: 0.3 } }),
+        scene: makeScene({
+            precip: { type: 'sleet', level: 2 },
+            wind: { angleDeg: 315, strength: 0.3 },
+        }),
     },
     {
         id: 'fog',
         label: '🌫 雾',
         desc: '雾团横漂 + 整体薄幕',
-        scene: makeScene({ fog: { level: 3, tint: 'gray' }, wind: { angleDeg: 315, strength: 0.2 } }),
+        scene: makeScene({
+            fog: { level: 3, tint: 'gray' },
+            wind: { angleDeg: 315, strength: 0.2 },
+        }),
     },
     {
         id: 'haze',
         label: '😷 霾',
         desc: '霾：黄色调薄幕',
-        scene: makeScene({ fog: { level: 2, tint: 'yellow' }, wind: { angleDeg: 315, strength: 0.15 } }),
+        scene: makeScene({
+            fog: { level: 2, tint: 'yellow' },
+            wind: { angleDeg: 315, strength: 0.15 },
+        }),
     },
     {
         id: 'sand',
@@ -108,31 +137,46 @@ const PRESETS: Preset[] = [
         id: 'spring',
         label: '🌸 春·花瓣',
         desc: '春季氛围层：零星花瓣 + 嫩叶（70/30），风大更多',
-        scene: makeScene({ ambient: { kind: 'petals', level: 2, share: 1 }, wind: { angleDeg: 315, strength: 0.5 } }),
+        scene: makeScene({
+            ambient: { kind: 'petals', level: 2, share: 1 },
+            wind: { angleDeg: 315, strength: 0.5 },
+        }),
     },
     {
         id: 'spring-weak',
         label: '🌸 春·微风',
         desc: '1 级弱风：花瓣占比 15%（2 级 35%、≥3 级全量）',
-        scene: makeScene({ ambient: { kind: 'petals', level: 1, share: 0.15 }, wind: { angleDeg: 315, strength: 0.1 } }),
+        scene: makeScene({
+            ambient: { kind: 'petals', level: 1, share: 0.15 },
+            wind: { angleDeg: 315, strength: 0.1 },
+        }),
     },
     {
         id: 'autumn',
         label: '🍂 秋·枯叶',
         desc: '秋季氛围层：多色枯叶翻滚',
-        scene: makeScene({ ambient: { kind: 'dry-leaves', level: 2, share: 1 }, wind: { angleDeg: 315, strength: 0.6 } }),
+        scene: makeScene({
+            ambient: { kind: 'dry-leaves', level: 2, share: 1 },
+            wind: { angleDeg: 315, strength: 0.6 },
+        }),
     },
     {
         id: 'fireflies',
         label: '✨ 夏夜萤火虫',
         desc: '夏夜氛围层：光斑呼吸闪烁、随风漂移',
-        scene: makeScene({ ambient: { kind: 'fireflies', level: 2, share: 1 }, wind: { angleDeg: 315, strength: 0.2 } }),
+        scene: makeScene({
+            ambient: { kind: 'fireflies', level: 2, share: 1 },
+            wind: { angleDeg: 315, strength: 0.2 },
+        }),
     },
     {
         id: 'snow-dust',
         label: '❄ 冬·雪末',
         desc: '冬季大风：雪末霜尘贴地疾驰',
-        scene: makeScene({ ambient: { kind: 'snow-dust', level: 2, share: 1 }, wind: { angleDeg: 300, strength: 0.8 } }),
+        scene: makeScene({
+            ambient: { kind: 'snow-dust', level: 2, share: 1 },
+            wind: { angleDeg: 300, strength: 0.8 },
+        }),
     },
     {
         id: 'windy',
@@ -174,6 +218,9 @@ body {
     box-shadow: inset 0 1px 0 rgba(255,255,255,0.12), 0 24px 60px rgba(0,0,0,0.4);
     text-shadow: 0 1px 2px rgba(0,0,0,0.35);
     transition: filter 0.7s ease;
+    /* 双画布分层：保证层叠上下文（bg 画布 z=-1 在文字下、fg 画布 z=2 在文字上），并裁剪圆角 */
+    isolation: isolate;
+    overflow: hidden;
 }
 #demo-panel .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 #demo-panel .chip {
@@ -237,7 +284,10 @@ const state = {
 };
 
 function currentScene(): WeatherScene {
-    return { ...state.preset.scene, wind: { angleDeg: state.windDeg, strength: state.windStrength } };
+    return {
+        ...state.preset.scene,
+        wind: { angleDeg: state.windDeg, strength: state.windStrength },
+    };
 }
 
 function updateDesc(): void {
@@ -313,7 +363,9 @@ function init(): void {
 
     windDeg?.addEventListener('input', () => {
         state.windDeg = Number(windDeg.value);
-        document.getElementById('wind-deg-val')?.replaceChildren(`${dirName(state.windDeg)}风 ${state.windDeg}°`);
+        document
+            .getElementById('wind-deg-val')
+            ?.replaceChildren(`${dirName(state.windDeg)}风 ${state.windDeg}°`);
         setWeatherScene(currentScene());
         updateDesc();
     });
@@ -358,11 +410,15 @@ function syncWindInputs(): void {
     const windStr = document.getElementById('wind-str') as HTMLInputElement | null;
     if (windDeg) {
         windDeg.value = String(state.windDeg);
-        document.getElementById('wind-deg-val')?.replaceChildren(`${dirName(state.windDeg)}风 ${state.windDeg}°`);
+        document
+            .getElementById('wind-deg-val')
+            ?.replaceChildren(`${dirName(state.windDeg)}风 ${state.windDeg}°`);
     }
     if (windStr) {
         windStr.value = String(Math.round(state.windStrength * 100));
-        document.getElementById('wind-str-val')?.replaceChildren(`${Math.round(state.windStrength * 100)}%`);
+        document
+            .getElementById('wind-str-val')
+            ?.replaceChildren(`${Math.round(state.windStrength * 100)}%`);
     }
 }
 

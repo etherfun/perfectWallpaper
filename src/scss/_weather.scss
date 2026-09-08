@@ -16,6 +16,8 @@
     align-items: center;
     opacity: var(--weather-opacity);
     overflow: hidden;
+    /* 天气特效双画布分层：保证层叠上下文（bg 画布 z=-1 在文字下、fg 画布 z=2 在文字上） */
+    isolation: isolate;
     z-index: $z-weather;
     @include yakeli-effect('weather');
     width: var(--weather-show-width);

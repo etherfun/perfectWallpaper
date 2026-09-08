@@ -14,6 +14,7 @@ import type { ParticleSystem, Rng, SceneEnv, StrikePlan, WeatherScene } from '..
 
 export class ThunderSystem implements ParticleSystem {
     readonly id = 'thunder';
+    readonly layer = 'foreground' as const;
     private rng: Rng;
     private plan: StrikePlan | null = null;
     private elapsedMs = 0;

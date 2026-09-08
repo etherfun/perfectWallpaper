@@ -405,6 +405,22 @@ describe('粒子系统 applies / targetCount', () => {
         expect(hail.applies({ ...baseScene, precip: { type: 'rain', level: 1 } })).toBe(false);
     });
 
+    test('渲染分层：降水/大气在文字后（background），窗上水滴/闪电/氛围层在文字前（foreground）', async () => {
+        const { RainSystem } = await import('@/modules/weather/effects/systems/precip');
+        const { WindowRainSystem } = await import('@/modules/weather/effects/systems/window');
+        const { ThunderSystem } = await import('@/modules/weather/effects/systems/thunder');
+        expect(new RainSystem().layer).toBe('background');
+        expect(new SnowSystem().layer).toBe('background');
+        expect(new FogSystem().layer).toBe('background');
+        expect(new WindowRainSystem().layer).toBe('foreground');
+        expect(new ThunderSystem().layer).toBe('foreground');
+        expect(new PetalsSystem().layer).toBe('foreground');
+        // 窗上水滴仅雨/雨夹雪激活
+        const win = new WindowRainSystem();
+        expect(win.applies({ ...baseScene, precip: { type: 'rain', level: 2 } })).toBe(true);
+        expect(win.applies({ ...baseScene, precip: { type: 'snow', level: 2 } })).toBe(false);
+    });
+
     test('雾/沙尘/光尘/风线 applies', () => {
         const fog = new FogSystem();
         expect(fog.applies({ ...baseScene, fog: { level: 2, tint: 'gray' } })).toBe(true);

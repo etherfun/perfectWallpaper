@@ -27,6 +27,7 @@ const RAIN_ALPHA_BUCKETS = [
 
 export class RainSystem implements ParticleSystem {
     readonly id = 'rain';
+    readonly layer = 'background' as const;
     private drops: Raindrop[] = [];
 
     applies(scene: WeatherScene): boolean {
@@ -101,8 +102,7 @@ export class RainSystem implements ParticleSystem {
                 const vy = d.speed * base * env.gust;
                 const speed = Math.max(1, Math.hypot(vx, vy));
                 // 运动模糊拖尾：长度 ∝ 每帧真实位移 × 拉伸，再带个体差异
-                const len =
-                    Math.max(9, Math.min(44, speed * env.dt * 2.4)) * (d.len / 16);
+                const len = Math.max(9, Math.min(44, speed * env.dt * 2.4)) * (d.len / 16);
                 const scale = len / speed;
                 ctx.moveTo(d.x, d.y);
                 ctx.lineTo(d.x - vx * scale, d.y - vy * scale);
@@ -126,6 +126,7 @@ interface Snowflake {
 
 export class SnowSystem implements ParticleSystem {
     readonly id = 'snow';
+    readonly layer = 'background' as const;
     private flakes: Snowflake[] = [];
 
     applies(scene: WeatherScene): boolean {
@@ -206,6 +207,7 @@ const HAIL_GRAVITY = 1600;
 
 export class HailSystem implements ParticleSystem {
     readonly id = 'hail';
+    readonly layer = 'background' as const;
     private stones: Hailstone[] = [];
 
     applies(scene: WeatherScene): boolean {

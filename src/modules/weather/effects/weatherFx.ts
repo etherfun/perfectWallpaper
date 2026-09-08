@@ -1,8 +1,12 @@
 /**
- * 天气特效场景引擎
+ * 天气特效场景引擎（双画布：后台层 + 前台层）
  *
  * 职责：
  *   - 持有粒子系统注册表（systems/ 下插件在此注册，新特效 = 新插件 + 注册一行）
+ *   - 渲染分层：每个系统必须声明 layer——
+ *       background = 面板文字之下的背景氛围（雨丝/雪/雾/沙/风线/水花/积雪）
+ *       foreground = 面板文字之上的前景效果（窗上水滴/闪电/花瓣/光尘）
+ *     引擎为两层各维护一块画布（panel 模式下 bg 在文字下 z=-1、fg 在文字上 z=2）
  *   - 维护共享环境 SceneEnv：统一风场（风向角→吹向向量）、阵风振荡器、
  *     密度系数、dpr 缩放；所有插件同帧取同一风向量，风向一变全场同步偏转
  *   - 粒子预算（目标数量×密度）按指数逼近渐变，场景切换不突兀
@@ -25,27 +29,36 @@ import { FogSystem, MotesSystem, SandSystem, WindStreaksSystem } from './systems
 import { HailSystem, RainSystem, SnowSystem } from './systems/precip';
 import { thunderGustBoost } from './systems/thunder';
 import { ThunderSystem } from './systems/thunder';
+import { WindowRainSystem } from './systems/window';
 import { clamp, levelOf, rand } from './systems/util';
-import type { FxCanvasMode, FxServices, ParticleSystem, SceneEnv, WeatherScene } from './types';
+import type {
+    FxCanvasMode,
+    FxLayer,
+    FxServices,
+    ParticleSystem,
+    SceneEnv,
+    WeatherScene,
+} from './types';
 
-// ===== 内置粒子系统注册表（渲染顺序 = 数组顺序：大气 → 降水 → 氛围 → 雷暴） =====
+// ===== 内置粒子系统注册表（同层内渲染顺序 = 数组顺序：大气 → 降水 → 氛围 → 水滴 → 雷暴） =====
 const SYSTEMS: ParticleSystem[] = [
     new FogSystem(),
     new SandSystem(),
-    new MotesSystem(),
     new WindStreaksSystem(),
     new RainSystem(),
     new SnowSystem(),
     new HailSystem(),
+    new MotesSystem(),
     new PetalsSystem(),
     new GreenLeavesSystem(),
     new DryLeavesSystem(),
     new FirefliesSystem(),
     new SnowDustSystem(),
+    new WindowRainSystem(),
     new ThunderSystem(),
 ];
 
-/** 注册自定义粒子系统（扩展点：新特效插件由此接入） */
+/** 注册自定义粒子系统（扩展点：新特效插件由此接入，layer 自声明渲染层） */
 export function registerWeatherFxSystem(system: ParticleSystem): void {
     if (!SYSTEMS.some(s => s.id === system.id)) {
         SYSTEMS.push(system);
@@ -62,18 +75,30 @@ interface Splash {
     maxLife: number;
 }
 
-const canvasState = {
-    canvas: null as HTMLCanvasElement | null,
-    ctx: null as CanvasRenderingContext2D | null,
-    width: 0,
-    height: 0,
-    dpr: 1,
-    /** 显示模式：panel=限制在天气面板内（默认），fullscreen=覆盖全屏 */
+interface LayerState {
+    canvas: HTMLCanvasElement | null;
+    ctx: CanvasRenderingContext2D | null;
+    width: number;
+    height: number;
+    dpr: number;
+}
+
+const LAYERS: readonly FxLayer[] = ['background', 'foreground'];
+
+const layers: Record<FxLayer, LayerState> = {
+    background: { canvas: null, ctx: null, width: 0, height: 0, dpr: 1 },
+    foreground: { canvas: null, ctx: null, width: 0, height: 0, dpr: 1 },
+};
+
+/** 显示模式与宿主（两层共用；panel 模式下宿主需自身建立层叠上下文） */
+const display = {
     mode: 'panel' as FxCanvasMode,
-    /** panel 模式的宿主元素（#weather 根节点） */
     host: null as HTMLElement | null,
     resizeObserver: null as ResizeObserver | null,
 };
+
+/** 两层共用的视口尺寸（CSS 像素） */
+const view = { width: 0, height: 0 };
 
 const engine = {
     scene: null as WeatherScene | null,
@@ -128,80 +153,86 @@ const emptyScene: WeatherScene = {
 let accumulationHeight = 0;
 
 // ===== 画布管理 =====
-const FX_CANVAS_STYLE_PANEL =
-    'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;';
-const FX_CANVAS_STYLE_FULLSCREEN =
-    'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:997;';
+// panel 模式：bg 画布 z=-1（宿主需建立层叠上下文，负 z 子元素在宿主背景之上、
+// 文字流内容之下）；fg 画布 z=2（文字流之上）。
+// fullscreen 模式：bg 盖在壁纸上、位于 UI 组件之下(z=1)；fg 盖在一切组件上(z=997)。
+const CANVAS_STYLE: Record<FxLayer, Record<FxCanvasMode, string>> = {
+    background: {
+        panel: 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1;',
+        fullscreen: 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;',
+    },
+    foreground: {
+        panel: 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;',
+        fullscreen:
+            'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:997;',
+    },
+};
 
-/** 按当前模式把画布挂到正确宿主并重设尺寸（模式切换 / 首次创建共用） */
-function applyCanvasTarget(): void {
-    const { canvas, mode, host } = canvasState;
-    if (!canvas) return;
-    if (mode === 'panel' && host) {
-        canvas.style.cssText = FX_CANVAS_STYLE_PANEL;
-        if (canvas.parentElement !== host) host.appendChild(canvas);
-        observeHost(host);
+/** 按当前模式把某层画布挂到正确宿主（模式切换 / 首次创建共用） */
+function applyCanvasTarget(layer: FxLayer): void {
+    const st = layers[layer];
+    if (!st.canvas) return;
+    if (display.mode === 'panel' && display.host) {
+        st.canvas.style.cssText = CANVAS_STYLE[layer].panel;
+        if (st.canvas.parentElement !== display.host) display.host.appendChild(st.canvas);
+        observeHost();
     } else {
-        canvas.style.cssText = FX_CANVAS_STYLE_FULLSCREEN;
-        if (canvas.parentElement !== document.body) document.body.appendChild(canvas);
-        unobserveHost();
+        st.canvas.style.cssText = CANVAS_STYLE[layer].fullscreen;
+        if (st.canvas.parentElement !== document.body) document.body.appendChild(st.canvas);
     }
-    resizeCanvas();
 }
 
-function observeHost(host: HTMLElement): void {
-    if (canvasState.resizeObserver) return;
+function observeHost(): void {
+    if (display.resizeObserver || !display.host) return;
     if (typeof ResizeObserver === 'undefined') return;
-    canvasState.resizeObserver = new ResizeObserver(() => resizeCanvas());
-    canvasState.resizeObserver.observe(host);
+    display.resizeObserver = new ResizeObserver(() => resizeCanvas());
+    display.resizeObserver.observe(display.host);
 }
 
-function unobserveHost(): void {
-    canvasState.resizeObserver?.disconnect();
-    canvasState.resizeObserver = null;
-}
-
-function ensureCanvas(): boolean {
-    if (canvasState.ctx) return true;
+function ensureCanvas(layer: FxLayer): boolean {
+    const st = layers[layer];
+    if (st.ctx) return true;
     if (typeof document === 'undefined') return false;
     const canvas = document.createElement('canvas');
-    canvas.id = 'weather-fx';
-    canvasState.canvas = canvas;
+    canvas.id = `weather-fx-${layer}`;
+    st.canvas = canvas;
     const ctx = canvas.getContext('2d');
     if (!ctx) {
         // 2D 上下文不可用（测试环境等）：静默降级
         canvas.remove();
-        canvasState.canvas = null;
+        st.canvas = null;
         return false;
     }
-    canvasState.ctx = ctx;
-    applyCanvasTarget();
-    window.addEventListener('resize', resizeCanvas);
+    st.ctx = ctx;
+    applyCanvasTarget(layer);
     return true;
 }
 
 function resizeCanvas(): void {
-    const { canvas, ctx, mode, host } = canvasState;
-    if (!canvas || !ctx) return;
     // panel 模式尺寸取宿主（面板）实际大小；面板尚未布局（隐藏/首帧）时跳过
-    const inPanel = mode === 'panel' && host !== null;
-    const w = inPanel ? (host?.clientWidth ?? 0) : window.innerWidth;
-    const h = inPanel ? (host?.clientHeight ?? 0) : window.innerHeight;
+    const inPanel = display.mode === 'panel' && display.host !== null;
+    const w = inPanel ? (display.host?.clientWidth ?? 0) : window.innerWidth;
+    const h = inPanel ? (display.host?.clientHeight ?? 0) : window.innerHeight;
     if (inPanel && (w === 0 || h === 0)) return;
+    view.width = w;
+    view.height = h;
     const dpr = Math.min(window.devicePixelRatio || 1, FX_ENGINE.dprCap);
-    canvasState.dpr = dpr;
-    canvasState.width = w;
-    canvasState.height = h;
-    canvas.width = Math.floor(w * dpr);
-    canvas.height = Math.floor(h * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const layer of LAYERS) {
+        const st = layers[layer];
+        if (!st.canvas || !st.ctx) continue;
+        st.dpr = dpr;
+        st.width = w;
+        st.height = h;
+        st.canvas.width = Math.floor(w * dpr);
+        st.canvas.height = Math.floor(h * dpr);
+        st.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
 }
 
 // ===== 主循环 =====
 function frame(ts: number): void {
     if (!engine.running) return;
-    const ctx = canvasState.ctx;
-    if (!ctx) {
+    if (!layers.background.ctx && !layers.foreground.ctx) {
         engine.running = false;
         return;
     }
@@ -210,7 +241,7 @@ function frame(ts: number): void {
     engine.time += dt;
 
     const scene = engine.scene;
-    const activeAny = advance(dt, scene, ctx);
+    const activeAny = advance(dt, scene);
     if (!activeAny) {
         // 粒子已完全收尾：停帧，等下次 setWeatherScene/maybeStart 再启动
         engine.running = false;
@@ -220,7 +251,7 @@ function frame(ts: number): void {
 }
 
 /** 推进一帧；返回是否仍有活跃粒子（供停帧判断） */
-function advance(dt: number, scene: WeatherScene | null, ctx: CanvasRenderingContext2D): boolean {
+function advance(dt: number, scene: WeatherScene | null): boolean {
     // 阵风振荡器：双正弦叠加，雷暴时波动放大
     const boost = thunderGustBoost(scene);
     engine.gust =
@@ -233,8 +264,8 @@ function advance(dt: number, scene: WeatherScene | null, ctx: CanvasRenderingCon
     engine.gust = clamp(engine.gust, 0.15, 2.2);
 
     const env: SceneEnv = {
-        width: canvasState.width,
-        height: canvasState.height,
+        width: view.width,
+        height: view.height,
         dt,
         time: engine.time,
         windX: 0,
@@ -255,9 +286,8 @@ function advance(dt: number, scene: WeatherScene | null, ctx: CanvasRenderingCon
     // 积雪等级意图：仅降雪时推进，其余天气缓慢消融
     services.accumulation.level = scene?.precip?.type === 'snow' ? scene.precip.level : 0;
 
-    ctx.clearRect(0, 0, env.width, env.height);
-
     let activeAny = false;
+    const perLayer = new Map<FxLayer, ParticleSystem[]>();
     for (const system of SYSTEMS) {
         const applies = scene !== null && system.applies(scene);
         const wasActive = engine.wasActive.get(system.id) ?? false;
@@ -277,14 +307,30 @@ function advance(dt: number, scene: WeatherScene | null, ctx: CanvasRenderingCon
         activeAny = activeAny || applies || budget > 0.5;
 
         system.update(env, scene ?? emptyScene, budget);
-        system.render(ctx, env, scene ?? emptyScene);
+        const list = perLayer.get(system.layer) ?? [];
+        list.push(system);
+        perLayer.set(system.layer, list);
     }
 
-    renderServices(ctx, env, dt);
+    // 按层渲染：background（文字之下）→ 前景服务（水花/积雪属背景氛围）→ foreground（文字之上）
+    for (const layer of LAYERS) {
+        const ctx = layers[layer].ctx;
+        if (!ctx) continue;
+        ctx.clearRect(0, 0, view.width, view.height);
+        if (layer === 'background') {
+            renderServices(ctx, env, dt);
+        }
+        const list = perLayer.get(layer);
+        if (!list) continue;
+        for (const system of list) {
+            system.render(ctx, env, scene ?? emptyScene);
+        }
+    }
+
     return activeAny || splashes.length > 0 || accumulationHeight > 0.1;
 }
 
-// ===== 跨系统服务渲染（水花 + 积雪） =====
+// ===== 跨系统服务渲染（水花 + 积雪，背景层） =====
 function renderServices(ctx: CanvasRenderingContext2D, env: SceneEnv, dt: number): void {
     // 水花
     if (splashes.length > 0) {
@@ -339,7 +385,9 @@ function renderServices(ctx: CanvasRenderingContext2D, env: SceneEnv, dt: number
 function maybeStart(): void {
     if (engine.running) return;
     if (!engine.enabled || !engine.scene || document.hidden) return;
-    if (!ensureCanvas()) return;
+    const bgOk = ensureCanvas('background');
+    const fgOk = ensureCanvas('foreground');
+    if (!bgOk && !fgOk) return;
     // 面板模式下布局可能在停帧期间变化（如天气面板从隐藏到显示），启动前校正尺寸
     resizeCanvas();
     engine.running = true;
@@ -368,12 +416,14 @@ if (typeof document !== 'undefined') {
  * 设置画布显示目标：
  *   - 'panel'：特效限制在天气面板区域内（默认），host 为 #weather 根节点
  *   - 'fullscreen'：特效覆盖全屏（忽略 host）
- * 可在运行期切换，已有画布节点会被移动到新宿主。
+ * 可在运行期切换，两层画布节点都会被移动到新宿主。
  */
 export function setWeatherFxTarget(mode: FxCanvasMode, host: HTMLElement | null): void {
-    canvasState.mode = mode;
-    canvasState.host = host;
-    if (canvasState.canvas) applyCanvasTarget();
+    display.mode = mode;
+    display.host = host;
+    for (const layer of LAYERS) {
+        if (layers[layer].canvas) applyCanvasTarget(layer);
+    }
 }
 
 /** 设置目标场景（null = 清空，粒子渐隐后停帧） */

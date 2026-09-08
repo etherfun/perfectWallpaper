@@ -17,6 +17,7 @@ interface FogBlob {
 
 export class FogSystem implements ParticleSystem {
     readonly id = 'fog';
+    readonly layer = 'background' as const;
     private blobs: FogBlob[] = [];
 
     applies(scene: WeatherScene): boolean {
@@ -79,6 +80,7 @@ interface SandGrain {
 
 export class SandSystem implements ParticleSystem {
     readonly id = 'sand';
+    readonly layer = 'background' as const;
     private grains: SandGrain[] = [];
 
     applies(scene: WeatherScene): boolean {
@@ -149,6 +151,7 @@ interface Mote {
 
 export class MotesSystem implements ParticleSystem {
     readonly id = 'motes';
+    readonly layer = 'foreground' as const;
     private motes: Mote[] = [];
 
     applies(scene: WeatherScene): boolean {
@@ -208,6 +211,7 @@ interface WindStreak {
 
 export class WindStreaksSystem implements ParticleSystem {
     readonly id = 'wind-streaks';
+    readonly layer = 'background' as const;
     private streaks: WindStreak[] = [];
 
     applies(scene: WeatherScene): boolean {

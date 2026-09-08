@@ -94,6 +94,27 @@ export const ATMOS = {
     motesBaseCount: 14,
 } as const;
 
+// ===== 窗上雨滴（玻璃水珠层，雨/雨夹雪时叠加） =====
+export const WINDOW_RAIN = {
+    /** 静态水珠基数（按雨级） */
+    beadBaseCount: [30, 55, 85, 120],
+    /** 滑落水滴基数（按雨级） */
+    runnerBaseCount: [2, 3, 5, 7],
+    beadRadius: [0.8, 2.4] as const,
+    runnerRadius: [2.6, 4.6] as const,
+    /** 滑落基础速度 px/s（实际按停滞/滑行节奏调制） */
+    runnerSpeed: [16, 36],
+    /** 滑落时的水平摆动 */
+    wobbleAmplitude: 9,
+    wobbleFreq: 1.6,
+    /** 粘滑运动节奏（秒）：停滞时长 / 滑行时长 */
+    stallSeconds: [0.6, 2.6] as const,
+    slipSeconds: [0.3, 1.4] as const,
+    /** 滑痕笔画透明度与每秒衰减比例 */
+    trailAlpha: 0.08,
+    trailFadePerSecond: 0.5,
+} as const;
+
 // ===== 闪电 =====
 export const LIGHTNING = {
     /** 两次雷击间隔 ms，按 thunder.intensity(1~3) 索引取 [min,max] 抖动 */

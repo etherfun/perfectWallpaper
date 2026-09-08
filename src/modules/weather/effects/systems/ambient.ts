@@ -32,6 +32,7 @@ interface Floater {
 const FLOATER_WRAP_MARGIN = 80;
 
 abstract class FloaterSystem implements ParticleSystem {
+    readonly layer = 'foreground' as const;
     /** 系统 id 直接取氛围种类，子类无需重复声明 */
     get id(): string {
         return this.kind();
@@ -212,6 +213,7 @@ interface Firefly {
 
 export class FirefliesSystem implements ParticleSystem {
     readonly id = 'fireflies';
+    readonly layer = 'foreground' as const;
     private flies: Firefly[] = [];
 
     applies(scene: WeatherScene): boolean {
@@ -277,6 +279,7 @@ interface DustStreak {
 
 export class SnowDustSystem implements ParticleSystem {
     readonly id = 'snow-dust';
+    readonly layer = 'foreground' as const;
     private streaks: DustStreak[] = [];
 
     applies(scene: WeatherScene): boolean {

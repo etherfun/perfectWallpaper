@@ -11,6 +11,7 @@ import type { WeatherScene } from '@/modules/weather/effects/types';
 import {
     setWeatherFxEnabled,
     setWeatherFxDensity,
+    setWeatherFxRefractionSource,
     setWeatherFxTarget,
     setWeatherScene,
 } from '@/modules/weather/effects/weatherFx';
@@ -395,6 +396,29 @@ function init(): void {
         setWeatherFxEnabled(state.running);
         stopBtn.textContent = state.running ? '⏸ 暂停特效' : '▶ 恢复特效';
     });
+
+    // 折射源：把页面背景渐变画进离屏画布（等同壁纸把背景图交给引擎）
+    const bgSource = document.createElement('canvas');
+    const paintBg = (): void => {
+        bgSource.width = window.innerWidth;
+        bgSource.height = window.innerHeight;
+        const bctx = bgSource.getContext('2d');
+        if (!bctx) return;
+        const g = bctx.createLinearGradient(0, 0, 0, bgSource.height);
+        g.addColorStop(0, '#23324e');
+        g.addColorStop(0.45, '#4a628a');
+        g.addColorStop(0.8, '#87a4c4');
+        g.addColorStop(1, '#b8c9dc');
+        bctx.fillStyle = g;
+        bctx.fillRect(0, 0, bgSource.width, bgSource.height);
+        setWeatherFxRefractionSource({
+            image: bgSource,
+            width: bgSource.width,
+            height: bgSource.height,
+        });
+    };
+    paintBg();
+    window.addEventListener('resize', paintBg);
 
     // 初始应用
     setWeatherFxDensity(200);

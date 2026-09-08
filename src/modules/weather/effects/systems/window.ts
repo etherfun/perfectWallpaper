@@ -12,7 +12,7 @@
  */
 
 import { WINDOW_RAIN } from '../fxConfig';
-import type { ParticleSystem, SceneEnv, WeatherScene } from '../types';
+import type { ParticleSystem, RefractionSource, SceneEnv, WeatherScene } from '../types';
 import { levelOf, rand, TAU } from './util';
 
 interface Bead {
@@ -21,6 +21,8 @@ interface Bead {
     r: number;
     life: number;
     maxLife: number;
+    /** 预渲染的折射水珠缓存（背景静态时每颗只需算一次） */
+    cache: HTMLCanvasElement | null;
 }
 
 interface TrailPoint {
@@ -86,6 +88,7 @@ export class WindowRainSystem implements ParticleSystem {
     private beads: Bead[] = [];
     private runners: Runner[] = [];
     private sprite = makeSprite();
+    private lastRefraction: RefractionSource | null = null;
 
     applies(scene: WeatherScene): boolean {
         const t = scene.precip?.type;
@@ -105,6 +108,12 @@ export class WindowRainSystem implements ParticleSystem {
 
     update(env: SceneEnv, scene: WeatherScene, budget: number): void {
         const level = scene.precip?.level ?? 1;
+
+        // 折射源更换（切换壁纸）→ 静态水珠缓存全部失效，按新背景重建
+        if (env.refraction !== this.lastRefraction) {
+            this.lastRefraction = env.refraction;
+            for (const b of this.beads) b.cache = null;
+        }
 
         // 静态水珠
         const target = Math.floor(budget);
@@ -152,10 +161,12 @@ export class WindowRainSystem implements ParticleSystem {
                     );
                 }
             }
-            // 停滞时仍以 6% 速度缓慢下渗，滑行时全速
-            const vy = r.vy * (r.mode === 'slip' ? 1 : 0.06);
+            // 停滞时仍以 6% 速度缓慢下渗，滑行时全速；滑行时缓慢蒸发缩小
+            const slipping = r.mode === 'slip';
+            const vy = r.vy * (slipping ? 1 : 0.06);
             r.x = r.x0 + Math.sin(env.time * r.wobbleFreq + r.phase) * WINDOW_RAIN.wobbleAmplitude;
             r.y += vy * env.dt;
+            if (slipping) r.r = Math.max(1.2, r.r - r.r * 0.12 * env.dt);
             // 记录轨迹点：仅明显移动时（避免停滞期原地堆积），并裁掉过期点
             const last = r.trail[r.trail.length - 1];
             if (!last || Math.hypot(r.x - last.x, r.y - last.y) >= WINDOW_RAIN.trailMinMovePx) {
@@ -178,6 +189,7 @@ export class WindowRainSystem implements ParticleSystem {
             r: rand(rMin, rMax),
             life: 0,
             maxLife: rand(6, 16),
+            cache: null,
         };
     }
 
@@ -200,7 +212,6 @@ export class WindowRainSystem implements ParticleSystem {
     }
 
     render(ctx: CanvasRenderingContext2D, env: SceneEnv): void {
-        if (!this.sprite) return;
         // 滑痕：逐段按年龄平方渐隐（新亮旧淡，精确消失无残影）
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
@@ -223,19 +234,30 @@ export class WindowRainSystem implements ParticleSystem {
                 ctx.stroke();
             }
         }
-        // 静态水珠：生命周期两端渐隐
+        // 静态水珠：生命周期两端渐隐（折射缓存按需构建）
         for (const b of this.beads) {
             if (!b) continue;
             const t = b.life / b.maxLife;
             const envelope = t < 0.12 ? t / 0.12 : t > 0.8 ? Math.max(0, (1 - t) / 0.2) : 1;
+            const cache = b.cache ?? this.buildBeadCache(env, b);
+            b.cache = cache;
+            if (!cache) continue;
             ctx.globalAlpha = envelope;
-            ctx.drawImage(this.sprite, b.x - b.r, b.y - b.r, b.r * 2, b.r * 2);
+            ctx.drawImage(cache, b.x - b.r - 1, b.y - b.r - 1, b.r * 2 + 2, b.r * 2 + 2);
         }
-        // 滑落水滴：更大 + 亮核
+        // 滑落水滴：折射实时采样（数量有限）或 sprite
+        let refracted = 0;
         for (const r of this.runners) {
             if (!r) continue;
-            ctx.globalAlpha = 0.85;
-            ctx.drawImage(this.sprite, r.x - r.r, r.y - r.r, r.r * 2, r.r * 2);
+            const sample = env.refraction && refracted < WINDOW_RAIN.refractRunnerCap;
+            if (sample) refracted++;
+            const cache = sample ? this.buildDropletCache(env, r.x, r.y, r.r) : null;
+            ctx.globalAlpha = 0.9;
+            if (cache) {
+                ctx.drawImage(cache, r.x - r.r - 1, r.y - r.r - 1, r.r * 2 + 2, r.r * 2 + 2);
+            } else if (this.sprite) {
+                ctx.drawImage(this.sprite, r.x - r.r, r.y - r.r, r.r * 2, r.r * 2);
+            }
             ctx.globalAlpha = 0.45;
             ctx.fillStyle = 'rgba(240, 248, 255, 1)';
             ctx.beginPath();
@@ -243,5 +265,93 @@ export class WindowRainSystem implements ParticleSystem {
             ctx.fill();
         }
         ctx.globalAlpha = 1;
+    }
+
+    /**
+     * 构建一颗水珠的折射缓存（RainyDay 技法：把背景中该点垂直翻转、
+     * 缩小的区域裁剪进水滴圆内，再叠边缘暗环/底部亮弧/高光）。
+     * 静态水珠只算一次；无折射源返回 null（退化为 sprite）。
+     */
+    private buildBeadCache(env: SceneEnv, b: Bead): HTMLCanvasElement | null {
+        return this.buildDropletCache(env, b.x, b.y, b.r);
+    }
+
+    private buildDropletCache(
+        env: SceneEnv,
+        x: number,
+        y: number,
+        r: number
+    ): HTMLCanvasElement | null {
+        const size = Math.ceil(r * 2) + 2;
+        if (size <= 2) return null;
+        if (typeof document === 'undefined') return null;
+        const c = document.createElement('canvas');
+        c.width = size;
+        c.height = size;
+        const cx2 = c.getContext('2d');
+        if (!cx2) return null;
+        const c0 = size / 2;
+
+        const ref = env.refraction;
+        if (ref && ref.width > 0 && ref.height > 0 && env.width > 0 && env.height > 0) {
+            // cover 映射：视口坐标 → 源图像素
+            const scale = Math.max(ref.width / env.width, ref.height / env.height);
+            const dispW = ref.width / scale;
+            const dispH = ref.height / scale;
+            const offX = (env.width - dispW) / 2;
+            const offY = (env.height - dispH) / 2;
+            const sx = (x - offX) / scale;
+            const sy = (y - offY) / scale;
+            const flipSy = ref.height - sy;
+            const zoom = WINDOW_RAIN.refractZoom;
+            const rw = (r * 2 * zoom) / scale;
+            const rh = (r * 2 * zoom) / scale;
+            cx2.save();
+            cx2.beginPath();
+            cx2.arc(c0, c0, r, 0, TAU);
+            cx2.clip();
+            cx2.translate(c0, c0);
+            cx2.scale(1, -1);
+            try {
+                cx2.drawImage(
+                    ref.image,
+                    sx - rw / 2,
+                    flipSy - rh / 2,
+                    rw,
+                    rh,
+                    -r,
+                    -r,
+                    r * 2,
+                    r * 2
+                );
+            } catch {
+                // 源未就绪等异常：留空，仅着色
+            }
+            cx2.restore();
+        }
+
+        // 玻璃着色：边缘暗环 + 顶部暗月牙 + 底部亮弧 + 左上高光
+        const rim = cx2.createRadialGradient(c0, c0, r * 0.55, c0, c0, r);
+        rim.addColorStop(0, 'rgba(10, 16, 30, 0)');
+        rim.addColorStop(0.78, 'rgba(10, 16, 30, 0.08)');
+        rim.addColorStop(0.96, 'rgba(226, 240, 255, 0.2)');
+        rim.addColorStop(1, 'rgba(235, 246, 255, 0.34)');
+        cx2.fillStyle = rim;
+        cx2.beginPath();
+        cx2.arc(c0, c0, r, 0, TAU);
+        cx2.fill();
+        const lens = cx2.createLinearGradient(0, c0 - r, 0, c0 + r);
+        lens.addColorStop(0, 'rgba(8, 14, 30, 0.16)');
+        lens.addColorStop(0.55, 'rgba(8, 14, 30, 0)');
+        lens.addColorStop(1, 'rgba(235, 246, 255, 0.14)');
+        cx2.fillStyle = lens;
+        cx2.beginPath();
+        cx2.arc(c0, c0, r, 0, TAU);
+        cx2.fill();
+        cx2.fillStyle = 'rgba(255, 255, 255, 0.5)';
+        cx2.beginPath();
+        cx2.ellipse(c0 - r * 0.34, c0 - r * 0.4, r * 0.16, r * 0.1, -0.6, 0, TAU);
+        cx2.fill();
+        return c;
     }
 }

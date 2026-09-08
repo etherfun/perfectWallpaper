@@ -115,6 +115,10 @@ export const WINDOW_RAIN = {
     trailAlpha: 0.16,
     /** 轨迹点最小移动距离 px（低于此值不记点，避免停滞期堆积） */
     trailMinMovePx: 0.6,
+    /** 折射透镜缩放：水滴内显示的背景区域 = 水滴直径 × zoom（翻转采样） */
+    refractZoom: 2.4,
+    /** 每帧实时折射采样的滑落水滴上限（超出退化为着色 sprite） */
+    refractRunnerCap: 24,
 } as const;
 
 // ===== 闪电 =====

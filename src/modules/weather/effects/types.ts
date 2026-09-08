@@ -65,6 +65,13 @@ export interface FxServices {
     setBodyClass(className: string, durationMs: number): void;
 }
 
+/** 窗上水滴折射源：代表整个视口的图像（壁纸背景图等，cover 显示语义） */
+export interface RefractionSource {
+    image: CanvasImageSource;
+    width: number;
+    height: number;
+}
+
 /** 引擎每帧提供给插件的共享环境 */
 export interface SceneEnv {
     /** 画布 CSS 尺寸（ctx 已按 dpr 缩放，插件用 CSS 像素坐标即可） */
@@ -83,6 +90,8 @@ export interface SceneEnv {
     gust: number;
     /** 粒子密度系数（用户设置 20%~1000% → 0.2~10） */
     density: number;
+    /** 折射源（壁纸背景图），供窗上水滴做透镜采样；null 时退化为纯着色 */
+    refraction: RefractionSource | null;
     services: FxServices;
 }
 

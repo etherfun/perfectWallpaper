@@ -36,6 +36,7 @@ import type {
     FxLayer,
     FxServices,
     ParticleSystem,
+    RefractionSource,
     SceneEnv,
     WeatherScene,
 } from './types';
@@ -99,6 +100,9 @@ const display = {
 
 /** 两层共用的视口尺寸（CSS 像素） */
 const view = { width: 0, height: 0 };
+
+/** 窗上水滴折射源（壁纸背景图）；引用身份变化时插件会重建折射缓存 */
+let refractionSource: RefractionSource | null = null;
 
 const engine = {
     scene: null as WeatherScene | null,
@@ -273,6 +277,7 @@ function advance(dt: number, scene: WeatherScene | null): boolean {
         windStrength: 0,
         gust: engine.gust,
         density: engine.density,
+        refraction: refractionSource,
         services,
     };
     if (scene) {
@@ -455,4 +460,12 @@ export function setWeatherFxDensity(percent: number): void {
 /** 供调试/测试：引擎是否在运行 */
 export function isWeatherFxRunning(): boolean {
     return engine.running;
+}
+
+/**
+ * 设置窗上水滴的折射源（代表整个视口的壁纸背景图，cover 显示语义）。
+ * 传 null 退化为纯着色水珠。引用身份变化时插件自动重建折射缓存。
+ */
+export function setWeatherFxRefractionSource(source: RefractionSource | null): void {
+    refractionSource = source;
 }

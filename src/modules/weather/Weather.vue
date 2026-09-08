@@ -387,6 +387,7 @@ import { computed, ref, useTemplateRef, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 
 import { useConfigStore } from '@/stores/config';
+import { registerDeferred } from '@/utils/deferredScheduler';
 
 import {
     API_ICUFREE,
@@ -397,6 +398,7 @@ import {
     EMPTY_ICON_CODE,
 } from './constants';
 import { resolveWeatherScene } from './effects/conditions';
+import { startRefractionSourceTracking } from './effects/refraction';
 import {
     setWeatherFxEnabled,
     setWeatherFxDensity,
@@ -676,6 +678,11 @@ const fxScene = computed(() => resolveWeatherScene(data.value, new Date(), fxLat
 
 // 显示目标：默认限制在天气面板区域内，勾选"全屏显示"后覆盖全屏
 const weatherRootRef = useTemplateRef<HTMLElement>('weatherRootRef');
+// 窗上水滴折射源：追踪壁纸背景图（轮播/切换自动跟随）。
+// Background 组件在模板中靠后挂载，用 deferredScheduler 等挂载完成后启动。
+registerDeferred('weather:fx-refraction-source', () => {
+    startRefractionSourceTracking();
+});
 watch(
     [() => config.weather_fx_fullscreen, weatherRootRef],
     ([fullscreen, el]) => {

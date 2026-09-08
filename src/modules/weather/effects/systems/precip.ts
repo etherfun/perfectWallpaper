@@ -41,6 +41,7 @@ export class RainSystem implements ParticleSystem {
     update(env: SceneEnv, scene: WeatherScene, budget: number): void {
         const level = scene.precip?.level ?? 1;
         const target = Math.floor(budget);
+        const base = levelOf(PRECIP.rainSpeed, level);
         while (this.drops.length < target) {
             this.drops.push(this.spawn(env));
         }
@@ -52,7 +53,7 @@ export class RainSystem implements ParticleSystem {
             if (!d) continue;
             const vx = env.windX * 260;
             d.x += vx * env.dt;
-            d.y += d.speed * env.gust * env.dt;
+            d.y += d.speed * base * env.gust * env.dt;
             if (d.y > env.height) {
                 if (Math.random() < splashProb) {
                     env.services.splash(d.x, env.height, level);
@@ -78,13 +79,14 @@ export class RainSystem implements ParticleSystem {
         };
     }
 
-    render(ctx: CanvasRenderingContext2D, env: SceneEnv): void {
+    render(ctx: CanvasRenderingContext2D, env: SceneEnv, scene: WeatherScene): void {
+        const base = levelOf(PRECIP.rainSpeed, scene.precip?.level ?? 1);
         ctx.strokeStyle = 'rgba(190, 212, 242, 0.38)';
         ctx.lineWidth = 1.4;
         ctx.beginPath();
         for (const d of this.drops) {
             const vx = env.windX * 260;
-            const vy = d.speed * env.gust;
+            const vy = d.speed * base * env.gust;
             // 沿速度反方向画雨丝
             const scale = d.len / Math.max(1, Math.hypot(vx, vy));
             ctx.moveTo(d.x, d.y);
@@ -123,6 +125,7 @@ export class SnowSystem implements ParticleSystem {
 
     update(env: SceneEnv, scene: WeatherScene, budget: number): void {
         const target = Math.floor(budget);
+        const base = levelOf(PRECIP.snowSpeed, scene.precip?.level ?? 1);
         while (this.flakes.length < target) {
             this.flakes.push(this.spawn(env, true));
         }
@@ -132,7 +135,7 @@ export class SnowSystem implements ParticleSystem {
         for (let i = 0; i < this.flakes.length; i++) {
             const f = this.flakes[i];
             if (!f) continue;
-            f.y += f.speed * env.gust * env.dt;
+            f.y += f.speed * base * env.gust * env.dt;
             // 雪花对风更敏感（轻），叠加正弦摆动
             f.x += env.windX * 90 * env.dt + Math.sin(env.time * f.freq + f.phase) * 22 * env.dt;
             if (f.y - f.r > env.height) {
@@ -147,8 +150,9 @@ export class SnowSystem implements ParticleSystem {
     }
 
     private spawn(env: SceneEnv, anywhere: boolean): Snowflake {
+        void anywhere;
         return {
-            x: anywhere ? rand(-20, env.width + 20) : rand(-20, env.width + 20),
+            x: rand(-20, env.width + 20),
             y: anywhere ? rand(-env.height, 0) : rand(-60, -6),
             r: rand(1, 3.4),
             speed: rand(0.7, 1.35),

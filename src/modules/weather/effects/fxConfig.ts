@@ -98,20 +98,26 @@ export const ATMOS = {
 export const WINDOW_RAIN = {
     /** 水滴生成数量上限（raindrop-fx 建议 <2000，密度滑条按比例缩放） */
     spawnLimitBase: 400,
-    /** 微小水珠生成速率基数（个/秒，密度=100% 时） */
-    dropletsPerSecondsBase: 50,
+    /** 大水珠生成节奏基数（秒，除以密度系数；小宿主面积需要更密的节奏） */
+    spawnIntervalBase: [0.5, 1.1],
+    /** 微小凝结水珠生成速率基数（个/模拟秒，密度=100% 时） */
+    dropletsPerSecondsBase: 120,
+    /** 重力按宿主高度缩放的参考值与下限：小面板等比减慢滑落，观感与整窗一致 */
+    gravityRefHeight: 720,
+    gravityScaleMin: 0.35,
     /** 重力加速度 px/s² */
     gravity: 2400,
     /** 背景模糊级数（水滴折射采样与背景，0~log2(背景尺寸)） */
     backgroundBlurSteps: 3,
-    /** 面板模式雾气关闭避免灰蒙；全屏模式开启增加玻璃氛围 */
-    mistInPanel: false,
-    mistColor: [0.01, 0.01, 0.01, 1],
-    mistBlurStep: 4,
     /** 碰撞检测半径系数（raindrop-fx 建议 0.6~1.2） */
     colliderSize: 0.9,
-    /** 滑落触发比例（0~1，越大越少滑落） */
+    /** 滑落判定比例（0~1，越大水珠越容易挣脱阻力滑落；源码语义与直觉相反：maxResistance=lerp(spawnSize, 1-slipRate)²×4） */
     slipRate: 0.6,
+    /** 生成尺寸按宿主高度缩放：size=h×factor（水珠渲染宽≈1.5×size），再钳制到区间 */
+    spawnSizeFactorMin: 0.09,
+    spawnSizeFactorMax: 0.2,
+    spawnSizeMin: [10, 20],
+    spawnSizeMax: [60, 100],
 } as const;
 
 // ===== 闪电 =====

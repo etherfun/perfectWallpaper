@@ -81,7 +81,8 @@ class RaindropFX
             const dt = (delay - lastFrameTime) / 1000;
             lastFrameTime = delay;
             const time = <Time>{
-                dt: 0.03,
+                // 真实帧间隔（上限 0.033s）：原库硬编码 0.03 会让高刷屏仿真加速
+                dt: Math.min(0.033, Math.max(0.001, dt)),
                 total: delay / 1000
             };
 
@@ -103,6 +104,9 @@ class RaindropFX
         this.options.width = width;
         this.options.height = height;
         this.options.viewport = new Rect(vec2.zero(), vec2(width, height));
+        // 原库缺这一步：碰撞网格停留在构造尺寸，viewport 变化后 gridAt
+        // 按新行宽取索引越界，右/下区域水珠脱离碰撞合并
+        this.simulator.resize();
         this.renderer.resize();
     }
 

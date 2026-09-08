@@ -1,9 +1,9 @@
 declare module '*.png' {
-    const contents: Uint8Array
+    const contents: string
     export = contents
 }
 declare module '*.jpg' {
-    const contents: Uint8Array
+    const contents: string
     export = contents
 }
 declare module '*.fbx' {

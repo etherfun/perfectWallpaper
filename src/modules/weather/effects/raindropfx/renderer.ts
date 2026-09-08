@@ -273,6 +273,22 @@ void main()
 }`;
 import { Time } from "./utils";
 
+/** 用 Image 元素解码贴图（URL / data URL 均可，失败会 reject 而不是永久挂起） */
+async function loadRaindropTexture(src: string): Promise<Texture2D>
+{
+    const img = new Image();
+    await new Promise<void>((resolve, reject) =>
+    {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error(`raindrop.png decode failed: ${src.slice(0, 64)}...`));
+        img.src = src;
+    });
+    const tex = new Texture2D(img.naturalWidth, img.naturalHeight);
+    tex.setData(img);
+    tex.updateParameters();
+    return tex;
+}
+
 
 class RaindropMaterial extends MaterialFromShader(new Shader(raindropVert, raindropFrag, {
     blendRGB: [Blending.OneMinusDstColor, Blending.OneMinusSrcColor],
@@ -543,9 +559,10 @@ export class RaindropRenderer
     async loadAssets()
     {
         // this.renderer.blit(null, RenderTarget.CanvasTarget);
-        this.raindropTex = await TextureImporter
-            .buffer(raindropTexture)
-            .then(t=>t.tex2d());
+        // 本项目构建（Vite/esbuild）把 png import 成 URL/data URL 字符串，
+        // 而 TextureImporter.buffer 只接受 ArrayBuffer 且其内部 Image 不挂
+        // onerror（解码失败会永久 pending、静默挂死 start()），故自行解码。
+        this.raindropTex = await loadRaindropTexture(String(raindropTexture));
 
         this.matrlRaindrop.texture = this.raindropTex;
         this.matrlDroplet.texture = this.raindropTex;

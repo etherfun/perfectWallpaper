@@ -21,6 +21,7 @@ const result = await build({
     minify: true,
     write: false,
     alias: { '@': resolve(root, 'src') },
+    loader: { '.png': 'dataurl', '.glsl': 'text' },
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'warning',
 });

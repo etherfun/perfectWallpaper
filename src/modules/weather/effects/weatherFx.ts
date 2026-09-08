@@ -29,7 +29,6 @@ import { FogSystem, MotesSystem, SandSystem, WindStreaksSystem } from './systems
 import { HailSystem, RainSystem, SnowSystem } from './systems/precip';
 import { thunderGustBoost } from './systems/thunder';
 import { ThunderSystem } from './systems/thunder';
-import { WindowRainSystem } from './systems/window';
 import { clamp, levelOf, rand } from './systems/util';
 import type {
     FxCanvasMode,
@@ -55,7 +54,6 @@ const SYSTEMS: ParticleSystem[] = [
     new DryLeavesSystem(),
     new FirefliesSystem(),
     new SnowDustSystem(),
-    new WindowRainSystem(),
     new ThunderSystem(),
 ];
 

@@ -16,6 +16,9 @@ import {
     setWeatherScene,
 } from '@/modules/weather/effects/weatherFx';
 import {
+    getRaindropFxDebugState,
+    getRaindropFxFailureReason,
+    isRaindropFxGlActive,
     setRaindropFxBackgroundImage,
     updateRaindropFx,
 } from '@/modules/weather/effects/raindropFxAdapter';
@@ -354,6 +357,7 @@ function init(): void {
             </div>
             <label>密度<input id="density" type="range" min="20" max="1000" step="10" value="200"><span class="val" id="density-val">200%</span></label>
             <div id="desc"></div>
+            <div id="fx-provider" style="margin-top:8px;opacity:0.8;">效果来源：检测中…</div>
             <button id="stop-btn">⏸ 暂停特效</button>
         </div>
     `;
@@ -446,6 +450,19 @@ function init(): void {
     // 初始应用
     syncGlWindowRain();
     setWeatherFxDensity(200);
+    // 状态显示：每秒刷新当前效果来源（GL 库 / 2D 回退 / 失败原因）
+    const providerEl = document.getElementById('fx-provider');
+    window.setInterval(() => {
+        if (!providerEl) return;
+        const fail = getRaindropFxFailureReason();
+        const dbg = getRaindropFxDebugState();
+        providerEl.title = fail ?? '';
+        providerEl.textContent = fail
+            ? `⚠ GL 初始化失败，已回退 2D：${fail.split('|')[0]}`
+            : isRaindropFxGlActive()
+                ? '效果来源：raindrop-fx（WebGL2）'
+                : '效果来源：内置 2D 水珠层';
+    }, 1000);
     setWeatherFxTarget('panel', document.getElementById('demo-panel'));
     setActiveButton();
     syncWindInputs();

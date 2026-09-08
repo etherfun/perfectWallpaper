@@ -12,7 +12,10 @@ export default [
     ignores: [
       'node_modules/**',
       'dist/**',
-      'coverage/**'
+      'coverage/**',
+      // vendored 第三方源码（raindrop-fx fork），不做 lint
+      'src/modules/weather/effects/raindropfx/**',
+      'scripts/**'
     ]
   },
 

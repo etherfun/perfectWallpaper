@@ -9,6 +9,7 @@
     "build:watch": "vue-tsc --noEmit && vite build --watch && node scripts/post-build.js",
     "build:dev": "node scripts/build-dev.mjs",
     "build:dev:watch": "node scripts/watch-dev.mjs",
+    "build:preview": "node scripts/build-weather-fx-preview.mjs",
     "build:server": "powershell -File ./scripts/build-dotnet.ps1",
     "typecheck": "vue-tsc --noEmit",
     "lint": "eslint src",

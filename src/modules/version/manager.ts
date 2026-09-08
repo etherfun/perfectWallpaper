@@ -567,7 +567,7 @@ export class versionManager {
                         </div>
                         <div class="image-info">
                             <div class="image-description">
-                                ${SimpleMarkdown.parse(info.imageAlt as string) || escapeHtml(globalT('version_image_default_alt'))}
+                                ${SimpleMarkdown.processInlineMarkdown(info.imageAlt as string) || escapeHtml(globalT('version_image_default_alt'))}
                             </div>
                         </div>
                     </div>

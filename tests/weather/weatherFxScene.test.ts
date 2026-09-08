@@ -195,25 +195,51 @@ describe('resolveWeatherScene 规则表', () => {
 
 // ===== 季节氛围层 =====
 describe('季节氛围层', () => {
-    test('春季 + 风级达标 → 花瓣（等级随风力提升）；风力不足 → 无', () => {
+    test('春季：≥3 级风全量；1/2 级弱风少量(15%/35%)；0 级/无数据无', () => {
         const windy = resolveWeatherScene(
             makeData({ windLv: '4' }),
             new Date(2026, 3, 15, 12),
             null
         );
-        expect(windy.ambient).toEqual({ kind: 'petals', level: 1 });
+        expect(windy.ambient).toEqual({ kind: 'petals', level: 1, share: 1 });
         const stronger = resolveWeatherScene(
             makeData({ windLv: '8' }),
             new Date(2026, 3, 15, 12),
             null
         );
-        expect(stronger.ambient).toEqual({ kind: 'petals', level: 2 });
-        const calm = resolveWeatherScene(
+        expect(stronger.ambient).toEqual({ kind: 'petals', level: 2, share: 1 });
+        // 1 级弱风：仍有少量花瓣（占比 15%）
+        const weak = resolveWeatherScene(
             makeData({ windLv: '1' }),
             new Date(2026, 3, 15, 12),
             null
         );
+        expect(weak.ambient).toEqual({ kind: 'petals', level: 1, share: 0.15 });
+        // 2 级风：占比 35%
+        const mild = resolveWeatherScene(
+            makeData({ windLv: '2' }),
+            new Date(2026, 3, 15, 12),
+            null
+        );
+        expect(mild.ambient).toEqual({ kind: 'petals', level: 1, share: 0.35 });
+        // 0 级风 / 无风力数据 → 无氛围层
+        const calm = resolveWeatherScene(
+            makeData({ windLv: '0' }),
+            new Date(2026, 3, 15, 12),
+            null
+        );
         expect(calm.ambient).toBeNull();
+        const noData = resolveWeatherScene(makeData(), new Date(2026, 3, 15, 12), null);
+        expect(noData.ambient).toBeNull();
+    });
+
+    test('仅风速数据时按蒲福级推算弱风占比（8km/h ≈ 2 级 → 35%）', () => {
+        const scene = resolveWeatherScene(
+            makeData({ windSpeed: '8' }),
+            new Date(2026, 3, 15, 12),
+            null
+        );
+        expect(scene.ambient).toEqual({ kind: 'petals', level: 1, share: 0.35 });
     });
 
     test('秋季枯叶 / 冬季雪末', () => {
@@ -399,6 +425,13 @@ describe('粒子系统 applies / targetCount', () => {
         expect(petals.targetCount({ ...baseScene, ambient: { kind: 'petals', level: 2 } })).toBe(
             16
         );
+        // 弱风 share 缩减预算：1 级风 15% → round(10×0.15)=2
+        expect(
+            petals.targetCount({
+                ...baseScene,
+                ambient: { kind: 'petals', level: 1, share: 0.15 },
+            })
+        ).toBe(2);
         const dry = new DryLeavesSystem();
         expect(dry.applies({ ...baseScene, ambient: { kind: 'petals', level: 2 } })).toBe(false);
         const fireflies = new FirefliesSystem();

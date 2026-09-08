@@ -32,7 +32,13 @@ export interface WeatherScene {
     /** 沙尘（含黄尘幕） */
     sand: { level: number } | null;
     /** 季节氛围层（无降水/沙尘/雾时按季节+风力叠加） */
-    ambient: { kind: AmbientKind; level: number } | null;
+    /** 季节氛围层（风级 ≥1 时叠加；弱风按 share 缩减数量） */
+    ambient: {
+        kind: AmbientKind;
+        level: number;
+        /** 弱风数量占比 0~1（1 级风 15%、2 级风 35%），缺省全量 */
+        share?: number;
+    } | null;
     /** 晴天白天光尘 */
     motes: boolean;
     /** 全场景共享风场：angleDeg 为风"来向"方位角（0=北），strength 0~1 */

@@ -100,8 +100,26 @@
                         <div
                             class="version-detail-content"
                             id="version-detail-content"
+                            ref="detailContentRef"
                             v-html="versionUiState.detailContentHtml"
                         ></div>
+                        <!-- ▲▼ 点击翻页按钮（WE 无滚轮事件，无溢出时隐藏） -->
+                        <div v-show="canPageUp || canPageDown" class="detail-paging">
+                            <button
+                                class="paging-btn"
+                                :disabled="!canPageUp"
+                                @click="pageUp"
+                            >
+                                ▲
+                            </button>
+                            <button
+                                class="paging-btn"
+                                :disabled="!canPageDown"
+                                @click="pageDown"
+                            >
+                                ▼
+                            </button>
+                        </div>
                         <!-- 链接复制通知容器（simple-markdown 注入通知） -->
                         <div
                             class="link-notification-container"
@@ -163,6 +181,8 @@
  * versionManager 仍负责：fetch history.json、SimpleMarkdown 解析、i18n、
  * 倒计时/鼠标检测/交互检测逻辑。
  */
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+
 import { useRuntimeStore } from '@/stores/runtime';
 import { globalT } from '@/utils/i18n';
 
@@ -212,4 +232,67 @@ function onOverlayClick(): void {
 function onSelectVersion(version: string): void {
     manager()?.selectVersionFromList(version);
 }
+
+// —— ▲▼ 点击翻页：WE 壁纸收不到滚轮事件，滚动只能靠点击 ——
+const detailContentRef = ref<HTMLDivElement | null>(null);
+const canPageUp = ref(false);
+const canPageDown = ref(false);
+
+/** 根据当前滚动位置刷新两个翻页按钮的可用态 */
+function updatePagingState(): void {
+    const el = detailContentRef.value;
+    if (!el) {
+        canPageUp.value = false;
+        canPageDown.value = false;
+        return;
+    }
+    canPageUp.value = el.scrollTop > 1;
+    canPageDown.value = el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+}
+
+function pageUp(): void {
+    pageStep(-1);
+}
+
+function pageDown(): void {
+    pageStep(1);
+}
+
+/** 翻一页（85% 视口高度，保留上下文衔接）。
+ * 用瞬时滚动而非 behavior:'smooth'：平滑滚动靠 rAF 驱动，WE 暂停渲染
+ * （全屏应用/省电）时动画会停在半途；瞬时定位始终可靠。
+ * 滚动后主动刷新按钮态，不完全依赖 scroll 事件回环。 */
+function pageStep(direction: 1 | -1): void {
+    const el = detailContentRef.value;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollTop + direction * el.clientHeight * 0.85 });
+    updatePagingState();
+}
+
+let resizeObserver: ResizeObserver | undefined;
+
+onMounted(() => {
+    const el = detailContentRef.value;
+    if (!el) return;
+    el.addEventListener('scroll', updatePagingState, { passive: true });
+    updatePagingState();
+    // 图片等资源加载会改变内容高度但不触发 scroll 事件，用 ResizeObserver 兜底；
+    // 测试环境无此构造器，跳过（与 weatherFx 的守卫一致）
+    if (typeof ResizeObserver === 'undefined') return;
+    resizeObserver = new ResizeObserver(updatePagingState);
+    resizeObserver.observe(el);
+});
+
+onBeforeUnmount(() => {
+    detailContentRef.value?.removeEventListener('scroll', updatePagingState);
+    resizeObserver?.disconnect();
+});
+
+// 切换版本后 v-html 重渲染，等 DOM 更新完再刷新按钮态
+watch(
+    () => versionUiState.detailContentHtml,
+    () => {
+        nextTick(updatePagingState);
+    }
+);
 </script>

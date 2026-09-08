@@ -53,9 +53,11 @@ export const WIND = {
     /** 无风向数据时的默认来向（西北风，吹向东南） */
     defaultFromDeg: 315,
     defaultStrength: 0.3,
-    /** 氛围层起吹阈值：风级 ≥3 或风速 ≥15km/h */
-    ambientLevelMin: 3,
-    ambientSpeedMinKmh: 15,
+    /** 氛围层起吹阈值：0 级风无氛围层，1 级起有少量 */
+    ambientLevelMin: 1,
+    ambientSpeedMinKmh: 1,
+    /** 蒲福风级下限（km/h）：由风速推算风级用，索引 i 达标即 ≥ i+1 级 */
+    beaufortThresholdsKmh: [1, 6, 12, 20, 29, 39, 50, 62, 75, 89, 103, 118],
     /** 风线（气流弧）起绘阈值（归一化风力） */
     streakStrengthMin: 0.55,
 } as const;
@@ -77,6 +79,8 @@ export const AMBIENT = {
         fireflies: [12, 18, 26],
         'snow-dust': [60, 110, 170],
     } as Record<AmbientKind, readonly number[]>,
+    /** 弱风时氛围层数量占比：索引 0=1 级风、1=2 级风；≥3 级为全量 */
+    weakWindShares: [0.15, 0.35],
     /** 春季花瓣中嫩绿新叶的占比（其余为花瓣） */
     springLeafletShare: 0.3,
 } as const;

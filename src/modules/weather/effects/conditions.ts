@@ -400,7 +400,8 @@ export function resolveWeatherScene(
     scene.wind = resolveWind(data);
 
     // 6) 季节氛围层：无降水/沙尘/雾 + 真实风力数据达标时按季节表叠加
-    //    （只认 windLv/windSpeed 实数，默认兜底风力不算数）
+    //    （只认 windLv/windSpeed 实数，默认兜底风力不算数；0 级风无氛围层，
+    //     1/2 级弱风按 weakWindShares 给少量，≥3 级全量）
     const windLvNum = parseInt(data.windLv ?? '', 10);
     const windSpeedNum = parseFloat(data.windSpeed ?? '');
     const windOk =
@@ -413,9 +414,38 @@ export function resolveWeatherScene(
         if (kind === 'fireflies' && !night) {
             scene.ambient = null;
         } else if (kind !== null) {
-            scene.ambient = { kind, level: ambientLevel(scene.wind.strength) };
+            scene.ambient = {
+                kind,
+                level: ambientLevel(scene.wind.strength),
+                share: ambientWindShare(windLvNum, windSpeedNum),
+            };
         }
     }
 
     return scene;
+}
+
+/** 风速 km/h → 蒲福风级（按 fxConfig 阈值表推算） */
+function windSpeedToLevel(speed: number): number {
+    let lv = 0;
+    for (const threshold of WIND.beaufortThresholdsKmh) {
+        if (speed >= threshold) lv++;
+        else break;
+    }
+    return lv;
+}
+
+/** 弱风氛围数量占比：1 级风 15%、2 级风 35%，≥3 级全量（无风数据 0） */
+function ambientWindShare(windLvNum: number, windSpeedNum: number): number {
+    let lv: number;
+    if (Number.isFinite(windLvNum) && windLvNum > 0) {
+        lv = windLvNum;
+    } else if (Number.isFinite(windSpeedNum) && windSpeedNum > 0) {
+        lv = windSpeedToLevel(windSpeedNum);
+    } else {
+        return 0;
+    }
+    if (lv <= 1) return AMBIENT.weakWindShares[0] ?? 1;
+    if (lv === 2) return AMBIENT.weakWindShares[1] ?? 1;
+    return 1;
 }

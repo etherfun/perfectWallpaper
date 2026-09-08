@@ -190,7 +190,7 @@
     "version_info_title": "版本信息",
     "version_current_tab": "当前版本",
     "version_history_tab": "版本历史",
-    "version_scroll_hint": "点击空白滑块内容区域滚动",
+    "version_scroll_hint": "点击滚动条或 ▲▼ 按钮翻页，拖动滑块可自由滚动",
     "version_no_data": "暂无版本信息",
     "version_changes_title": "更新内容",
     "version_history_title": "版本历史",

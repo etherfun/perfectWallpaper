@@ -59,6 +59,66 @@ describe('processInlineMarkdown', () => {
     });
 });
 
+describe('image syntax', () => {
+    test('renders inline image ![alt](url) as md-image', () => {
+        expect(processInlineMarkdown('![截图](update/pic.png)')).toBe(
+            '<img class="md-image" src="update/pic.png" alt="截图" loading="lazy">'
+        );
+    });
+
+    test('renders image with empty alt', () => {
+        expect(processInlineMarkdown('![](update/pic.png)')).toBe(
+            '<img class="md-image" src="update/pic.png" alt="" loading="lazy">'
+        );
+    });
+
+    test('escapes quotes in alt and ampersands in url', () => {
+        const html = processInlineMarkdown('![a "b" & c](update/x.png?a=1&b=2)');
+        expect(html).toContain('alt="a &quot;b&quot; &amp; c"');
+        expect(html).toContain('src="update/x.png?a=1&amp;b=2"');
+    });
+
+    test('does not let the link regex eat the image brackets', () => {
+        const html = processInlineMarkdown('![alt](update/pic.png)');
+        expect(html).toContain('<img class="md-image"');
+        expect(html).not.toContain('<a ');
+    });
+
+    test('leaves unclosed image syntax as literal escaped text', () => {
+        expect(processInlineMarkdown('![a](b')).toBe('![a](b');
+    });
+
+    test('image and link coexist in the same line', () => {
+        const html = processInlineMarkdown('![img](update/a.png) and [text](https://x.y)');
+        expect(html).toContain('<img class="md-image" src="update/a.png"');
+        expect(html).toContain('class="md-link"');
+    });
+
+    test('standalone image line renders as figure with caption', () => {
+        const html = parseMarkdown('![界面预览](update/pic.png)');
+        expect(html).toContain('<figure class="md-figure">');
+        expect(html).toContain('<img class="md-image" src="update/pic.png" alt="界面预览"');
+        expect(html).toContain('<figcaption class="md-image-caption">界面预览</figcaption>');
+    });
+
+    test('standalone image without alt omits figcaption', () => {
+        const html = parseMarkdown('![](update/pic.png)');
+        expect(html).toContain('<figure class="md-figure">');
+        expect(html).not.toContain('<figcaption');
+    });
+
+    test('image inside a list item renders inline', () => {
+        const html = parseMarkdown('- 看 ![图](update/pic.png) 这里');
+        expect(html).toContain('<li class="md-list-item">看 <img class="md-image"');
+    });
+
+    test('image syntax inside code block stays literal', () => {
+        const html = parseMarkdown('```text\n![alt](update/pic.png)\n```');
+        expect(html).toContain('![alt](update/pic.png)');
+        expect(html).not.toContain('<img class="md-image"');
+    });
+});
+
 describe('renderListHtml', () => {
     test('returns empty string for empty list', () => {
         expect(renderListHtml([])).toBe('');

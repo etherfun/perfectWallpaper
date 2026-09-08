@@ -35,6 +35,43 @@
     box-shadow: var(--#{$prefix}-box-shadow, none);
 }
 
+// WE 壁纸收不到滚轮事件，滚动只能靠点击：大号可见轨道 + 粗滑块，
+// 点击轨道翻页、拖动滑块滚动。刻意不写 scrollbar-width/scrollbar-color
+// （CEF 121+ 中标准属性优先生效会禁用 ::-webkit-scrollbar 自定义样式）
+@mixin clickable-scrollbar($size: 16px) {
+    &::-webkit-scrollbar {
+        width: $size;
+        height: $size;
+    }
+
+    &::-webkit-scrollbar-track {
+        background: rgba(255, 255, 255, 0.06);
+        border-radius: calc($size / 2);
+    }
+
+    &::-webkit-scrollbar-thumb {
+        background: rgba(255, 255, 255, 0.35);
+        border-radius: calc($size / 2);
+        border: calc($size * 0.18) solid transparent;
+        background-clip: padding-box;
+        min-height: 48px;
+
+        &:hover {
+            background: rgba(255, 255, 255, 0.55);
+            background-clip: padding-box;
+        }
+
+        &:active {
+            background: rgba(255, 255, 255, 0.7);
+            background-clip: padding-box;
+        }
+    }
+
+    &::-webkit-scrollbar-corner {
+        background: transparent;
+    }
+}
+
 // Scrollbar hiding mixin
 @mixin hide-scrollbar {
     scrollbar-width: none;

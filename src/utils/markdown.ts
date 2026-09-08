@@ -13,14 +13,67 @@ export interface ListItem {
     content: string;
 }
 
+interface ExtractedImage {
+    placeholder: string;
+    html: string;
+}
+
 /**
- * Process inline markdown elements (bold, strikethrough, code, links)
+ * Build an <img> tag from raw alt/url, escaping both for attribute context
+ */
+function buildImageHtml(alt: string, url: string): string {
+    return `<img class="md-image" src="${escapeHtml(url)}" alt="${escapeHtml(alt)}" loading="lazy">`;
+}
+
+/**
+ * Extract ![alt](url) images from raw text into placeholders.
+ * Must run before escapeHtml/link transforms — otherwise the link regex
+ * eats the brackets of ![alt](url) and the image never renders.
+ */
+function extractImages(text: string): { processedText: string; images: ExtractedImage[] } {
+    const imageRegex = /!\[([^\]]*)\]\(([^\)]+)\)/g;
+    const images: ExtractedImage[] = [];
+    let blockIndex = 0;
+    let processedText = text;
+    let match: RegExpExecArray | null;
+
+    while ((match = imageRegex.exec(text)) !== null) {
+        const url = (match[2] ?? '').trim();
+        if (!url) continue;
+        const placeholder = `__MD_IMAGE_${blockIndex}__`;
+        images.push({
+            placeholder,
+            html: buildImageHtml(match[1] ?? '', url),
+        });
+        processedText = processedText.replace(match[0], placeholder);
+        blockIndex++;
+    }
+
+    return { processedText, images };
+}
+
+/**
+ * Restore extracted images back into the processed HTML.
+ */
+function restoreImages(result: string, images: ExtractedImage[]): string {
+    images.forEach(image => {
+        result = result.replace(image.placeholder, image.html);
+    });
+    return result;
+}
+
+/**
+ * Process inline markdown elements (images, bold, strikethrough, code, links)
  */
 export function processInlineMarkdown(text: string): string {
     if (!text) return '';
 
+    // Pull images out of the raw text first; placeholders are immune to
+    // escaping and all later regex transforms
+    const { processedText: imageFreeText, images } = extractImages(text);
+
     // Escape HTML special characters
-    let processed = escapeHtml(text);
+    let processed = escapeHtml(imageFreeText);
 
     // Handle links [text](url) - click to copy link with notification
     processed = processed.replace(
@@ -37,7 +90,7 @@ export function processInlineMarkdown(text: string): string {
     // Handle strikethrough ~~strikethrough~~
     processed = processed.replace(/~~([^~]+)~~/g, '<del class="md-strikethrough">$1</del>');
 
-    return processed;
+    return restoreImages(processed, images);
 }
 
 /**
@@ -174,6 +227,21 @@ function parseLine(
         };
     }
 
+    // Standalone image line → centered figure with optional caption
+    const imageMatch = trimmedLine.match(/^!\[([^\]]*)\]\(([^\)]+)\)$/);
+    if (imageMatch) {
+        const alt = imageMatch[1] ?? '';
+        const url = (imageMatch[2] ?? '').trim();
+        const caption = alt.trim()
+            ? `<figcaption class="md-image-caption">${processInlineMarkdown(alt)}</figcaption>`
+            : '';
+        return {
+            html: `<figure class="md-figure">${buildImageHtml(alt, url)}${caption}</figure>`,
+            inList: false,
+            flushList: inList && listItems.length > 0,
+        };
+    }
+
     // Regular paragraph
     return {
         html: `<p class="md-paragraph">${processInlineMarkdown(trimmedLine)}</p>`,
@@ -184,7 +252,8 @@ function parseLine(
 
 /**
  * Parse markdown text to HTML
- * Supports: code blocks, headings (##, ###), lists (-, *, +), paragraphs, inline formatting
+ * Supports: code blocks, headings (##, ###), lists (-, *, +), images
+ * (![alt](url), standalone line → figure), paragraphs, inline formatting
  */
 export function parseMarkdown(text: string): string {
     if (!text) return '';

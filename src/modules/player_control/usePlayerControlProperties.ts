@@ -62,6 +62,49 @@ export function refreshPlayerControlRefs(): void {
 
     // 閲嶆斁鍏堜簬 Vue mount 鍒拌揪鐨勫獟浣撲簨浠?display:flex
     applyPendingMediaDisplay();
+
+    // 重放封面旋转形状：FirstLoad 推送早于 Vue mount 时 rotation 分支因
+    // DOM 引用为 null 跳过 .circular/动画写入且无处重放，封面会一直保持
+    // 方形，直到下一次 PLAYING 播放事件才补上。
+    replayThumbnailRotationShape();
+}
+
+/**
+ * 按 store 当前值重放旋转形状（.circular class + spin 动画）。
+ * Vue mount 后调用；与 thumbnail_rotation 属性分支保持同一套写入逻辑。
+ */
+function replayThumbnailRotationShape(): void {
+    if (!player_control_thumbnail || !player_control_thumbnailWrap) return;
+    const store = useConfigStore();
+    if (store.player_control_thumbnail_rotation) {
+        player_control_thumbnailWrap.classList.add('circular');
+        if (!player_control_thumbnail.style.animation.includes('spin')) {
+            player_control_thumbnail.style.animation =
+                `spin ${store.player_control_thumbnail_rotation_speed ?? DEFAULT_THUMBNAIL_ROTATION_SEC}s linear infinite`;
+        }
+    } else {
+        player_control_thumbnail.style.animation = '';
+        player_control_thumbnailWrap.classList.remove('circular');
+    }
+}
+
+/**
+ * 计算并应用缩略图圆角：--player-thumb-radius（wrap/pause-overlay 继承）
+ * + 外层容器圆角 + 背景内边距。旋转开启时 .circular 的 50% !important
+ * 覆盖 wrap 系 radius，因此该变量可以无条件写入。
+ */
+function applyThumbnailCornerRadius(rounded: number): void {
+    if (!player_control || !player_control_background || !player_control_thumbnail) return;
+    const height = parseFloat(getComputedStyle(player_control_thumbnail).height);
+    if (!height) return;
+
+    const radius = (height / 2) * (rounded / 100);
+    const padding = (height / 2) * (rounded / 200);
+
+    player_control.style.borderRadius = radius + 'px';
+    player_control_background.style.paddingRight = padding + 'px';
+    // 设置到 body 上，确保所有子元素都能继承
+    elements.body.style.setProperty('--player-thumb-radius', radius + 'px');
 }
 
 /** 待重放的 player 内联样式值（在元素不存在时暂存） */
@@ -320,25 +363,14 @@ export function usePlayerControlProperties(
         registerDeferred('playerControl:roundedcorners-observer', () => {
            // 模块顶层 let 引用在 main.ts 的 app.mount 之后由
             // refreshPlayerControlRefs() 閲嶆柊鎸囧悜鐪熷疄鑺傜偣銆?
-            const container = player_control;
             const thumbnail = player_control_thumbnail;
-            const background = player_control_background;
             const thumbnailWrap = player_control_thumbnailWrap;
-            if (!container || !thumbnail || !background || !thumbnailWrap) return;
+            if (!thumbnail || !thumbnailWrap) return;
 
             const updateCorners = () => {
-                const height = parseFloat(getComputedStyle(thumbnail).height);
-                if (!height) return;
-
-                const radius = (height / 2) * (rounded / 100);
-                const padding = (height / 2) * (rounded / 200);
-
-                container.style.borderRadius = radius + 'px';
-                background.style.paddingRight = padding + 'px';
+                applyThumbnailCornerRadius(rounded);
 
                 if (!store.player_control_thumbnail_rotation) {
-                    // 璁剧疆鍒?body 涓婏紝纭繚鎵€鏈夊瓙鍏冪礌閮借兘缁ф壙
-                    elements.body.style.setProperty('--player-thumb-radius', radius + 'px');
                     thumbnailWrap.classList.remove('circular');
                 }
             };
@@ -360,6 +392,9 @@ export function usePlayerControlProperties(
             if (v === false) {
                 player_control_thumbnail.style.animation = '';
                 player_control_thumbnailWrap.classList.remove('circular');
+                // 旋转期间 --player-thumb-radius 可能从未被写入（updateCorners
+                // 当时跳过），关闭旋转后立即按圆角滑条恢复，避免封面变方形
+                applyThumbnailCornerRadius(store.player_control_roundedcorners ?? 0);
             } else {
                 player_control_thumbnail.style.animation = `spin ${store.player_control_thumbnail_rotation_speed ?? DEFAULT_THUMBNAIL_ROTATION_SEC}s linear infinite`;
                 player_control_thumbnailWrap.classList.add('circular');

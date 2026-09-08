@@ -490,6 +490,7 @@ export default [
         KeyboardEvent: 'readonly',
         TouchEvent: 'readonly',
         PointerEvent: 'readonly',
+        ResizeObserver: 'readonly',
         Event: 'readonly',
         CustomEvent: 'readonly',
         InputEvent: 'readonly',

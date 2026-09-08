@@ -50,7 +50,8 @@ abstract class FloaterSystem implements ParticleSystem {
 
     targetCount(scene: WeatherScene): number {
         const level = scene.ambient?.level ?? 1;
-        return levelOf(AMBIENT.baseCount[this.kind()], level);
+        const share = scene.ambient?.share ?? 1;
+        return Math.round(levelOf(AMBIENT.baseCount[this.kind()], level) * share);
     }
 
     update(env: SceneEnv, _scene: WeatherScene, budget: number): void {
@@ -218,7 +219,8 @@ export class FirefliesSystem implements ParticleSystem {
     }
 
     targetCount(scene: WeatherScene): number {
-        return levelOf(AMBIENT.baseCount.fireflies, scene.ambient?.level ?? 1);
+        const share = scene.ambient?.share ?? 1;
+        return Math.round(levelOf(AMBIENT.baseCount.fireflies, scene.ambient?.level ?? 1) * share);
     }
 
     update(env: SceneEnv, _scene: WeatherScene, budget: number): void {
@@ -282,7 +284,10 @@ export class SnowDustSystem implements ParticleSystem {
     }
 
     targetCount(scene: WeatherScene): number {
-        return levelOf(AMBIENT.baseCount['snow-dust'], scene.ambient?.level ?? 1);
+        const share = scene.ambient?.share ?? 1;
+        return Math.round(
+            levelOf(AMBIENT.baseCount['snow-dust'], scene.ambient?.level ?? 1) * share
+        );
     }
 
     update(env: SceneEnv, _scene: WeatherScene, budget: number): void {

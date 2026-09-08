@@ -107,13 +107,16 @@ function applyThumbnailRotation(weState: number, rotationSpeed: number): void {
     const wmi = window.wallpaperMediaIntegration;
     if (!wmi) return;
 
+    // 旋转开启时圆形是常驻形状：无论播放状态如何都先保证 .circular + 动画
+    // 存在，否则"加载即暂停/从未收到 PLAYING"的会话里封面会一直呈方形。
+    player_control_thumbnailWrap.classList.add('circular');
+    if (!player_control_thumbnail.style.animation.includes('spin')) {
+        player_control_thumbnail.style.animation = `spin ${rotationSpeed}s linear infinite`;
+    }
+
     if (weState === wmi.PLAYBACK_STOPPED || weState === wmi.PLAYBACK_PAUSED) {
         player_control_thumbnail.style.animationPlayState = 'paused';
     } else {
-        player_control_thumbnailWrap.classList.add('circular');
-        if (!player_control_thumbnail.style.animation.includes('spin')) {
-            player_control_thumbnail.style.animation = `spin ${rotationSpeed}s linear infinite`;
-        }
         player_control_thumbnail.style.animationPlayState = 'running';
     }
 }

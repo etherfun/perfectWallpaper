@@ -138,6 +138,14 @@ function makeSprite(): HTMLCanvasElement | null {
     return c;
 }
 
+/** 内置 2D 水珠层开关：raindrop-fx GL 层接管时置为 false */
+let legacyWindowRainEnabled = true;
+
+/** 由 raindrop-fx 适配器调用：GL 层可用时关闭 2D 回退层 */
+export function setWindowRainLegacyEnabled(enabled: boolean): void {
+    legacyWindowRainEnabled = enabled;
+}
+
 export class WindowRainSystem implements ParticleSystem {
     readonly id = 'window-rain';
     readonly layer = 'foreground' as const;
@@ -149,6 +157,7 @@ export class WindowRainSystem implements ParticleSystem {
     private time = 0;
 
     applies(scene: WeatherScene): boolean {
+        if (!legacyWindowRainEnabled) return false;
         const t = scene.precip?.type;
         return t === 'rain' || t === 'sleet';
     }
@@ -391,7 +400,7 @@ export class WindowRainSystem implements ParticleSystem {
     }
 
     private spawnBead(env: SceneEnv): Bead {
-        const mass = rand(0.15, 0.9);
+        const mass = rand(WINDOW_RAIN.beadMass[0] ?? 0.5, WINDOW_RAIN.beadMass[1] ?? 2.4);
         return {
             x: rand(0, env.width),
             y: rand(0, env.height),
@@ -443,7 +452,10 @@ export class WindowRainSystem implements ParticleSystem {
             if (r < 0.45) continue;
             const age = env.time - b.born;
             const envelope = Math.min(1, age / 0.35);
-            const cache = b.cache ?? this.buildDropletCache(env, b.x, b.y, r, b.shape);
+            const cache = b.cache ?? this.buildDropletCache(env, b.x, b.y, r, b.shape, {
+                strength: WINDOW_RAIN.shadeBoostStatic,
+                refractionAlpha: WINDOW_RAIN.refractAlphaStatic,
+            });
             b.cache = cache;
             b.cacheMass = cache ? b.mass : b.cacheMass;
             if (!cache) continue;
@@ -496,8 +508,11 @@ export class WindowRainSystem implements ParticleSystem {
         x: number,
         y: number,
         r: number,
-        shape: DropletShape
+        shape: DropletShape,
+        opts?: { strength?: number; refractionAlpha?: number }
     ): HTMLCanvasElement | null {
+        const strength = opts?.strength ?? 1;
+        const refractAlpha = opts?.refractionAlpha ?? WINDOW_RAIN.refractAlpha;
         const hw = r * shape.sx;
         const hh = r * shape.sy;
         const w = Math.ceil(hw * 2) + 2;
@@ -531,7 +546,7 @@ export class WindowRainSystem implements ParticleSystem {
             cc.translate(cx, cy);
             cc.scale(1, -1);
             // 低透明度叠入：背景文字/图像仍可透过水珠，仅轻微畸变感
-            cc.globalAlpha = WINDOW_RAIN.refractAlpha;
+            cc.globalAlpha = refractAlpha;
             try {
                 cc.drawImage(ref.image, sx - rw / 2, flipSy - rh / 2, rw, rh, -hw, -hh, hw * 2, hh * 2);
             } catch {
@@ -546,18 +561,18 @@ export class WindowRainSystem implements ParticleSystem {
         cc.clip();
         const rim = cc.createRadialGradient(cx, cy, Math.min(hw, hh) * 0.5, cx, cy, Math.max(hw, hh));
         rim.addColorStop(0, 'rgba(10, 16, 30, 0)');
-        rim.addColorStop(0.8, 'rgba(10, 16, 30, 0.05)');
-        rim.addColorStop(0.96, 'rgba(226, 240, 255, 0.14)');
-        rim.addColorStop(1, 'rgba(235, 246, 255, 0.24)');
+        rim.addColorStop(0.8, `rgba(10, 16, 30, ${0.05 * strength})`);
+        rim.addColorStop(0.96, `rgba(226, 240, 255, ${Math.min(1, 0.14 * strength)})`);
+        rim.addColorStop(1, `rgba(235, 246, 255, ${Math.min(1, 0.24 * strength)})`);
         cc.fillStyle = rim;
         cc.fillRect(cx - hw, cy - hh, hw * 2, hh * 2);
         const lens = cc.createLinearGradient(0, cy - hh, 0, cy + hh);
-        lens.addColorStop(0, 'rgba(8, 14, 30, 0.12)');
+        lens.addColorStop(0, `rgba(8, 14, 30, ${Math.min(1, 0.12 * strength)})`);
         lens.addColorStop(0.55, 'rgba(8, 14, 30, 0)');
-        lens.addColorStop(1, 'rgba(235, 246, 255, 0.1)');
+        lens.addColorStop(1, `rgba(235, 246, 255, ${Math.min(1, 0.1 * strength)})`);
         cc.fillStyle = lens;
         cc.fillRect(cx - hw, cy - hh, hw * 2, hh * 2);
-        cc.fillStyle = 'rgba(255, 255, 255, 0.34)';
+        cc.fillStyle = `rgba(255, 255, 255, ${Math.min(1, 0.34 * strength)})`;
         cc.beginPath();
         cc.ellipse(cx - hw * 0.32, cy - hh * 0.4, hw * 0.16, hh * 0.09, -0.6, 0, TAU);
         cc.fill();

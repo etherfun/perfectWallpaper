@@ -98,6 +98,8 @@ export const ATMOS = {
 export const WINDOW_RAIN = {
     /** 静态水珠基数（按雨级） */
     beadBaseCount: [26, 46, 70, 100],
+    /** 静态水珠出生质量范围（半径 = R_SCALE×√mass） */
+    beadMass: [0.8, 3.0],
     /** 滑落水滴基数（按雨级） */
     runnerBaseCount: [2, 3, 5, 7],
     /** 滑落水滴出生质量范围（半径 = R_SCALE×√mass） */
@@ -140,8 +142,12 @@ export const WINDOW_RAIN = {
     residueMax: 340,
     /** 折射透镜缩放：水滴内显示的背景区域 = 水滴直径 × zoom（翻转采样） */
     refractZoom: 2.4,
-    /** 折射采样叠加透明度（低值让文字/背景可透过水珠） */
+    /** 折射采样叠加透明度（滑落水滴；低值让文字可透过） */
     refractAlpha: 0.42,
+    /** 静置水珠折射叠加透明度（更强，保证静置水珠可见） */
+    refractAlphaStatic: 0.75,
+    /** 静置水珠着色增益（边缘暗环/高光等 × 该系数） */
+    shadeBoostStatic: 2.4,
     /** 形变：竖向拉伸基准、随机幅度上限、顶部收细上限 */
     shapeStretchBase: 1.12,
     shapeStretchRand: 0.55,

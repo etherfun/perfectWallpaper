@@ -15,6 +15,10 @@ import {
     setWeatherFxTarget,
     setWeatherScene,
 } from '@/modules/weather/effects/weatherFx';
+import {
+    setRaindropFxBackgroundImage,
+    updateRaindropFx,
+} from '@/modules/weather/effects/raindropFxAdapter';
 
 // ===== 场景预设 =====
 
@@ -207,6 +211,7 @@ body {
 }
 #demo-panel {
     position: absolute; left: 4vw; bottom: 6vh;
+    z-index: 1500; /* 全屏 GL 雨层(z=997)之上：面板浮在玻璃前 */
     min-width: 460px; max-width: 620px;
     padding: 18px 22px;
     border-radius: 16px;
@@ -240,6 +245,7 @@ body.pw-lightning-far #demo-panel {
 }
 #controls {
     position: absolute; top: 3vh; right: 2vw;
+    z-index: 2000; /* 控制面板始终可交互 */
     width: 330px; max-height: 92vh; overflow-y: auto;
     padding: 16px;
     border-radius: 14px;
@@ -289,6 +295,20 @@ function currentScene(): WeatherScene {
         ...state.preset.scene,
         wind: { angleDeg: state.windDeg, strength: state.windStrength },
     };
+}
+
+/** 同步 GL 窗上水珠层：雨/雨夹雪场景激活 */
+function syncGlWindowRain(): void {
+    const s = currentScene();
+    const t = s.precip?.type;
+    const modeInput = document.querySelector('input[name="fxmode"]:checked') as HTMLInputElement | null;
+    const densityInput = document.getElementById('density') as HTMLInputElement | null;
+    updateRaindropFx({
+        active: t === 'rain' || t === 'sleet',
+        mode: modeInput?.value === 'fullscreen' ? 'fullscreen' : 'panel',
+        host: document.getElementById('demo-panel'),
+        density: (densityInput ? Number(densityInput.value) : 100) / 100,
+    });
 }
 
 function updateDesc(): void {
@@ -351,6 +371,7 @@ function init(): void {
                 syncWindInputs();
                 setActiveButton();
                 setWeatherScene(currentScene());
+                syncGlWindowRain();
                 updateDesc();
             });
             grid.appendChild(btn);
@@ -389,6 +410,7 @@ function init(): void {
             } else {
                 setWeatherFxTarget('fullscreen', null);
             }
+            syncGlWindowRain();
         });
     });
     stopBtn?.addEventListener('click', () => {
@@ -416,11 +438,13 @@ function init(): void {
             width: bgSource.width,
             height: bgSource.height,
         });
+        setRaindropFxBackgroundImage(bgSource);
     };
     paintBg();
     window.addEventListener('resize', paintBg);
 
     // 初始应用
+    syncGlWindowRain();
     setWeatherFxDensity(200);
     setWeatherFxTarget('panel', document.getElementById('demo-panel'));
     setActiveButton();

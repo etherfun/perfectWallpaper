@@ -399,6 +399,7 @@ import {
 } from './constants';
 import { resolveWeatherScene } from './effects/conditions';
 import { startRefractionSourceTracking } from './effects/refraction';
+import { updateRaindropFx } from './effects/raindropFxAdapter';
 import {
     setWeatherFxEnabled,
     setWeatherFxDensity,
@@ -409,6 +410,7 @@ import { getIconSvg, iconSvgPath } from './icons';
 import { useWeatherStore } from './store';
 import { formatTime, moonPhaseLitPath } from './utils';
 import { tooltipPosition } from './tooltipPosition';
+import type { WeatherScene } from './effects/types';
 
 const config = useConfigStore();
 const store = useWeatherStore();
@@ -683,10 +685,23 @@ const weatherRootRef = useTemplateRef<HTMLElement>('weatherRootRef');
 registerDeferred('weather:fx-refraction-source', () => {
     startRefractionSourceTracking();
 });
+// 窗上水珠层：GL 库（raindrop-fx）优先，引擎 2D 层自动回退
+function syncWindowRainFx(scene: WeatherScene | null): void {
+    const enabled = config.weather_fx_enabled !== false && ui.value.visible;
+    const isRain = enabled && (scene?.precip?.type === 'rain' || scene?.precip?.type === 'sleet');
+    updateRaindropFx({
+        active: isRain,
+        mode: config.weather_fx_fullscreen ? 'fullscreen' : 'panel',
+        host: weatherRootRef.value ?? null,
+        density: (config.weather_fx_density ?? 100) / 100,
+    });
+}
+
 watch(
     [() => config.weather_fx_fullscreen, weatherRootRef],
     ([fullscreen, el]) => {
         setWeatherFxTarget(fullscreen ? 'fullscreen' : 'panel', el ?? null);
+        syncWindowRainFx(fxScene.value);
     },
     { immediate: true, flush: 'post' }
 );
@@ -699,6 +714,7 @@ watch(
         } else {
             setWeatherScene(scene);
         }
+        syncWindowRainFx(scene);
     },
     { immediate: true }
 );
@@ -708,6 +724,7 @@ watch(
     enabled => {
         setWeatherFxEnabled(enabled !== false);
         if (enabled !== false && ui.value.visible) setWeatherScene(fxScene.value);
+        syncWindowRainFx(fxScene.value);
     },
     { immediate: true }
 );
@@ -716,6 +733,7 @@ watch(
     () => config.weather_fx_density,
     density => {
         if (typeof density === 'number') setWeatherFxDensity(density);
+        syncWindowRainFx(fxScene.value);
     },
     { immediate: true }
 );
@@ -728,6 +746,7 @@ watch(
         } else if (config.weather_fx_enabled !== false) {
             setWeatherScene(fxScene.value);
         }
+        syncWindowRainFx(fxScene.value);
     }
 );
 </script>

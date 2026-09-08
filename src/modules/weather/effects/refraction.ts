@@ -10,6 +10,7 @@
 import { useConfigStore } from '@/stores/config';
 import { debugLogger } from '@/utils/logger';
 
+import { setRaindropFxBackgroundImage } from './raindropFxAdapter';
 import { setWeatherFxRefractionSource } from './weatherFx';
 
 let observer: MutationObserver | null = null;
@@ -41,6 +42,7 @@ function loadFromLayer(layer: HTMLElement | null): void {
             width: img.naturalWidth,
             height: img.naturalHeight,
         });
+        setRaindropFxBackgroundImage(img);
         debugLogger.info('[WeatherFx] refraction source loaded', { url });
     };
     img.src = url;
@@ -52,6 +54,7 @@ function refresh(): void {
     if (mode != null && mode !== 1) {
         lastUrl = '';
         setWeatherFxRefractionSource(null);
+        setRaindropFxBackgroundImage(null);
         return;
     }
     loadFromLayer(currentVisibleLayer());

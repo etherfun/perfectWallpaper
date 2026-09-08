@@ -18,6 +18,13 @@ interface Raindrop {
     alpha: number;
 }
 
+/** 雨丝透明度分档（单次 stroke 无法逐段透明，按每滴 alpha 分桶描边） */
+const RAIN_ALPHA_BUCKETS = [
+    { min: 0, max: 0.7, alpha: 0.22 },
+    { min: 0.7, max: 0.85, alpha: 0.34 },
+    { min: 0.85, max: 2, alpha: 0.46 },
+] as const;
+
 export class RainSystem implements ParticleSystem {
     readonly id = 'rain';
     private drops: Raindrop[] = [];
@@ -81,18 +88,29 @@ export class RainSystem implements ParticleSystem {
 
     render(ctx: CanvasRenderingContext2D, env: SceneEnv, scene: WeatherScene): void {
         const base = levelOf(PRECIP.rainSpeed, scene.precip?.level ?? 1);
-        ctx.strokeStyle = 'rgba(190, 212, 242, 0.38)';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        for (const d of this.drops) {
-            const vx = env.windX * 260;
-            const vy = d.speed * base * env.gust;
-            // 沿速度反方向画雨丝
-            const scale = d.len / Math.max(1, Math.hypot(vx, vy));
-            ctx.moveTo(d.x, d.y);
-            ctx.lineTo(d.x - vx * scale, d.y - vy * scale);
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(198, 217, 244, 1)';
+        ctx.lineWidth = 1.35;
+        for (const bucket of RAIN_ALPHA_BUCKETS) {
+            ctx.globalAlpha = bucket.alpha;
+            ctx.beginPath();
+            for (const d of this.drops) {
+                if (!d || d.alpha < bucket.min || d.alpha >= bucket.max) continue;
+                const vx = env.windX * 260;
+                const vy = d.speed * base * env.gust;
+                const speed = Math.max(1, Math.hypot(vx, vy));
+                // 运动模糊拖尾：长度 ∝ 每帧真实位移 × 拉伸，再带个体差异
+                const len =
+                    Math.max(9, Math.min(44, speed * env.dt * 2.4)) * (d.len / 16);
+                const scale = len / speed;
+                ctx.moveTo(d.x, d.y);
+                ctx.lineTo(d.x - vx * scale, d.y - vy * scale);
+            }
+            ctx.stroke();
         }
-        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.restore();
     }
 }
 

@@ -108,11 +108,13 @@ export const WINDOW_RAIN = {
     wobbleAmplitude: 9,
     wobbleFreq: 1.6,
     /** 粘滑运动节奏（秒）：停滞时长 / 滑行时长 */
-    stallSeconds: [0.6, 2.6] as const,
-    slipSeconds: [0.3, 1.4] as const,
-    /** 滑痕笔画透明度与每秒衰减比例 */
-    trailAlpha: 0.08,
-    trailFadePerSecond: 0.5,
+    stallSeconds: [0.8, 3] as const,
+    slipSeconds: [0.5, 1.6] as const,
+    /** 滑痕可见时长（秒），峰值透明度与随年龄平方衰减 */
+    trailLifetimeSec: 1.6,
+    trailAlpha: 0.16,
+    /** 轨迹点最小移动距离 px（低于此值不记点，避免停滞期堆积） */
+    trailMinMovePx: 0.6,
 } as const;
 
 // ===== 闪电 =====

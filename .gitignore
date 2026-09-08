@@ -12,3 +12,4 @@ build
 .zcode/
 
 artifacts/
+scripts/patch-*.py

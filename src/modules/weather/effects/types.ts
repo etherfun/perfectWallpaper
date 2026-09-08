@@ -67,6 +67,7 @@ export interface FxServices {
 
 /** 窗上水滴折射源：代表整个视口的图像（壁纸背景图等，cover 显示语义） */
 export interface RefractionSource {
+    // eslint-disable-next-line no-undef -- CanvasImageSource 是 TS DOM 类型而非运行时全局
     image: CanvasImageSource;
     width: number;
     height: number;

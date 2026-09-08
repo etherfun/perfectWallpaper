@@ -94,30 +94,59 @@ export const ATMOS = {
     motesBaseCount: 14,
 } as const;
 
-// ===== 窗上雨滴（玻璃水珠层，雨/雨夹雪时叠加） =====
+// ===== 窗上雨滴（玻璃水珠层，雨/雨夹雪时叠加；质量驱动生命周期） =====
 export const WINDOW_RAIN = {
     /** 静态水珠基数（按雨级） */
-    beadBaseCount: [30, 55, 85, 120],
+    beadBaseCount: [26, 46, 70, 100],
     /** 滑落水滴基数（按雨级） */
     runnerBaseCount: [2, 3, 5, 7],
-    beadRadius: [0.8, 2.4] as const,
-    runnerRadius: [2.6, 4.6] as const,
-    /** 滑落基础速度 px/s（实际按停滞/滑行节奏调制） */
-    runnerSpeed: [16, 36],
-    /** 滑落时的水平摆动 */
-    wobbleAmplitude: 9,
-    wobbleFreq: 1.6,
-    /** 粘滑运动节奏（秒）：停滞时长 / 滑行时长 */
-    stallSeconds: [0.8, 3] as const,
-    slipSeconds: [0.5, 1.6] as const,
-    /** 滑痕可见时长（秒），峰值透明度与随年龄平方衰减 */
-    trailLifetimeSec: 1.6,
-    trailAlpha: 0.16,
-    /** 轨迹点最小移动距离 px（低于此值不记点，避免停滞期堆积） */
-    trailMinMovePx: 0.6,
+    /** 滑落水滴出生质量范围（半径 = R_SCALE×√mass） */
+    runnerMass: [2.5, 7],
+    /** 停滞吸水后的滑落质量阈值 */
+    slipMassThreshold: 4.2,
+    /** 停滞吸附雾气增速（mass/s，吸到阈值触发滑落） */
+    absorbRate: 0.9,
+    /** 静态水珠呼吸式质量扰动（凝聚/蒸发） */
+    mistRate: 0.06,
+    /** 钉扎-跳步滑行：跳步速度范围（px/s），一顿一顿地跳才是真实手感 */
+    jerkSpeedMin: 55,
+    jerkSpeedMax: 175,
+    /** 滑落方向相对竖直的最大偏角（弧度，≈66°；可向左也可向右） */
+    slideDirMaxRad: 1.15,
+    /** 跳步时长（秒）与跳步间钉住间隙（秒） */
+    jerkDurationMin: 0.03,
+    jerkDurationMax: 0.1,
+    pinnedMin: 0.02,
+    pinnedMax: 0.09,
+    /** 跳步中水滴纵向拉伸（接触线滞后的形变感） */
+    slideStretch: 1.28,
+    /** 滑行质量流失（湿痕蒸发，mass/s，仅实际移动时流失） */
+    trailMassLoss: 1.4,
+    /** 滑行沉积小珠的期望频率（次/秒，仅跳步中）与每颗质量 */
+    satelliteChance: 1.4,
+    satelliteMass: 0.18,
+    /** 吸收路径上静态小珠的判定半径倍数 */
+    mergeRadiusFactor: 1.3,
+    /** 静态小珠聚合到该质量即晋升为滑落水滴 */
+    beadPromoteMass: 3.2,
+    /** 滑痕残影链：单颗残影可见时长（秒）与峰值透明度（随年龄平方衰减） */
+    residueLifetimeSec: 2.2,
+    residueAlpha: 0.55,
+    /** 残影初始半径 = 水滴半径 × 系数；蒸发后收缩到 × residueShrink */
+    residueRadiusFactor: 0.8,
+    residueShrink: 0.45,
+    /** 残影盖印间距（px），保证连成一条粗水迹 */
+    residueSpacingPx: 3,
+    residueMax: 340,
     /** 折射透镜缩放：水滴内显示的背景区域 = 水滴直径 × zoom（翻转采样） */
     refractZoom: 2.4,
-    /** 每帧实时折射采样的滑落水滴上限（超出退化为着色 sprite） */
+    /** 折射采样叠加透明度（低值让文字/背景可透过水珠） */
+    refractAlpha: 0.42,
+    /** 形变：竖向拉伸基准、随机幅度上限、顶部收细上限 */
+    shapeStretchBase: 1.12,
+    shapeStretchRand: 0.55,
+    shapeTailMax: 0.5,
+    /** 每帧实时折射采样的滑落水滴上限 */
     refractRunnerCap: 24,
 } as const;
 

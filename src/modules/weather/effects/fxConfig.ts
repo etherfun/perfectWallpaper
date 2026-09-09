@@ -96,16 +96,15 @@ export const ATMOS = {
 
 // ===== 窗上雨滴（raindrop-fx WebGL2 渲染层参数；密度滑条映射 spawn 类参数） =====
 export const WINDOW_RAIN = {
-    /** 水滴生成数量上限（raindrop-fx 建议 <2000，密度滑条按比例缩放） */
-    spawnLimitBase: 400,
+    /** 同屏水珠数量上限（含拖尾小珠；密度滑条按比例缩放） */
+    spawnLimit: 30,
     /** 大水珠生成节奏基数（秒，除以密度系数；小宿主面积需要更密的节奏） */
     spawnIntervalBase: [0.9, 1.9],
     /** 微小凝结水珠生成速率基数（个/模拟秒，密度=100% 时） */
     dropletsPerSecondsBase: 90,
-    /** 生成类参数按"画布面积/参考面积"缩放：参考尺寸、spawnLimit 占比下限、凝结速率面积指数 */
+    /** 生成类参数按"画布面积/参考面积"缩放：参考尺寸、凝结速率面积指数 */
     areaRefWidth: 1280,
     areaRefHeight: 720,
-    spawnLimitAreaFloor: 0.1,
     condensationAreaExponent: 0.7,
     /** 面板模式：生成间隔放大系数（降低小面积上的大水珠密度） */
     panelSpawnIntervalFactor: 1.6,
@@ -118,14 +117,14 @@ export const WINDOW_RAIN = {
     gravity: 2400,
     /** 背景模糊级数（水滴折射采样与背景，0~log2(背景尺寸)） */
     backgroundBlurSteps: 3,
-    /** 水汽层：饱和/恢复所需秒数（水珠划过擦除后约 mistTime 秒恢复） */
-    mistTime: 12,
-    /** 擦除速度阈值（px/s，下落速度）：低于它的水珠（钉住的）不在雾/凝结层留擦痕 */
-    eraseVelocityMin: 15,
+    /** 水汽层：饱和/恢复所需秒数（水珠划过擦除后约 mistTime 秒逐渐恢复） */
+    mistTime: 5,
+    /** 擦除速度阈值（px/s，下落速度）：低于它的水珠（钉住的）不在雾/凝结层留擦痕；取小值保证轨迹连续 */
+    eraseVelocityMin: 1,
     /** 滚动水痕擦除开关：true=水珠划过擦出透明水迹，延迟后恢复起雾 */
     trailErase: true,
-    /** 雾恢复延迟：水珠足迹每帧存入的恢复债（0.1×mistTime≈1.2s 延迟/帧覆盖） */
-    mistWipePerFrame: 0.1,
+    /** 雾恢复延迟：水珠经过即把雾置为 -mistWipeDepth（下限钳制 -1），约 mistTime 秒渐恢复 */
+    mistWipeDepth: 1,
     /** 雾层 alpha = 滑条% × scale（面板模式；上限封顶保证文字可读） */
     mistStrengthScale: 1.5,
     mistStrengthMax: 0.6,

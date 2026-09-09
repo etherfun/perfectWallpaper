@@ -58,7 +58,7 @@ class RaindropFX
             mistStrength: 0.25,
             eraseVelocityMin: 15,
             trailErase: true,
-            mistWipePerFrame: 0.1,
+            mistWipeDepth: 1,
             dropletsPerSeconds: 500,
             dropletSize: [10, 30],
             condensationFadeRate: 0.04,

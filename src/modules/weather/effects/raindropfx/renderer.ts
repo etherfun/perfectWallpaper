@@ -227,8 +227,8 @@ void main()
     color.a = smoothstep(uEraserSmooth.x, uEraserSmooth.y, color.a);
     fragColor = color.rgba;
 }`;
-// 雾的"延迟恢复"擦除：向 R16F 雾纹理写入负值（恢复债），
-// 债务被 drawMist 的正积累偿还之前，该区域一直无雾（采样端 clamp 到 0）
+// 雾的"延迟恢复"擦除：经过的水珠把雾纹理直接置为负值（恢复债），
+// drawMist 的渐近正积累在约 mistTime 秒内偿清债务，该区域随后重新起雾
 const mistWipeFrag = `#version 300 es
 precision mediump float;
 
@@ -236,7 +236,7 @@ in vec2 vUV;
 
 uniform sampler2D uMainTex;
 uniform vec2 uEraserSmooth;
-uniform float uWipe;
+uniform float uWipeDepth;
 
 out vec4 fragColor;
 
@@ -244,7 +244,7 @@ void main()
 {
     float m = texture(uMainTex, vUV.xy).a;
     m = smoothstep(uEraserSmooth.x, uEraserSmooth.y, m);
-    fragColor = vec4(-uWipe * m, 0.0, 0.0, 0.0);
+    fragColor = vec4(max(-uWipeDepth * m, -1.0), 0.0, 0.0, 0.0);
 }`;
 const raindropFrag = `#version 300 es
 precision mediump float;
@@ -426,12 +426,14 @@ class MistWipe extends MaterialFromShader(new Shader(defaultVert, mistWipeFrag, 
     @shaderProp("uEraserSmooth", "vec2")
     eraserSmooth: vec2 = vec2(0.93, 1.0);
 
-    @shaderProp("uWipe", "float")
-    wipe: number = 0;
+    @shaderProp("uWipeDepth", "float")
+    wipeDepth: number = 1;
 }
 
+/** 雾积累：src=白纹理×k 以 [One, OneMinusSrcAlpha] 混合，dst.r 渐近逼近 1（永不超过），
+ *  水珠擦除写入的负值负债清晰可见，偿清后按同样速率渐恢复 */
 const MistAccumulate = SimpleTexturedMaterial(new Shader(defaultVert, defaultFrag, {
-    blend: [Blending.One, Blending.One]
+    blend: [Blending.One, Blending.OneMinusSrcAlpha]
 }));
 
 /** 凝结层蒸发：每帧把 dropletTexture 整层乘以 (1-fade)，长时间运行趋于动态平衡不糊屏 */
@@ -502,11 +504,12 @@ export interface RenderOptions
      */
     trailErase: boolean;
     /**
-     * Mist recovery debt deposited per frame at a moving drop's footprint.
-     * The wiped area stays fog-free until drawMist's positive accumulation
-     * has repaid the debt, then refogs normally. Recommend (0.05..0.15)
+     * Mist wipe depth: a passing drop sets the fog to -depth (recovery debt).
+     * Clamped to a lower bound of -1 in the shader so the fog never drops
+     * further. The debt is repaid by drawMist over ~mistTime seconds.
+     * Recommend 1
      */
-    mistWipePerFrame: number;
+    mistWipeDepth: number;
     /**
      * Tiny droplet spawn rate.
      */
@@ -774,7 +777,13 @@ export class RaindropRenderer
     {
         if (!this.options.mist)
             return;
-        this.matrlMist.color.r = dt / this.options.mistTime;
+        // 渐近混合 [One, OneMinusSrcAlpha] 的四个通道都必须写入 k：
+        // src.a 参与 dst 因子，漏写 a 会导致 src.a=1 → 每帧 dst.r 被重置为 k，雾无法积累
+        const k = Math.min(0.5, dt / this.options.mistTime);
+        this.matrlMist.color.r = k;
+        this.matrlMist.color.g = k;
+        this.matrlMist.color.b = k;
+        this.matrlMist.color.a = k;
         this.renderer.blit(this.renderer.assets.textures.default, this.mistTexture, this.matrlMist);
     }
 
@@ -844,11 +853,12 @@ export class RaindropRenderer
             this.renderer.drawMeshInstance(this.mesh, this.raindropMovingBuffer, this.matrlRaindrop, movingCount);
         this.matrlErase.eraserSize = vec2(...this.options.raindropEraserSize);
         this.renderer.blit(this.raindropEraseTex, this.dropletTexture, this.matrlErase);
-        if (this.options.mist && this.options.trailErase && this.options.mistWipePerFrame > 0)
+        if (this.options.mist && this.options.trailErase && this.options.mistWipeDepth > 0)
         {
-            // 雾的延迟恢复擦除：滑过处累加负债，drawMist 的正积累偿清负债后才开始重新起雾
+            // 雾的延迟恢复擦除：滑过处把雾置为负值（恢复债），drawMist 的渐近正积累
+            // 偿清负债后才开始重新起雾；着色器内钳制债务下限 -1
             this.matrlMistWipe.eraserSmooth = vec2(...this.options.raindropEraserSize);
-            this.matrlMistWipe.wipe = this.options.mistWipePerFrame;
+            this.matrlMistWipe.wipeDepth = this.options.mistWipeDepth;
             this.renderer.blit(this.raindropEraseTex, this.mistTexture, this.matrlMistWipe);
         }
     }

@@ -172,10 +172,8 @@ function currentSpawnOptions(): {
     const d = state.density;
     const h = targetSize().h;
     const area = areaRatio();
-    // spawnLimit 按面积占比缩减，避免小面板上水珠过量堆积遮挡文字
-    const spawnLimit = Math.round(
-        Math.min(2000, WINDOW_RAIN.spawnLimitBase * d * Math.max(WINDOW_RAIN.spawnLimitAreaFloor, area))
-    );
+    // 同屏水珠上限（含拖尾小珠）
+    const spawnLimit = WINDOW_RAIN.spawnLimit;
     // 凝结水珠按面积^指数缩减（小面积上饱和更快）
     const dropletsPerSeconds = Math.round(
         Math.min(
@@ -319,7 +317,7 @@ async function ensureInstance(): Promise<RaindropFxInstance | null> {
             mistTime: WINDOW_RAIN.mistTime,
             eraseVelocityMin: WINDOW_RAIN.eraseVelocityMin,
             trailErase: WINDOW_RAIN.trailErase,
-            mistWipePerFrame: WINDOW_RAIN.mistWipePerFrame,
+            mistWipeDepth: WINDOW_RAIN.mistWipeDepth,
             condensationFadeRate: WINDOW_RAIN.condensationFadeRate,
             colliderSize: WINDOW_RAIN.colliderSize,
             slipRate: WINDOW_RAIN.slipRate,
@@ -475,6 +473,13 @@ if (typeof window !== 'undefined') {
     (window as unknown as Record<string, unknown>).__raindropFxProbe = getRaindropFxSimulatorProbe;
     /** 调试钩子：隐藏窗口（RAF 节流）时手动泵帧验证用 */
     (window as unknown as Record<string, unknown>).__raindropFxInstance = () => state.gl;
+    /** 调试钩子：当前 GL 实例 options（调参页实时读写） */
+    (window as unknown as Record<string, unknown>).__raindropFxOptions = () =>
+        state.gl ? (state.gl.options as Record<string, unknown>) : null;
+    // 窗口尺寸变化：GL 画布随当前模式宿主自适应
+    window.addEventListener('resize', () => {
+        applyCanvasTarget();
+    });
 }
 
 /** 供预览/调试：内部状态快照 */

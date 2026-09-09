@@ -121,6 +121,8 @@ export const WINDOW_RAIN = {
     /** 水汽层：饱和/恢复所需秒数（水珠划过擦除后约 mistTime 秒恢复）与扭曲幅度（UV 单位，0.002~0.006 为"轻微"） */
     mistTime: 12,
     mistDistort: 0.004,
+    /** 擦除速度阈值（px/s，下落速度）：低于它的水珠（钉住的）不在雾/凝结层留擦痕 */
+    eraseVelocityMin: 15,
     /** 雾层 alpha = 滑条% × scale（合成混合会把 alpha 平方，需补偿），上限封顶保证文字可读 */
     mistStrengthScale: 1.5,
     mistStrengthMax: 0.6,

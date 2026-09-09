@@ -305,6 +305,7 @@ async function ensureInstance(): Promise<RaindropFxInstance | null> {
             mistStrength: mistStrength(),
             mistDistort: WINDOW_RAIN.mistDistort,
             mistTime: WINDOW_RAIN.mistTime,
+            eraseVelocityMin: WINDOW_RAIN.eraseVelocityMin,
             colliderSize: WINDOW_RAIN.colliderSize,
             slipRate: WINDOW_RAIN.slipRate,
         });

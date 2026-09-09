@@ -462,6 +462,12 @@ export interface RenderOptions
      */
     mistDistort: number;
     /**
+     * Minimal falling speed (px/s, positive) for a raindrop to count as "moving".
+     * Only moving raindrops wipe the mist & condensation layers; pinned drops
+     * leave no wipe marks. Recommend (5..30)
+     */
+    eraseVelocityMin: number;
+    /**
      * Tiny droplet spawn rate.
      */
     dropletsPerSeconds: number;
@@ -549,6 +555,7 @@ export class RaindropRenderer
     private originalBackground: Texture2D = null as any;
     private background: RenderTexture;
     private raindropComposeTex: RenderTexture;
+    private raindropEraseTex: RenderTexture;
     private dropletTexture: RenderTexture;
     private mistTexture: RenderTexture;
     private blurryBackground: RenderTexture;
@@ -568,6 +575,11 @@ export class RaindropRenderer
         size: "float",
         modelMatrix: "mat4",
     }, 3000);
+    /** 擦除源缓冲：只装移动中的水珠，静止水珠不留擦痕 */
+    private raindropMovingBuffer = new RenderBuffer({
+        size: "float",
+        modelMatrix: "mat4",
+    }, 3000);
 
     // deubg: DebugLayerRenderer = new DebugLayerRenderer();
 
@@ -579,6 +591,7 @@ export class RaindropRenderer
 
         this.projectionMatrix = mat4.ortho(0, options.width, 0, options.height, 1, -1);
         this.raindropComposeTex = new RenderTexture(options.width, options.height, false);
+        this.raindropEraseTex = new RenderTexture(options.width, options.height, false);
         this.background = new RenderTexture(options.width, options.height, false);
         this.dropletTexture = new RenderTexture(options.width, options.height, false);
         this.blurryBackground = new RenderTexture(options.width, options.height, false);
@@ -634,6 +647,7 @@ export class RaindropRenderer
         this.renderer.setViewProjection(mat4.identity(), this.projectionMatrix);
 
         this.raindropComposeTex.resize(this.options.width, this.options.height);
+        this.raindropEraseTex.resize(this.options.width, this.options.height);
         this.background.resize(this.options.width, this.options.height);
         this.dropletTexture.resize(this.options.width, this.options.height);
         this.blurryBackground.resize(this.options.width, this.options.height);
@@ -733,14 +747,25 @@ export class RaindropRenderer
     {
         if (raindrops.length > this.raindropBuffer.length)
             this.raindropBuffer.resize(this.raindropBuffer.length * 2);
+        if (raindrops.length > this.raindropMovingBuffer.length)
+            this.raindropMovingBuffer.resize(this.raindropMovingBuffer.length * 2);
         this.renderer.setRenderTarget(this.raindropComposeTex);
         this.renderer.clear(Color.black.transparent());
+        let movingCount = 0;
+        const eraseVelocityMin = this.options.eraseVelocityMin;
         for (let i = 0; i < raindrops.length; i++)
         {
             const raindrop = raindrops[i];
             const model = mat4.rts(quat.identity(), raindrop.pos.toVec3(), raindrop.size.toVec3(1));
             this.raindropBuffer[i].modelMatrix.set(model);
             this.raindropBuffer[i].size[0] = raindrop.size.x / 100;
+            // 擦除源只收移动中的水珠：静止水珠不擦雾/凝结，避免"不滚动也有滚动痕迹"
+            if (raindrop.velocity.y < -eraseVelocityMin)
+            {
+                this.raindropMovingBuffer[movingCount].modelMatrix.set(model);
+                this.raindropMovingBuffer[movingCount].size[0] = raindrop.size.x / 100;
+                movingCount++;
+            }
         }
         switch (this.options.raindropCompose)
         {
@@ -757,15 +782,20 @@ export class RaindropRenderer
                     blendRGB: [Blending.One, Blending.OneMinusSrcAlpha]
                 });
                 this.matrlDroplet.shader.setPipelineStates({
-                    blendRGB: [Blending.One, Blending.OneMinusSrcAlpha],
+                    blendRGB: [Blending.One, Blending.OneMinusSrcAlpha]
                 });
                 break;
         }
         this.renderer.drawMeshInstance(this.mesh, this.raindropBuffer, this.matrlRaindrop, raindrops.length);
+        // 擦除源：只画移动中的水珠
+        this.renderer.setRenderTarget(this.raindropEraseTex);
+        this.renderer.clear(Color.black.transparent());
+        if (movingCount > 0)
+            this.renderer.drawMeshInstance(this.mesh, this.raindropMovingBuffer, this.matrlRaindrop, movingCount);
         this.matrlErase.eraserSize = vec2(...this.options.raindropEraserSize);
-        this.renderer.blit(this.raindropComposeTex, this.dropletTexture, this.matrlErase);
+        this.renderer.blit(this.raindropEraseTex, this.dropletTexture, this.matrlErase);
         if (this.options.mist)
-            this.renderer.blit(this.raindropComposeTex, this.mistTexture, this.matrlErase);
+            this.renderer.blit(this.raindropEraseTex, this.mistTexture, this.matrlErase);
     }
 
     /** 凝结珠生成进位（count 直接截断会在 dropletsPerSeconds < 帧率时一颗都画不出） */

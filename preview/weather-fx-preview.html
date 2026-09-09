@@ -309,16 +309,14 @@ uniform vec2 uSizeRange;
 
 out vec2 vUV;
 
-// Gold Noise \xA92015 dcerisano@standard3d.com
-// - based on the Golden Ratio
-// - uniform normalized distribution
-// - fastest static noise generator function (also runs at low precision)
-// Ref: https://www.shadertoy.com/view/ltB3zD
-const float PHI = 1.61803398874989484820459; // \u03A6 = Golden Ratio 
-
-float gold_noise(in vec2 xy, in float seed)
+// Gold Noise \xA92015 dcerisano@standard3d.com \u57FA\u4E8E tan()\uFF0C\u5BF9\u8FDE\u7EED\u5B9E\u4F8B id \u5B58\u5728
+// \u5BF9\u89D2\u6676\u683C\u76F8\u5173\uFF1A\u51DD\u7ED3\u5C42\u9010\u5E27\u7D2F\u79EF\u540E\u968F\u673A\u70B9\u4F1A\u8FDE\u6210\u53EF\u89C1\u7684\u5BF9\u89D2\u865A\u7EBF\u3002
+// \u8FD9\u91CC\u6539\u7528 Dave Hoskins \u7684 hash12\uFF08\u5206\u5E03\u5747\u5300\uFF0C\u65E0\u7ED3\u6784\u6027\u4F2A\u5F71\uFF09\u3002
+float hash12(vec2 p)
 {
-    return fract(tan(distance(xy*PHI, xy)*seed)*xy.x);
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
 }
 
 vec2 lerp(vec2 a, vec2 b, vec2 t)
@@ -330,12 +328,12 @@ void main()
 {
     int id = gl_InstanceID + 1;
     vec2 pos = uSpawnRect.xy + uSpawnRect.zw * vec2(
-        gold_noise(vec2(1, id), uSeed + 1.0),
-        gold_noise(vec2(id, 1), uSeed + 2.0));
+        hash12(vec2(float(id), uSeed + 1.0)),
+        hash12(vec2(float(id), uSeed + 2.0)));
 
     vec2 size = vec2(
-        gold_noise(vec2(1, id), uSeed + 3.0),
-        gold_noise(vec2(id, 1), uSeed + 4.0));
+        hash12(vec2(float(id), uSeed + 3.0)),
+        hash12(vec2(float(id), uSeed + 4.0)));
     size = lerp(vec2(uSizeRange.x), vec2(uSizeRange.y), size);
     
     mat4 model = mat4(size.x, 0.0, 0.0, 0.0,  

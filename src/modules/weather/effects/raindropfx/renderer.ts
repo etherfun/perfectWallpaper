@@ -146,16 +146,14 @@ uniform vec2 uSizeRange;
 
 out vec2 vUV;
 
-// Gold Noise ©2015 dcerisano@standard3d.com
-// - based on the Golden Ratio
-// - uniform normalized distribution
-// - fastest static noise generator function (also runs at low precision)
-// Ref: https://www.shadertoy.com/view/ltB3zD
-const float PHI = 1.61803398874989484820459; // Φ = Golden Ratio 
-
-float gold_noise(in vec2 xy, in float seed)
+// Gold Noise ©2015 dcerisano@standard3d.com 基于 tan()，对连续实例 id 存在
+// 对角晶格相关：凝结层逐帧累积后随机点会连成可见的对角虚线。
+// 这里改用 Dave Hoskins 的 hash12（分布均匀，无结构性伪影）。
+float hash12(vec2 p)
 {
-    return fract(tan(distance(xy*PHI, xy)*seed)*xy.x);
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
 }
 
 vec2 lerp(vec2 a, vec2 b, vec2 t)
@@ -167,12 +165,12 @@ void main()
 {
     int id = gl_InstanceID + 1;
     vec2 pos = uSpawnRect.xy + uSpawnRect.zw * vec2(
-        gold_noise(vec2(1, id), uSeed + 1.0),
-        gold_noise(vec2(id, 1), uSeed + 2.0));
+        hash12(vec2(float(id), uSeed + 1.0)),
+        hash12(vec2(float(id), uSeed + 2.0)));
 
     vec2 size = vec2(
-        gold_noise(vec2(1, id), uSeed + 3.0),
-        gold_noise(vec2(id, 1), uSeed + 4.0));
+        hash12(vec2(float(id), uSeed + 3.0)),
+        hash12(vec2(float(id), uSeed + 4.0)));
     size = lerp(vec2(uSizeRange.x), vec2(uSizeRange.y), size);
     
     mat4 model = mat4(size.x, 0.0, 0.0, 0.0,  

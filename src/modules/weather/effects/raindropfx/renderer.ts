@@ -227,6 +227,25 @@ void main()
     color.a = smoothstep(uEraserSmooth.x, uEraserSmooth.y, color.a);
     fragColor = color.rgba;
 }`;
+// 雾的"延迟恢复"擦除：向 R16F 雾纹理写入负值（恢复债），
+// 债务被 drawMist 的正积累偿还之前，该区域一直无雾（采样端 clamp 到 0）
+const mistWipeFrag = `#version 300 es
+precision mediump float;
+
+in vec2 vUV;
+
+uniform sampler2D uMainTex;
+uniform vec2 uEraserSmooth;
+uniform float uWipe;
+
+out vec4 fragColor;
+
+void main()
+{
+    float m = texture(uMainTex, vUV.xy).a;
+    m = smoothstep(uEraserSmooth.x, uEraserSmooth.y, m);
+    fragColor = vec4(-uWipe * m, 0.0, 0.0, 0.0);
+}`;
 const raindropFrag = `#version 300 es
 precision mediump float;
 
@@ -397,6 +416,20 @@ class RaindropErase extends SimpleTexturedMaterial(new Shader(defaultVert, raind
     eraserSize: vec2 = vec2(0.93, 1.0);
 }
 
+/** 雾延迟恢复擦除：向雾纹理累加负债（additive），债务偿还前该区域无雾 */
+class MistWipe extends MaterialFromShader(new Shader(defaultVert, mistWipeFrag, {
+    blend: [Blending.One, Blending.One],
+    depth: DepthTest.Disable,
+    zWrite: false,
+}))
+{
+    @shaderProp("uEraserSmooth", "vec2")
+    eraserSmooth: vec2 = vec2(0.93, 1.0);
+
+    @shaderProp("uWipe", "float")
+    wipe: number = 0;
+}
+
 const MistAccumulate = SimpleTexturedMaterial(new Shader(defaultVert, defaultFrag, {
     blend: [Blending.One, Blending.One]
 }));
@@ -468,6 +501,12 @@ export interface RenderOptions
      * glass without trail marks.
      */
     trailErase: boolean;
+    /**
+     * Mist recovery debt deposited per frame at a moving drop's footprint.
+     * The wiped area stays fog-free until drawMist's positive accumulation
+     * has repaid the debt, then refogs normally. Recommend (0.05..0.15)
+     */
+    mistWipePerFrame: number;
     /**
      * Tiny droplet spawn rate.
      */
@@ -577,6 +616,7 @@ export class RaindropRenderer
     private matrlMist = new MistAccumulate();
     private matrlMistCompose = new MistBackgroundCompose();
     private matrlDropletFade = new DropletFade();
+    private matrlMistWipe = new MistWipe();
 
     private projectionMatrix: mat4;
     private mesh = MeshBuilder.quad();
@@ -804,8 +844,13 @@ export class RaindropRenderer
             this.renderer.drawMeshInstance(this.mesh, this.raindropMovingBuffer, this.matrlRaindrop, movingCount);
         this.matrlErase.eraserSize = vec2(...this.options.raindropEraserSize);
         this.renderer.blit(this.raindropEraseTex, this.dropletTexture, this.matrlErase);
-        if (this.options.mist)
-            this.renderer.blit(this.raindropEraseTex, this.mistTexture, this.matrlErase);
+        if (this.options.mist && this.options.trailErase && this.options.mistWipePerFrame > 0)
+        {
+            // 雾的延迟恢复擦除：滑过处累加负债，drawMist 的正积累偿清负债后才开始重新起雾
+            this.matrlMistWipe.eraserSmooth = vec2(...this.options.raindropEraserSize);
+            this.matrlMistWipe.wipe = this.options.mistWipePerFrame;
+            this.renderer.blit(this.raindropEraseTex, this.mistTexture, this.matrlMistWipe);
+        }
     }
 
     /** 凝结珠生成进位（count 直接截断会在 dropletsPerSeconds < 帧率时一颗都画不出） */

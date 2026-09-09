@@ -26,6 +26,11 @@ export interface SimulatorOptions
      */
     slipRate: number;
     /**
+     * Minimal base size (mass = slideMinSize^2) for a raindrop to be able to slip.
+     * Smaller drops are pinned solid (no micro-sliding smear).
+     */
+    slideMinSize: number;
+    /**
      * Describe how often a raindrop change its motion state
      */
     motionInterval: [number, number];

@@ -191,6 +191,11 @@ function observeHost(): void {
     display.resizeObserver.observe(display.host);
 }
 
+// 全屏模式画布挂在 body 上、没有宿主 ResizeObserver，窗口尺寸变化需要走 window 监听
+if (typeof window !== 'undefined') {
+    window.addEventListener('resize', () => resizeCanvas());
+}
+
 function ensureCanvas(layer: FxLayer): boolean {
     const st = layers[layer];
     if (st.ctx) return true;
@@ -427,6 +432,10 @@ export function setWeatherFxTarget(mode: FxCanvasMode, host: HTMLElement | null)
     for (const layer of LAYERS) {
         if (layers[layer].canvas) applyCanvasTarget(layer);
     }
+    // 模式切换后宿主尺寸变化，必须重设 2D 画布绘图缓冲：
+    // 此前缓冲停留在旧模式尺寸（如面板 458x131 被 CSS 拉伸到全屏），
+    // 2D 雨丝/雨点会被纵向拉长成怪异水迹
+    resizeCanvas();
 }
 
 /** 设置目标场景（null = 清空，粒子渐隐后停帧） */

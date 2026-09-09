@@ -130,13 +130,17 @@ export const WINDOW_RAIN = {
     colliderSize: 0.9,
     /** 滑落判定比例（0~1，越大水珠越容易挣脱阻力滑落；源码语义与直觉相反：maxResistance=lerp(spawnSize, 1-slipRate)²×4） */
     slipRate: 0.6,
+    /** 滑落最小尺寸：低于它的水珠钉死不滑（消除静止小水珠的微滑动涂抹感），合并变大后才会滑落 */
+    slideMinSize: 24,
     /** 生成尺寸按宿主高度缩放：size=h×factor（水珠渲染宽≈1.5×size），再钳制到区间 */
-    spawnSizeFactorMin: 0.12,
-    spawnSizeFactorMax: 0.28,
-    spawnSizeMin: [10, 20],
+    spawnSizeFactorMin: 0.1,
+    spawnSizeFactorMax: 0.24,
+    spawnSizeMin: [8, 14],
     spawnSizeMax: [60, 100],
     /** 凝结小珠尺寸按宿主高度缩放（下限系数）：小面板上颗粒成比例变细 */
     condensationSizeScaleMin: 0.35,
+    /** 凝结层蒸发速率（1/秒）：老水珠逐渐干燥消失，长时间运行动态平衡不糊屏 */
+    condensationFadeRate: 0.04,
 } as const;
 
 // ===== 闪电 =====

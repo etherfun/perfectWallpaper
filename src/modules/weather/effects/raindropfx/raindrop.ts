@@ -111,7 +111,15 @@ export class RainDrop
     randomMotion()
     {
         const maxResistance = lerp(...this.simulator.options.spawnSize, 1 - this.simulator.options.slipRate) ** 2 * 4;
-        this.resistance = randomRange(0, 1) * this.options.gravity * maxResistance;
+        if (this.mass < this.simulator.options.slideMinSize ** 2)
+        {
+            // 小水珠钉死不滑：避免频繁微滑动产生"静止水珠带滚动涂抹感"
+            this.resistance = this.options.gravity * this.mass * 2;
+        }
+        else
+        {
+            this.resistance = randomRange(0, 1) * this.options.gravity * maxResistance;
+        }
         this.shifting = random() * randomRange(...this.simulator.options.xShifting);
     }
 

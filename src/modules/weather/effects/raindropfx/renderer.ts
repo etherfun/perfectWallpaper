@@ -408,6 +408,12 @@ const MistAccumulate = SimpleTexturedMaterial(new Shader(defaultVert, defaultFra
     blend: [Blending.One, Blending.One]
 }));
 
+/** 凝结层蒸发：每帧把 dropletTexture 整层乘以 (1-fade)，长时间运行趋于动态平衡不糊屏 */
+const DropletFade = SimpleTexturedMaterial(new Shader(defaultVert, defaultFrag, {
+    blendRGB: [Blending.Zero, Blending.OneMinusSrcAlpha],
+    blendAlpha: [Blending.Zero, Blending.OneMinusSrcAlpha],
+}));
+
 class MistBackgroundCompose extends SimpleTexturedMaterial(new Shader(defaultVert, mistBackground, {
     blend: [Blending.SrcAlpha, Blending.OneMinusSrcAlpha]
 }))
@@ -471,6 +477,13 @@ export interface RenderOptions
      * Tiny droplet spawn rate.
      */
     dropletsPerSeconds: number;
+    /**
+     * Condensation evaporation rate (1/s). The whole condensation layer fades
+     * by this fraction per second so long-running sessions reach a dynamic
+     * equilibrium instead of saturating into a blotchy mess. 0 disables fading.
+     * Recommend (0.02..0.08)
+     */
+    condensationFadeRate: number;
     /**
      * Random size range of tiny drplets.
      * Recommend [10, 30]
@@ -568,6 +581,7 @@ export class RaindropRenderer
     private matrlErase = new RaindropErase();
     private matrlMist = new MistAccumulate();
     private matrlMistCompose = new MistBackgroundCompose();
+    private matrlDropletFade = new DropletFade();
 
     private projectionMatrix: mat4;
     private mesh = MeshBuilder.quad();
@@ -663,6 +677,7 @@ export class RaindropRenderer
     render(raindrops: RainDrop[], time: Time)
     {
         this.drawDroplet(time);
+        this.drawDropletFade(time.dt);
         this.drawMist(time.dt);
         this.drawRaindrops(raindrops);
 
@@ -800,6 +815,15 @@ export class RaindropRenderer
 
     /** 凝结珠生成进位（count 直接截断会在 dropletsPerSeconds < 帧率时一颗都画不出） */
     private dropletCarry = 0;
+
+    /** 凝结层蒸发：整层按 condensationFadeRate（/秒）淡出，长时间运行动态平衡不糊屏 */
+    private drawDropletFade(dt: number)
+    {
+        if (this.options.condensationFadeRate <= 0)
+            return;
+        this.matrlDropletFade.color.a = Math.min(0.5, dt * this.options.condensationFadeRate);
+        this.renderer.blit(this.renderer.assets.textures.default, this.dropletTexture, this.matrlDropletFade);
+    }
 
     private drawDroplet(time: Time)
     {

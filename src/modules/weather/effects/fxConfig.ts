@@ -99,9 +99,9 @@ export const WINDOW_RAIN = {
     /** 水滴生成数量上限（raindrop-fx 建议 <2000，密度滑条按比例缩放） */
     spawnLimitBase: 400,
     /** 大水珠生成节奏基数（秒，除以密度系数；小宿主面积需要更密的节奏） */
-    spawnIntervalBase: [0.5, 1.1],
+    spawnIntervalBase: [0.9, 1.9],
     /** 微小凝结水珠生成速率基数（个/模拟秒，密度=100% 时） */
-    dropletsPerSecondsBase: 120,
+    dropletsPerSecondsBase: 90,
     /** 生成类参数按"画布面积/参考面积"缩放：参考尺寸、spawnLimit 占比下限、凝结速率面积指数 */
     areaRefWidth: 1280,
     areaRefHeight: 720,
@@ -123,6 +123,8 @@ export const WINDOW_RAIN = {
     mistDistort: 0.004,
     /** 擦除速度阈值（px/s，下落速度）：低于它的水珠（钉住的）不在雾/凝结层留擦痕 */
     eraseVelocityMin: 15,
+    /** 滚动水痕擦除开关：false=玻璃保持均匀雾面，水珠划过不留水迹 */
+    trailErase: false,
     /** 雾层 alpha = 滑条% × scale（合成混合会把 alpha 平方，需补偿），上限封顶保证文字可读 */
     mistStrengthScale: 1.5,
     mistStrengthMax: 0.6,
@@ -136,7 +138,7 @@ export const WINDOW_RAIN = {
     spawnSizeFactorMin: 0.1,
     spawnSizeFactorMax: 0.24,
     spawnSizeMin: [8, 14],
-    spawnSizeMax: [60, 100],
+    spawnSizeMax: [70, 120],
     /** 凝结小珠尺寸按宿主高度缩放（下限系数）：小面板上颗粒成比例变细 */
     condensationSizeScaleMin: 0.35,
     /** 凝结层蒸发速率（1/秒）：老水珠逐渐干燥消失，长时间运行动态平衡不糊屏 */

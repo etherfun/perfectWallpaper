@@ -110,16 +110,20 @@ void main()
     vec4 compose = vec4(raindrop.rgb + droplet.rgb - vec3(2.0) * raindrop.rgb * droplet.rgb, max(droplet.a, raindrop.a));
 
     float mask = smoothstep(uSmoothRaindrop.x, uSmoothRaindrop.y, compose.a);
-    
+
+    // 水珠折射位移（仅作用于水珠本体的背景采样）
     vec2 uv = vUV.xy + -(compose.xy - vec2(0.5)) * vec2(compose.b * uRefractParams.y + uRefractParams.x);
 
-    // 水汽轻微扭曲：mist 强度调制的正弦波纹，让雾区背后的内容轻微晃动
+    float mistAlpha = clamp(mist, 0.0, 1.0) * uMistParams.x;
+
+    // 水汽轻微扭曲：波纹只作用于雾层采样。原版雾不透明看不见此问题；
+    // 透明化后若把波纹/折射位移同时用于雾采样，水珠外围的法线过渡带会
+    // 以雾 alpha 显形，形成"水珠周围一圈水迹"
     vec2 wobble = vec2(
         sin(vUV.y * 90.0 + uTime * 1.4) + 0.6 * sin(vUV.y * 31.0 - uTime * 0.8 + vUV.x * 40.0),
         0.7 * sin(vUV.x * 70.0 - uTime * 1.1) + 0.4 * sin(vUV.x * 24.0 + uTime * 0.7)
     );
-    float mistAlpha = clamp(mist, 0.0, 1.0) * uMistParams.x;
-    uv += wobble * (mistAlpha * uMistParams.y);
+    vec2 fogUv = vUV.xy + wobble * (mistAlpha * uMistParams.y);
 
     vec3 normal = normalize(vec3((compose.xy - vec2(0.5)) * vec2(2), 1.0));
 
@@ -138,16 +142,16 @@ void main()
     color.rgb += vec3((lambertian - uDiffuseColor.a) * uDiffuseColor.rgb);
     color.rgb += vec3(blinnPhon) * uSpecularParams.rgb;
 
-    // 全局模糊雾（对齐原版层次）：雾区域显示更糊一级的 mistBackground，
-    // alpha 随 mist 累积升降（水珠划过擦除、随 mistTime 恢复），波纹 uv 让雾轻微扭曲。
-    // 雾不混入水珠内部（按 mask 衰减），否则亮色模糊背景会让水珠泛光发灰
-    vec3 fogColor = texture(uMistBgTex, uv.xy).rgb;
-    color.rgb = mix(color.rgb, fogColor, mistAlpha * (1.0 - mask));
+    // 全局模糊雾（对齐原版层次）：雾层用无折射、无光照的干净模糊背景，
+    // 与水珠本体按 mask 混合——水珠外围的法线过渡带不再以雾 alpha 显形，
+    // 消除"水珠周围一圈水迹"
+    vec3 fogRgb = texture(uMistBgTex, fogUv).rgb;
+    vec3 rgb = mix(fogRgb, color.rgb, mask);
 
     // fragColor = vec4(mask, mask, mask, 1);
     // color = color * vec3(uColor);
 
-    fragColor = vec4(color.rgb, max(mask, mistAlpha));// vec4(color.rgb, mask);
+    fragColor = vec4(rgb, max(mask, mistAlpha));// vec4(color.rgb, mask);
 }`;
 const dropletVert = `#version 300 es
 precision mediump float;
@@ -474,6 +478,12 @@ export interface RenderOptions
      */
     eraseVelocityMin: number;
     /**
+     * Enable the wipe-trail effect: moving raindrops erase the mist &
+     * condensation layers along their path. Disable for a uniformly fogged
+     * glass without trail marks.
+     */
+    trailErase: boolean;
+    /**
      * Tiny droplet spawn rate.
      */
     dropletsPerSeconds: number;
@@ -768,6 +778,7 @@ export class RaindropRenderer
         this.renderer.clear(Color.black.transparent());
         let movingCount = 0;
         const eraseVelocityMin = this.options.eraseVelocityMin;
+        const collectErase = this.options.trailErase;
         for (let i = 0; i < raindrops.length; i++)
         {
             const raindrop = raindrops[i];
@@ -775,7 +786,7 @@ export class RaindropRenderer
             this.raindropBuffer[i].modelMatrix.set(model);
             this.raindropBuffer[i].size[0] = raindrop.size.x / 100;
             // 擦除源只收移动中的水珠：静止水珠不擦雾/凝结，避免"不滚动也有滚动痕迹"
-            if (raindrop.velocity.y < -eraseVelocityMin)
+            if (collectErase && raindrop.velocity.y < -eraseVelocityMin)
             {
                 this.raindropMovingBuffer[movingCount].modelMatrix.set(model);
                 this.raindropMovingBuffer[movingCount].size[0] = raindrop.size.x / 100;
@@ -802,10 +813,10 @@ export class RaindropRenderer
                 break;
         }
         this.renderer.drawMeshInstance(this.mesh, this.raindropBuffer, this.matrlRaindrop, raindrops.length);
-        // 擦除源：只画移动中的水珠
+        // 擦除源：只画移动中的水珠（trailErase=false 时整段跳过，玻璃保持均匀雾面）
         this.renderer.setRenderTarget(this.raindropEraseTex);
         this.renderer.clear(Color.black.transparent());
-        if (movingCount > 0)
+        if (this.options.trailErase && movingCount > 0)
             this.renderer.drawMeshInstance(this.mesh, this.raindropMovingBuffer, this.matrlRaindrop, movingCount);
         this.matrlErase.eraserSize = vec2(...this.options.raindropEraserSize);
         this.renderer.blit(this.raindropEraseTex, this.dropletTexture, this.matrlErase);

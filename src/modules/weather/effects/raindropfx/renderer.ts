@@ -732,10 +732,17 @@ export class RaindropRenderer
             this.renderer.blit(this.raindropComposeTex, this.mistTexture, this.matrlErase);
     }
 
+    /** 凝结珠生成进位（count 直接截断会在 dropletsPerSeconds < 帧率时一颗都画不出） */
+    private dropletCarry = 0;
+
     private drawDroplet(time: Time)
     {
         this.renderer.setRenderTarget(this.dropletTexture);
-        const count = this.options.dropletsPerSeconds * time.dt;
+        this.dropletCarry += this.options.dropletsPerSeconds * time.dt;
+        const count = Math.floor(this.dropletCarry);
+        this.dropletCarry -= count;
+        if (count <= 0)
+            return;
         this.matrlDroplet.spawnRect = vec4(0, 0, this.options.width, this.options.height);
         this.matrlDroplet.sizeRange = vec2(...this.options.dropletSize);
         this.matrlDroplet.seed = randomRange(0, 133);

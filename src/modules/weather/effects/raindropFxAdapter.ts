@@ -132,6 +132,13 @@ function gravityFor(height: number): number {
     return Math.round(WINDOW_RAIN.gravity * scale);
 }
 
+/** 画布面积占参考面积（1280×720）的比例，钳制 [0.05,1]：小面板按比例缩减生成量 */
+function areaRatio(): number {
+    const { w, h } = targetSize();
+    const ref = WINDOW_RAIN.areaRefWidth * WINDOW_RAIN.areaRefHeight;
+    return Math.max(0.05, Math.min(1, (w * h) / ref));
+}
+
 /**
  * GL 层当前是否应运行：雨/雨夹雪场景 + 已有背景纹理（折射采样必需）+ 未失败。
  * 面板与全屏两种模式均可用（compose 的 alpha=水珠 mask，水珠外透明不遮文字）。
@@ -140,21 +147,53 @@ function glWanted(): boolean {
     return state.active && state.bgSource !== null && !state.failed;
 }
 
+/** 当前密度/面积/模式下的生成类参数（ctor 与运行时 applyOptions 共用，保证一致） */
+function currentSpawnOptions(): {
+    spawnLimit: number;
+    dropletsPerSeconds: number;
+    spawnInterval: [number, number];
+    spawnSize: [number, number];
+    dropletSize: [number, number];
+    gravity: number;
+} {
+    const d = state.density;
+    const h = targetSize().h;
+    const area = areaRatio();
+    // spawnLimit 按面积占比缩减，避免小面板上水珠过量堆积遮挡文字
+    const spawnLimit = Math.round(
+        Math.min(2000, WINDOW_RAIN.spawnLimitBase * d * Math.max(WINDOW_RAIN.spawnLimitAreaFloor, area))
+    );
+    // 凝结水珠按面积^指数缩减（小面积上饱和更快）
+    const dropletsPerSeconds = Math.round(
+        Math.min(
+            600,
+            WINDOW_RAIN.dropletsPerSecondsBase *
+                d *
+                Math.max(0.1, Math.pow(area, WINDOW_RAIN.condensationAreaExponent))
+        )
+    );
+    const intervalFactor = state.mode === 'panel' ? WINDOW_RAIN.panelSpawnIntervalFactor : 1;
+    const spawnInterval: [number, number] = [
+        Math.max(0.08, (WINDOW_RAIN.spawnIntervalBase[0] * intervalFactor) / d),
+        Math.max(0.2, (WINDOW_RAIN.spawnIntervalBase[1] * intervalFactor) / d),
+    ];
+    // 凝结小珠颗粒按宿主高度等比变细（下限 0.35）
+    const grain = Math.max(WINDOW_RAIN.condensationSizeScaleMin, Math.min(1, h / WINDOW_RAIN.gravityRefHeight));
+    const dropletSize: [number, number] = [10 * grain, 30 * grain];
+    return {
+        spawnLimit,
+        dropletsPerSeconds,
+        spawnInterval,
+        spawnSize: spawnSizeFor(h),
+        dropletSize,
+        gravity: gravityFor(h),
+    };
+}
+
 function applyOptions(): void {
     const gl = state.gl;
     if (!gl) return;
-    const d = state.density;
-    const h = targetSize().h;
-    gl.options.spawnLimit = Math.round(Math.min(2000, WINDOW_RAIN.spawnLimitBase * d));
-    gl.options.dropletsPerSeconds = Math.round(
-        Math.min(600, WINDOW_RAIN.dropletsPerSecondsBase * d)
-    );
-    gl.options.spawnInterval = [
-        Math.max(0.08, WINDOW_RAIN.spawnIntervalBase[0] / d),
-        Math.max(0.2, WINDOW_RAIN.spawnIntervalBase[1] / d),
-    ];
-    gl.options.spawnSize = spawnSizeFor(h);
-    gl.options.gravity = gravityFor(h);
+    Object.assign(gl.options, currentSpawnOptions());
     // 雾气只在 drawBackground 里合成，透明化补丁置空后不可见，统一关闭
     gl.options.mist = false;
 }
@@ -186,9 +225,12 @@ function applyCanvasTarget(): void {
     if (!c) return;
     if (state.mode === 'panel' && state.host) {
         c.style.cssText = GL_CANVAS_STYLE.panel;
+        // 面板模式水珠半透明，避免亮色折射斑块遮挡文字
+        c.style.opacity = String(WINDOW_RAIN.panelCanvasOpacity);
         if (c.parentElement !== state.host) state.host.appendChild(c);
     } else {
         c.style.cssText = GL_CANVAS_STYLE.fullscreen;
+        c.style.opacity = '1';
         if (c.parentElement !== document.body) document.body.appendChild(c);
     }
     const { w, h } = targetSize();
@@ -245,16 +287,7 @@ async function ensureInstance(): Promise<RaindropFxInstance | null> {
             canvas,
             width: w,
             height: h,
-            spawnLimit: Math.round(Math.min(2000, WINDOW_RAIN.spawnLimitBase * state.density)),
-            dropletsPerSeconds: Math.round(
-                Math.min(600, WINDOW_RAIN.dropletsPerSecondsBase * state.density)
-            ),
-            spawnInterval: [
-                Math.max(0.08, WINDOW_RAIN.spawnIntervalBase[0] / state.density),
-                Math.max(0.2, WINDOW_RAIN.spawnIntervalBase[1] / state.density),
-            ],
-            spawnSize: spawnSizeFor(h),
-            gravity: gravityFor(h),
+            ...currentSpawnOptions(),
             backgroundBlurSteps: WINDOW_RAIN.backgroundBlurSteps,
             mist: false,
             colliderSize: WINDOW_RAIN.colliderSize,

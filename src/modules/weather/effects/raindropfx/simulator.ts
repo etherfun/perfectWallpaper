@@ -1,7 +1,7 @@
 // @ts-nocheck -- vendored third-party source (raindrop-fx MIT)，不做严格类型检查
 import { minus, Rect, vec2 } from "@sardinefish/zogra-renderer";
 import { RainDrop } from "./raindrop";
-import { JitterOption } from "./random";
+import { JitterOption, randomRange } from "./random";
 import { Spawner } from "./spawner";
 import { Time } from "./utils";
 
@@ -83,6 +83,15 @@ export interface SimulatorOptions
      * Gravity acceleration in pixels/s. Recommend 2400
      */
     gravity: number;
+    /**
+     * Interval range (seconds, [min, max]) between two "cleaner" drops:
+     * oversized drops that sweep down and collect condensation along the way.
+     */
+    cleanerInterval: [number, number];
+    /**
+     * Base size range [min, max] of a cleaner drop (render width ≈ 1.5 × size).
+     */
+    cleanerSize: [number, number];
 }
 
 export class CollisionGrid extends Array<RainDrop>
@@ -114,6 +123,7 @@ export class RaindropSimulator
     spawner: Spawner;
     raindrops: RainDrop[] = [];
     grid: CollisionGrid[] = [];
+    private cleanerTimer = 5;
     constructor(options: SimulatorOptions)
     {
         this.options = options;
@@ -175,8 +185,21 @@ export class RaindropSimulator
         {
             for (const newDrop of this.spawner.update(time.dt).trySpawn())
             {
-                this.raindrops.push(newDrop); 
+                this.raindrops.push(newDrop);
             }
+        }
+
+        // 周期性"清扫"大水珠：从顶部滑落，沿途合并小水珠并擦出干净水痕
+        this.cleanerTimer -= time.dt;
+        if (this.cleanerTimer <= 0)
+        {
+            this.cleanerTimer = randomRange(...this.options.cleanerInterval);
+            const size = randomRange(...this.options.cleanerSize);
+            const x = randomRange(this.options.viewport.xMin + size, this.options.viewport.xMax - size);
+            const y = this.options.viewport.yMax - size;
+            const cleaner = this.spawner.spawn(vec2(x, y), size);
+            cleaner.forceSlip();
+            this.add(cleaner);
         }
 
         this.raindropUpdate(time);

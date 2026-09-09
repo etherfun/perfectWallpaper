@@ -123,6 +123,14 @@ export class RainDrop
         this.shifting = random() * randomRange(...this.simulator.options.xShifting);
     }
 
+    /** 强制立即滑落（清扫大水珠用）：清零阻力并跳过后续随机重掷，一路滑出屏幕 */
+    forceSlip()
+    {
+        this.resistance = 0;
+        this.nextRandomTime = 1e9;
+        this.shifting = 0;
+    }
+
     merge(target: RainDrop)
     {
         const selfMomentum = mul(this.velocity, this.mass);

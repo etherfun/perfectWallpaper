@@ -151,6 +151,13 @@ function glWanted(): boolean {
     return state.active && state.bgSource !== null && !state.failed;
 }
 
+/** 清扫大水珠尺寸：按宿主高度缩放（渲染宽≈1.5×size），钳制到区间 */
+function cleanerSizeFor(height: number): [number, number] {
+    const min = Math.round(Math.min(WINDOW_RAIN.cleanerClampMax * 0.6, Math.max(WINDOW_RAIN.cleanerClampMin, height * WINDOW_RAIN.cleanerFactorMin)));
+    const max = Math.round(Math.min(WINDOW_RAIN.cleanerClampMax, Math.max(WINDOW_RAIN.cleanerClampMin, height * WINDOW_RAIN.cleanerFactorMax)));
+    return [min, Math.max(min, max)];
+}
+
 /** 当前密度/面积/模式下的生成类参数（ctor 与运行时 applyOptions 共用，保证一致） */
 function currentSpawnOptions(): {
     spawnLimit: number;
@@ -159,6 +166,8 @@ function currentSpawnOptions(): {
     spawnSize: [number, number];
     dropletSize: [number, number];
     gravity: number;
+    cleanerInterval: [number, number];
+    cleanerSize: [number, number];
 } {
     const d = state.density;
     const h = targetSize().h;
@@ -191,6 +200,8 @@ function currentSpawnOptions(): {
         spawnSize: spawnSizeFor(h),
         dropletSize,
         gravity: gravityFor(h),
+        cleanerInterval: [WINDOW_RAIN.cleanerInterval[0], WINDOW_RAIN.cleanerInterval[1]],
+        cleanerSize: cleanerSizeFor(h),
     };
 }
 
@@ -308,6 +319,7 @@ async function ensureInstance(): Promise<RaindropFxInstance | null> {
             mistTime: WINDOW_RAIN.mistTime,
             eraseVelocityMin: WINDOW_RAIN.eraseVelocityMin,
             trailErase: WINDOW_RAIN.trailErase,
+            mistWipePerFrame: WINDOW_RAIN.mistWipePerFrame,
             condensationFadeRate: WINDOW_RAIN.condensationFadeRate,
             colliderSize: WINDOW_RAIN.colliderSize,
             slipRate: WINDOW_RAIN.slipRate,

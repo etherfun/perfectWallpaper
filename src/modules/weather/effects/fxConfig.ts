@@ -122,8 +122,10 @@ export const WINDOW_RAIN = {
     mistTime: 12,
     /** 擦除速度阈值（px/s，下落速度）：低于它的水珠（钉住的）不在雾/凝结层留擦痕 */
     eraseVelocityMin: 15,
-    /** 滚动水痕擦除开关：false=玻璃保持均匀雾面，水珠划过不留水迹 */
-    trailErase: false,
+    /** 滚动水痕擦除开关：true=水珠划过擦出透明水迹，延迟后恢复起雾 */
+    trailErase: true,
+    /** 雾恢复延迟：水珠足迹每帧存入的恢复债（0.1×mistTime≈1.2s 延迟/帧覆盖） */
+    mistWipePerFrame: 0.1,
     /** 雾层 alpha = 滑条% × scale（面板模式；上限封顶保证文字可读） */
     mistStrengthScale: 1.5,
     mistStrengthMax: 0.6,
@@ -135,7 +137,13 @@ export const WINDOW_RAIN = {
     /** 滑落判定比例（0~1，越大水珠越容易挣脱阻力滑落；源码语义与直觉相反：maxResistance=lerp(spawnSize, 1-slipRate)²×4） */
     slipRate: 0.6,
     /** 滑落最小尺寸：低于它的水珠钉死不滑（消除静止小水珠的微滑动涂抹感），合并变大后才会滑落 */
-    slideMinSize: 24,
+    slideMinSize: 16,
+    /** 清扫大水珠：生成间隔（秒）与尺寸（size 单位，渲染宽≈1.5×size），按宿主高度缩放并钳制 */
+    cleanerInterval: [7, 14],
+    cleanerFactorMin: 0.18,
+    cleanerFactorMax: 0.35,
+    cleanerClampMin: 20,
+    cleanerClampMax: 150,
     /** 生成尺寸按宿主高度缩放：size=h×factor（水珠渲染宽≈1.5×size），再钳制到区间 */
     spawnSizeFactorMin: 0.1,
     spawnSizeFactorMax: 0.24,

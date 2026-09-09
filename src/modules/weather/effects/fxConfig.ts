@@ -124,6 +124,9 @@ export const WINDOW_RAIN = {
     /** 雾层 alpha = 滑条% × scale（合成混合会把 alpha 平方，需补偿），上限封顶保证文字可读 */
     mistStrengthScale: 1.5,
     mistStrengthMax: 0.6,
+    /** 常驻水汽下限 = min(0.7, 滑条% × factor)：不需要等待累积的整片轻微雾感/扭曲（合成混合会平方 alpha，需 >1 补偿） */
+    residentMistFactor: 1.5,
+    residentMistMax: 0.7,
     /** 碰撞检测半径系数（raindrop-fx 建议 0.6~1.2） */
     colliderSize: 0.9,
     /** 滑落判定比例（0~1，越大水珠越容易挣脱阻力滑落；源码语义与直觉相反：maxResistance=lerp(spawnSize, 1-slipRate)²×4） */

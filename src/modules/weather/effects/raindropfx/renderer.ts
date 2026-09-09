@@ -94,8 +94,7 @@ uniform vec4 uLightPos;
 uniform vec4 uDiffuseColor; // (color.rgb, shadowOffset)
 uniform vec4 uSpecularParams; // (color.rgb, exponent)
 uniform float uBump;
-uniform float uTime;
-uniform vec2 uMistParams; // (strength, distort)
+uniform float uMistStrength;
 
 out vec4 fragColor;
 
@@ -114,16 +113,7 @@ void main()
     // 水珠折射位移（仅作用于水珠本体的背景采样）
     vec2 uv = vUV.xy + -(compose.xy - vec2(0.5)) * vec2(compose.b * uRefractParams.y + uRefractParams.x);
 
-    float mistAlpha = clamp(mist, 0.0, 1.0) * uMistParams.x;
-
-    // 水汽轻微扭曲：波纹只作用于雾层采样。原版雾不透明看不见此问题；
-    // 透明化后若把波纹/折射位移同时用于雾采样，水珠外围的法线过渡带会
-    // 以雾 alpha 显形，形成"水珠周围一圈水迹"
-    vec2 wobble = vec2(
-        sin(vUV.y * 90.0 + uTime * 1.4) + 0.6 * sin(vUV.y * 31.0 - uTime * 0.8 + vUV.x * 40.0),
-        0.7 * sin(vUV.x * 70.0 - uTime * 1.1) + 0.4 * sin(vUV.x * 24.0 + uTime * 0.7)
-    );
-    vec2 fogUv = vUV.xy + wobble * (mistAlpha * uMistParams.y);
+    float mistAlpha = clamp(mist, 0.0, 1.0) * uMistStrength;
 
     vec3 normal = normalize(vec3((compose.xy - vec2(0.5)) * vec2(2), 1.0));
 
@@ -145,7 +135,7 @@ void main()
     // 全局模糊雾（对齐原版层次）：雾层用无折射、无光照的干净模糊背景，
     // 与水珠本体按 mask 混合——水珠外围的法线过渡带不再以雾 alpha 显形，
     // 消除"水珠周围一圈水迹"
-    vec3 fogRgb = texture(uMistBgTex, fogUv).rgb;
+    vec3 fogRgb = texture(uMistBgTex, vUV.xy).rgb;
     vec3 rgb = mix(fogRgb, color.rgb, mask);
 
     // fragColor = vec4(mask, mask, mask, 1);
@@ -351,6 +341,8 @@ class DropletMaterial extends MaterialFromShader(new Shader(dropletVert, droplet
 
 class FinalCompose extends MaterialFromShader(new Shader(defaultVert, composeFrag, {
     blend: [Blending.SrcAlpha, Blending.OneMinusSrcAlpha],
+    // alpha 线性写入（默认会 SrcAlpha² 平方，把雾/水珠透明度压得过低）
+    blendAlpha: [Blending.One, Blending.OneMinusSrcAlpha],
     depth: DepthTest.Disable,
     zWrite: false
 }))
@@ -388,11 +380,8 @@ class FinalCompose extends MaterialFromShader(new Shader(defaultVert, composeFra
     @shaderProp("uBump", "float")
     bump: number = 1;
 
-    @shaderProp("uTime", "float")
-    time: number = 0;
-
-    @shaderProp("uMistParams", "vec2")
-    mistParams: vec2 = vec2(0, 0);
+    @shaderProp("uMistStrength", "float")
+    mistStrength: number = 0;
 
     @shaderProp("uMistBgTex", "tex2d")
     mistBgTex: Texture | null = null;
@@ -467,10 +456,6 @@ export interface RenderOptions
      * The mist slightly wobbles (distorts) the background sampling too.
      */
     mistStrength: number;
-    /**
-     * UV amplitude of the mist wobble distortion. Recommend (0.002..0.006)
-     */
-    mistDistort: number;
     /**
      * Minimal falling speed (px/s, positive) for a raindrop to count as "moving".
      * Only moving raindrops wipe the mist & condensation layers; pinned drops
@@ -702,8 +687,7 @@ export class RaindropRenderer
         this.matrlCompose.dropletTex = this.dropletTexture;
         this.matrlCompose.mistTex = this.mistTexture;
         this.matrlCompose.mistBgTex = this.mistBackground;
-        this.matrlCompose.time = time.total;
-        this.matrlCompose.mistParams = vec2(this.options.mistStrength, this.options.mistDistort);
+        this.matrlCompose.mistStrength = this.options.mistStrength;
         this.matrlCompose.smoothRaindrop = vec2(...this.options.smoothRaindrop);
         this.matrlCompose.refractParams = vec2(this.options.refractBase, this.options.refractScale);
         this.matrlCompose.lightPos = vec4(...this.options.raindropLightPos);

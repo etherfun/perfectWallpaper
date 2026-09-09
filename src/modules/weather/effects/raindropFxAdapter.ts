@@ -194,9 +194,12 @@ function currentSpawnOptions(): {
     };
 }
 
-/** 滑条% → 雾层 alpha（合成混合会把 alpha 平方，用 scale 补偿；封顶防全遮文字） */
+/** 滑条% → 雾层 alpha：全屏模式可开到接近全雾（demo 观感），面板保持文字可读的保守强度 */
 function mistStrength(): number {
-    return Math.min(WINDOW_RAIN.mistStrengthMax, state.mist * WINDOW_RAIN.mistStrengthScale);
+    const fullscreen = state.mode === 'fullscreen';
+    const scale = fullscreen ? WINDOW_RAIN.mistStrengthScaleFullscreen : WINDOW_RAIN.mistStrengthScale;
+    const max = fullscreen ? WINDOW_RAIN.mistStrengthMaxFullscreen : WINDOW_RAIN.mistStrengthMax;
+    return Math.min(max, state.mist * scale);
 }
 
 function applyOptions(): void {
@@ -206,7 +209,6 @@ function applyOptions(): void {
     // 水汽层：强度>0 时启用累积，并在合成着色器里驱动轻微扭曲与雾层
     gl.options.mist = state.mist > 0;
     gl.options.mistStrength = mistStrength();
-    gl.options.mistDistort = WINDOW_RAIN.mistDistort;
     gl.options.mistTime = WINDOW_RAIN.mistTime;
 }
 
@@ -303,7 +305,6 @@ async function ensureInstance(): Promise<RaindropFxInstance | null> {
             backgroundBlurSteps: WINDOW_RAIN.backgroundBlurSteps,
             mist: state.mist > 0,
             mistStrength: mistStrength(),
-            mistDistort: WINDOW_RAIN.mistDistort,
             mistTime: WINDOW_RAIN.mistTime,
             eraseVelocityMin: WINDOW_RAIN.eraseVelocityMin,
             trailErase: WINDOW_RAIN.trailErase,

@@ -208,7 +208,8 @@ html, body { width: 100%; height: 100%; overflow: hidden; }
 body {
     font-family: 'Microsoft YaHei', 'PingFang SC', sans-serif;
     background:
-        radial-gradient(ellipse at 75% 15%, rgba(255, 214, 156, 0.25), transparent 45%),
+        radial-gradient(ellipse at 75% 15%, rgba(255, 214, 156, 0.12), transparent 45%),
+        url('assets/img/bg.jpg') center / cover no-repeat,
         linear-gradient(180deg, #23324e 0%, #4a628a 45%, #87a4c4 80%, #b8c9dc 100%);
     color: #eef2f8;
 }
@@ -431,20 +432,31 @@ function init(): void {
         stopBtn.textContent = state.running ? '⏸ 暂停特效' : '▶ 恢复特效';
     });
 
-    // 折射源：把页面背景渐变画进离屏画布（等同壁纸把背景图交给引擎）
+    // 折射源：优先用背景图片（cover 铺满，接近实拍玻璃观感），加载失败回退渐变
     const bgSource = document.createElement('canvas');
+    let bgImage: HTMLImageElement | null = null;
     const paintBg = (): void => {
         bgSource.width = window.innerWidth;
         bgSource.height = window.innerHeight;
         const bctx = bgSource.getContext('2d');
         if (!bctx) return;
-        const g = bctx.createLinearGradient(0, 0, 0, bgSource.height);
-        g.addColorStop(0, '#23324e');
-        g.addColorStop(0.45, '#4a628a');
-        g.addColorStop(0.8, '#87a4c4');
-        g.addColorStop(1, '#b8c9dc');
-        bctx.fillStyle = g;
-        bctx.fillRect(0, 0, bgSource.width, bgSource.height);
+        if (bgImage && bgImage.naturalWidth > 0) {
+            const scale = Math.max(
+                bgSource.width / bgImage.naturalWidth,
+                bgSource.height / bgImage.naturalHeight
+            );
+            const dw = bgImage.naturalWidth * scale;
+            const dh = bgImage.naturalHeight * scale;
+            bctx.drawImage(bgImage, (bgSource.width - dw) / 2, (bgSource.height - dh) / 2, dw, dh);
+        } else {
+            const g = bctx.createLinearGradient(0, 0, 0, bgSource.height);
+            g.addColorStop(0, '#23324e');
+            g.addColorStop(0.45, '#4a628a');
+            g.addColorStop(0.8, '#87a4c4');
+            g.addColorStop(1, '#b8c9dc');
+            bctx.fillStyle = g;
+            bctx.fillRect(0, 0, bgSource.width, bgSource.height);
+        }
         setWeatherFxRefractionSource({
             image: bgSource,
             width: bgSource.width,
@@ -452,6 +464,12 @@ function init(): void {
         });
         setRaindropFxBackgroundImage(bgSource);
     };
+    const bgImg = new Image();
+    bgImg.onload = () => {
+        bgImage = bgImg;
+        paintBg();
+    };
+    bgImg.src = 'assets/img/bg.jpg';
     paintBg();
     window.addEventListener('resize', paintBg);
 

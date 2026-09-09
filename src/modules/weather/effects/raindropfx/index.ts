@@ -53,7 +53,6 @@ class RaindropFX
             mistBlurStep: 4,
             mistTime: 10,
             mistStrength: 0.25,
-            mistDistort: 0.004,
             eraseVelocityMin: 15,
             trailErase: true,
             dropletsPerSeconds: 500,

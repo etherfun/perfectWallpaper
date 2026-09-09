@@ -118,16 +118,18 @@ export const WINDOW_RAIN = {
     gravity: 2400,
     /** 背景模糊级数（水滴折射采样与背景，0~log2(背景尺寸)） */
     backgroundBlurSteps: 3,
-    /** 水汽层：饱和/恢复所需秒数（水珠划过擦除后约 mistTime 秒恢复）与扭曲幅度（UV 单位，0.002~0.006 为"轻微"） */
+    /** 水汽层：饱和/恢复所需秒数（水珠划过擦除后约 mistTime 秒恢复） */
     mistTime: 12,
-    mistDistort: 0.004,
     /** 擦除速度阈值（px/s，下落速度）：低于它的水珠（钉住的）不在雾/凝结层留擦痕 */
     eraseVelocityMin: 15,
     /** 滚动水痕擦除开关：false=玻璃保持均匀雾面，水珠划过不留水迹 */
     trailErase: false,
-    /** 雾层 alpha = 滑条% × scale（合成混合会把 alpha 平方，需补偿），上限封顶保证文字可读 */
+    /** 雾层 alpha = 滑条% × scale（面板模式；上限封顶保证文字可读） */
     mistStrengthScale: 1.5,
     mistStrengthMax: 0.6,
+    /** 全屏模式雾强度：无文字遮挡约束，可开到接近全雾（demo 观感） */
+    mistStrengthScaleFullscreen: 3.3,
+    mistStrengthMaxFullscreen: 1.0,
     /** 碰撞检测半径系数（raindrop-fx 建议 0.6~1.2） */
     colliderSize: 0.9,
     /** 滑落判定比例（0~1，越大水珠越容易挣脱阻力滑落；源码语义与直觉相反：maxResistance=lerp(spawnSize, 1-slipRate)²×4） */

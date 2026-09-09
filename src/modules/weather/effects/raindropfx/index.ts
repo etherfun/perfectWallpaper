@@ -53,7 +53,6 @@ class RaindropFX
             mistTime: 10,
             mistStrength: 0.25,
             mistDistort: 0.004,
-            residentMist: 0,
             dropletsPerSeconds: 500,
             dropletSize: [10, 30],
             smoothRaindrop: [0.96, 0.99],

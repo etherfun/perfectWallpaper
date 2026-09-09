@@ -86,6 +86,7 @@ uniform vec4 uBackgroundSize; // (x, y, 1/x, 1/y)
 uniform sampler2D uRaindropTex;
 uniform sampler2D uDropletTex;
 uniform sampler2D uMistTex;
+uniform sampler2D uMistBgTex;
 uniform vec4 uColor;
 uniform vec2 uSmoothRaindrop;
 uniform vec2 uRefractParams; // (refractBase, refractScale)
@@ -95,7 +96,6 @@ uniform vec4 uSpecularParams; // (color.rgb, exponent)
 uniform float uBump;
 uniform float uTime;
 uniform vec2 uMistParams; // (strength, distort)
-uniform float uResidentMist; // 常驻水汽下限（0~1），与累积雾取 max
 
 out vec4 fragColor;
 
@@ -113,15 +113,13 @@ void main()
     
     vec2 uv = vUV.xy + -(compose.xy - vec2(0.5)) * vec2(compose.b * uRefractParams.y + uRefractParams.x);
 
-    // 水汽轻微扭曲：雾强度（累积雾与常驻雾取大者）调制的正弦波纹
-    float fog = clamp(mist, 0.0, 1.0);
-    float mistLevel = max(fog * uMistParams.x * 1.5, uResidentMist);
+    // 水汽轻微扭曲：mist 强度调制的正弦波纹，让雾区背后的内容轻微晃动
     vec2 wobble = vec2(
         sin(vUV.y * 90.0 + uTime * 1.4) + 0.6 * sin(vUV.y * 31.0 - uTime * 0.8 + vUV.x * 40.0),
         0.7 * sin(vUV.x * 70.0 - uTime * 1.1) + 0.4 * sin(vUV.x * 24.0 + uTime * 0.7)
     );
-    float mistAlpha = fog * uMistParams.x;
-    uv += wobble * (mistLevel * uMistParams.y);
+    float mistAlpha = clamp(mist, 0.0, 1.0) * uMistParams.x;
+    uv += wobble * (mistAlpha * uMistParams.y);
 
     vec3 normal = normalize(vec3((compose.xy - vec2(0.5)) * vec2(2), 1.0));
 
@@ -140,10 +138,16 @@ void main()
     color.rgb += vec3((lambertian - uDiffuseColor.a) * uDiffuseColor.rgb);
     color.rgb += vec3(blinnPhon) * uSpecularParams.rgb;
 
+    // 全局模糊雾（对齐原版层次）：雾区域显示更糊一级的 mistBackground，
+    // alpha 随 mist 累积升降（水珠划过擦除、随 mistTime 恢复），波纹 uv 让雾轻微扭曲。
+    // 雾不混入水珠内部（按 mask 衰减），否则亮色模糊背景会让水珠泛光发灰
+    vec3 fogColor = texture(uMistBgTex, uv.xy).rgb;
+    color.rgb = mix(color.rgb, fogColor, mistAlpha * (1.0 - mask));
+
     // fragColor = vec4(mask, mask, mask, 1);
     // color = color * vec3(uColor);
 
-    fragColor = vec4(color.rgb, max(mask, max(mistAlpha, uResidentMist)));// vec4(color.rgb, mask);
+    fragColor = vec4(color.rgb, max(mask, mistAlpha));// vec4(color.rgb, mask);
 }`;
 const dropletVert = `#version 300 es
 precision mediump float;
@@ -386,8 +390,8 @@ class FinalCompose extends MaterialFromShader(new Shader(defaultVert, composeFra
     @shaderProp("uMistParams", "vec2")
     mistParams: vec2 = vec2(0, 0);
 
-    @shaderProp("uResidentMist", "float")
-    residentMist: number = 0;
+    @shaderProp("uMistBgTex", "tex2d")
+    mistBgTex: Texture | null = null;
 }
 
 class RaindropErase extends SimpleTexturedMaterial(new Shader(defaultVert, raindropErase, {
@@ -457,11 +461,6 @@ export interface RenderOptions
      * UV amplitude of the mist wobble distortion. Recommend (0.002..0.006)
      */
     mistDistort: number;
-    /**
-     * Resident (always-on) glass haze level (0..1): constant slight blur/distort
-     * veil independent of mist accumulation. Wipe trails stay visible above it.
-     */
-    residentMist: number;
     /**
      * Tiny droplet spawn rate.
      */
@@ -663,9 +662,9 @@ export class RaindropRenderer
         this.matrlCompose.raindropTex = this.raindropComposeTex;
         this.matrlCompose.dropletTex = this.dropletTexture;
         this.matrlCompose.mistTex = this.mistTexture;
+        this.matrlCompose.mistBgTex = this.mistBackground;
         this.matrlCompose.time = time.total;
         this.matrlCompose.mistParams = vec2(this.options.mistStrength, this.options.mistDistort);
-        this.matrlCompose.residentMist = this.options.residentMist;
         this.matrlCompose.smoothRaindrop = vec2(...this.options.smoothRaindrop);
         this.matrlCompose.refractParams = vec2(this.options.refractBase, this.options.refractScale);
         this.matrlCompose.lightPos = vec4(...this.options.raindropLightPos);

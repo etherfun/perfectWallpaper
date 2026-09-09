@@ -194,11 +194,6 @@ function currentSpawnOptions(): {
     };
 }
 
-/** 滑条% → 常驻雾下限（封顶防全遮文字） */
-function residentMist(): number {
-    return Math.min(WINDOW_RAIN.residentMistMax, state.mist * WINDOW_RAIN.residentMistFactor);
-}
-
 /** 滑条% → 雾层 alpha（合成混合会把 alpha 平方，用 scale 补偿；封顶防全遮文字） */
 function mistStrength(): number {
     return Math.min(WINDOW_RAIN.mistStrengthMax, state.mist * WINDOW_RAIN.mistStrengthScale);
@@ -213,7 +208,6 @@ function applyOptions(): void {
     gl.options.mistStrength = mistStrength();
     gl.options.mistDistort = WINDOW_RAIN.mistDistort;
     gl.options.mistTime = WINDOW_RAIN.mistTime;
-    gl.options.residentMist = residentMist();
 }
 
 function startGl(): void {
@@ -311,7 +305,6 @@ async function ensureInstance(): Promise<RaindropFxInstance | null> {
             mistStrength: mistStrength(),
             mistDistort: WINDOW_RAIN.mistDistort,
             mistTime: WINDOW_RAIN.mistTime,
-            residentMist: residentMist(),
             colliderSize: WINDOW_RAIN.colliderSize,
             slipRate: WINDOW_RAIN.slipRate,
         });

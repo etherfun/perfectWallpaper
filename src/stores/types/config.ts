@@ -305,6 +305,7 @@ export interface ConfigStoreState {
     weather_fx_enabled?: boolean;
     weather_fx_density?: number;
     weather_fx_fullscreen?: boolean;
+    weather_fx_mist?: number;
 
     // PlayerControl 补强
     color_pickup_method?: number;

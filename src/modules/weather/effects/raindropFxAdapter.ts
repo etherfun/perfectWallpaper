@@ -25,6 +25,8 @@ interface RaindropFxParams {
     host: HTMLElement | null;
     /** 密度系数 0.2~10 */
     density: number;
+    /** 水汽强度 0~1（0=关闭；驱动轻微扭曲与雾层） */
+    mist: number;
 }
 
 interface RaindropSimulatorLike {
@@ -96,6 +98,8 @@ const state = {
     mode: 'panel' as FxCanvasMode,
     host: null as HTMLElement | null,
     density: 1,
+    /** 水汽强度 0~1 */
+    mist: 0,
     bgSource: null as TexImageSource | null,
     bgDirty: false,
 };
@@ -190,12 +194,20 @@ function currentSpawnOptions(): {
     };
 }
 
+/** 滑条% → 雾层 alpha（合成混合会把 alpha 平方，用 scale 补偿；封顶防全遮文字） */
+function mistStrength(): number {
+    return Math.min(WINDOW_RAIN.mistStrengthMax, state.mist * WINDOW_RAIN.mistStrengthScale);
+}
+
 function applyOptions(): void {
     const gl = state.gl;
     if (!gl) return;
     Object.assign(gl.options, currentSpawnOptions());
-    // 雾气只在 drawBackground 里合成，透明化补丁置空后不可见，统一关闭
-    gl.options.mist = false;
+    // 水汽层：强度>0 时启用累积，并在合成着色器里驱动轻微扭曲与雾层
+    gl.options.mist = state.mist > 0;
+    gl.options.mistStrength = mistStrength();
+    gl.options.mistDistort = WINDOW_RAIN.mistDistort;
+    gl.options.mistTime = WINDOW_RAIN.mistTime;
 }
 
 function startGl(): void {
@@ -289,7 +301,10 @@ async function ensureInstance(): Promise<RaindropFxInstance | null> {
             height: h,
             ...currentSpawnOptions(),
             backgroundBlurSteps: WINDOW_RAIN.backgroundBlurSteps,
-            mist: false,
+            mist: state.mist > 0,
+            mistStrength: mistStrength(),
+            mistDistort: WINDOW_RAIN.mistDistort,
+            mistTime: WINDOW_RAIN.mistTime,
             colliderSize: WINDOW_RAIN.colliderSize,
             slipRate: WINDOW_RAIN.slipRate,
         });
@@ -323,6 +338,7 @@ export function updateRaindropFx(p: RaindropFxParams): void {
     state.mode = p.mode;
     state.host = p.host;
     state.density = Math.max(0.2, Math.min(10, p.density));
+    state.mist = Math.max(0, Math.min(1, p.mist ?? 0));
     applyOptions();
 
     fxlog(`glWanted=${glWanted()}`);

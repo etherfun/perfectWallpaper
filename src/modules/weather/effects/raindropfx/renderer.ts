@@ -93,6 +93,8 @@ uniform vec4 uLightPos;
 uniform vec4 uDiffuseColor; // (color.rgb, shadowOffset)
 uniform vec4 uSpecularParams; // (color.rgb, exponent)
 uniform float uBump;
+uniform float uTime;
+uniform vec2 uMistParams; // (strength, distort)
 
 out vec4 fragColor;
 
@@ -109,6 +111,15 @@ void main()
     float mask = smoothstep(uSmoothRaindrop.x, uSmoothRaindrop.y, compose.a);
     
     vec2 uv = vUV.xy + -(compose.xy - vec2(0.5)) * vec2(compose.b * uRefractParams.y + uRefractParams.x);
+
+    // 水汽轻微扭曲：mist 强度调制的正弦波纹，让雾区背后的内容轻微晃动
+    vec2 wobble = vec2(
+        sin(vUV.y * 90.0 + uTime * 1.4) + 0.6 * sin(vUV.y * 31.0 - uTime * 0.8 + vUV.x * 40.0),
+        0.7 * sin(vUV.x * 70.0 - uTime * 1.1) + 0.4 * sin(vUV.x * 24.0 + uTime * 0.7)
+    );
+    float mistAlpha = clamp(mist, 0.0, 1.0) * uMistParams.x;
+    uv += wobble * (mistAlpha * uMistParams.y);
+
     vec3 normal = normalize(vec3((compose.xy - vec2(0.5)) * vec2(2), 1.0));
 
     // vec3 lightDir = lightPos - vec3(vUV, 0);
@@ -125,12 +136,11 @@ void main()
 
     color.rgb += vec3((lambertian - uDiffuseColor.a) * uDiffuseColor.rgb);
     color.rgb += vec3(blinnPhon) * uSpecularParams.rgb;
-    
 
     // fragColor = vec4(mask, mask, mask, 1);
     // color = color * vec3(uColor);
 
-    fragColor = vec4(color.rgb, mask);// vec4(color.rgb, mask);
+    fragColor = vec4(color.rgb, max(mask, mistAlpha));// vec4(color.rgb, mask);
 }`;
 const dropletVert = `#version 300 es
 precision mediump float;
@@ -366,6 +376,12 @@ class FinalCompose extends MaterialFromShader(new Shader(defaultVert, composeFra
 
     @shaderProp("uBump", "float")
     bump: number = 1;
+
+    @shaderProp("uTime", "float")
+    time: number = 0;
+
+    @shaderProp("uMistParams", "vec2")
+    mistParams: vec2 = vec2(0, 0);
 }
 
 class RaindropErase extends SimpleTexturedMaterial(new Shader(defaultVert, raindropErase, {
@@ -426,6 +442,15 @@ export interface RenderOptions
      * Recommended value = backgroundBlurSteps + 1
      */
     mistBlurStep: number;
+    /**
+     * Water mist veil alpha at full mist accumulation (0 disables the veil).
+     * The mist slightly wobbles (distorts) the background sampling too.
+     */
+    mistStrength: number;
+    /**
+     * UV amplitude of the mist wobble distortion. Recommend (0.002..0.006)
+     */
+    mistDistort: number;
     /**
      * Tiny droplet spawn rate.
      */
@@ -627,6 +652,8 @@ export class RaindropRenderer
         this.matrlCompose.raindropTex = this.raindropComposeTex;
         this.matrlCompose.dropletTex = this.dropletTexture;
         this.matrlCompose.mistTex = this.mistTexture;
+        this.matrlCompose.time = time.total;
+        this.matrlCompose.mistParams = vec2(this.options.mistStrength, this.options.mistDistort);
         this.matrlCompose.smoothRaindrop = vec2(...this.options.smoothRaindrop);
         this.matrlCompose.refractParams = vec2(this.options.refractBase, this.options.refractScale);
         this.matrlCompose.lightPos = vec4(...this.options.raindropLightPos);

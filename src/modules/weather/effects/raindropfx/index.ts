@@ -51,6 +51,8 @@ class RaindropFX
             mistColor: [0.01, 0.01, 0.01, 1],
             mistBlurStep: 4,
             mistTime: 10,
+            mistStrength: 0.25,
+            mistDistort: 0.004,
             dropletsPerSeconds: 500,
             dropletSize: [10, 30],
             smoothRaindrop: [0.96, 0.99],

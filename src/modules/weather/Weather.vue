@@ -694,6 +694,7 @@ function syncWindowRainFx(scene: WeatherScene | null): void {
         mode: config.weather_fx_fullscreen ? 'fullscreen' : 'panel',
         host: weatherRootRef.value ?? null,
         density: (config.weather_fx_density ?? 100) / 100,
+        mist: Math.max(0, Math.min(1, (config.weather_fx_mist ?? 30) / 100)),
     });
 }
 
@@ -733,6 +734,14 @@ watch(
     () => config.weather_fx_density,
     density => {
         if (typeof density === 'number') setWeatherFxDensity(density);
+        syncWindowRainFx(fxScene.value);
+    },
+    { immediate: true }
+);
+
+watch(
+    () => config.weather_fx_mist,
+    () => {
         syncWindowRainFx(fxScene.value);
     },
     { immediate: true }

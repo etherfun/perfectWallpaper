@@ -306,11 +306,13 @@ function syncGlWindowRain(): void {
     const t = s.precip?.type;
     const modeInput = document.querySelector('input[name="fxmode"]:checked') as HTMLInputElement | null;
     const densityInput = document.getElementById('density') as HTMLInputElement | null;
+    const mistInput = document.getElementById('mist') as HTMLInputElement | null;
     updateRaindropFx({
         active: t === 'rain' || t === 'sleet',
         mode: modeInput?.value === 'fullscreen' ? 'fullscreen' : 'panel',
         host: document.getElementById('demo-panel'),
         density: (densityInput ? Number(densityInput.value) : 100) / 100,
+        mist: (mistInput ? Number(mistInput.value) : 30) / 100,
     });
 }
 
@@ -356,6 +358,7 @@ function init(): void {
                 <label><input type="radio" name="fxmode" value="fullscreen">全屏</label>
             </div>
             <label>密度<input id="density" type="range" min="20" max="1000" step="10" value="200"><span class="val" id="density-val">200%</span></label>
+            <label>水汽<input id="mist" type="range" min="0" max="100" step="5" value="30"><span class="val" id="mist-val">30%</span></label>
             <div id="desc"></div>
             <div id="fx-provider" style="margin-top:8px;opacity:0.8;">效果来源：检测中…</div>
             <button id="stop-btn">⏸ 暂停特效</button>
@@ -405,6 +408,11 @@ function init(): void {
         const v = Number(density.value);
         document.getElementById('density-val')?.replaceChildren(`${v}%`);
         setWeatherFxDensity(v);
+    });
+    document.getElementById('mist')?.addEventListener('input', event => {
+        const v = Number((event.target as HTMLInputElement).value);
+        document.getElementById('mist-val')?.replaceChildren(`${v}%`);
+        syncGlWindowRain();
     });
     document.querySelectorAll<HTMLInputElement>('input[name="fxmode"]').forEach(radio => {
         radio.addEventListener('change', () => {

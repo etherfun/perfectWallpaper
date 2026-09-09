@@ -212,4 +212,5 @@ export interface WallpaperPropertiesGlobal {
     weather_fx_enabled?: { value: boolean };
     weather_fx_density?: { value: number };
     weather_fx_fullscreen?: { value: boolean };
+    weather_fx_mist?: { value: number };
 }

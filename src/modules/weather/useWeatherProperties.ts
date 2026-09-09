@@ -83,13 +83,15 @@ export function useWeatherProperties(properties: WallpaperProperties, FirstLoad:
     if (properties.weather_hourly_windlv)
         hourlyPatch.weather_hourly_windlv = properties.weather_hourly_windlv.value;
 
-    // 天气特效（彩蛋）：开关 + 粒子密度 + 全屏显示（引擎由 Weather.vue watch config 响应式驱动）
+    // 天气特效（彩蛋）：开关 + 粒子密度 + 全屏显示 + 水汽强度（引擎由 Weather.vue watch config 响应式驱动）
     if (properties.weather_fx_enabled)
         hourlyPatch.weather_fx_enabled = properties.weather_fx_enabled.value;
     if (properties.weather_fx_density)
         hourlyPatch.weather_fx_density = properties.weather_fx_density.value;
     if (properties.weather_fx_fullscreen)
         hourlyPatch.weather_fx_fullscreen = properties.weather_fx_fullscreen.value;
+    if (properties.weather_fx_mist)
+        hourlyPatch.weather_fx_mist = properties.weather_fx_mist.value;
     if (Object.keys(hourlyPatch).length > 0) store.$patch(hourlyPatch);
 
     // 坐标 / 城市文本

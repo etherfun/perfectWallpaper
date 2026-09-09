@@ -84,6 +84,11 @@ export interface SimulatorOptions
      */
     gravity: number;
     /**
+     * Fraction of mass a sliding raindrop absorbs from the glass film per
+     * second (it grows & accelerates while sliding). Recommend (0.1..0.3)
+     */
+    slideAbsorbRate: number;
+    /**
      * Interval range (seconds, [min, max]) between two "cleaner" drops:
      * oversized drops that sweep down and collect condensation along the way.
      */

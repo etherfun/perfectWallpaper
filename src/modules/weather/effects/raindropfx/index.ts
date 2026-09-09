@@ -34,6 +34,7 @@ class RaindropFX
             gravity: 2400,
             slipRate: 0,
             slideMinSize: 0,
+            slideAbsorbRate: 0.18,
             cleanerInterval: [8, 15],
             cleanerSize: [90, 150],
             motionInterval: [0.1, 0.4],

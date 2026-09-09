@@ -324,6 +324,7 @@ async function ensureInstance(): Promise<RaindropFxInstance | null> {
             colliderSize: WINDOW_RAIN.colliderSize,
             slipRate: WINDOW_RAIN.slipRate,
             slideMinSize: WINDOW_RAIN.slideMinSize,
+            slideAbsorbRate: WINDOW_RAIN.slideAbsorbRate,
         });
         state.gl = gl;
         applyTransparencyPatch(gl);

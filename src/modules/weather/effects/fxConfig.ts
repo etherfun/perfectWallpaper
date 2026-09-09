@@ -132,12 +132,14 @@ export const WINDOW_RAIN = {
     /** 全屏模式雾强度：无文字遮挡约束，可开到接近全雾（demo 观感） */
     mistStrengthScaleFullscreen: 3.3,
     mistStrengthMaxFullscreen: 1.0,
-    /** 碰撞检测半径系数（raindrop-fx 建议 0.6~1.2） */
-    colliderSize: 0.9,
+    /** 碰撞检测半径系数（raindrop-fx 建议 0.6~1.2）：越大越易合并成大水珠 */
+    colliderSize: 1.1,
     /** 滑落判定比例（0~1，越大水珠越容易挣脱阻力滑落；源码语义与直觉相反：maxResistance=lerp(spawnSize, 1-slipRate)²×4） */
     slipRate: 0.6,
     /** 滑落最小尺寸：低于它的水珠钉死不滑（消除静止小水珠的微滑动涂抹感），合并变大后才会滑落 */
     slideMinSize: 16,
+    /** 滑落吸水增速（占质量比例/秒）：滑落途中逐渐变大变快，遇高阻力重掷时停顿 */
+    slideAbsorbRate: 0.18,
     /** 清扫大水珠：生成间隔（秒）与尺寸（size 单位，渲染宽≈1.5×size），按宿主高度缩放并钳制 */
     cleanerInterval: [7, 14],
     cleanerFactorMin: 0.18,

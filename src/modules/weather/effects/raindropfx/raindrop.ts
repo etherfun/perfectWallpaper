@@ -70,11 +70,21 @@ export class RainDrop
         }
 
         this.mass -= this.simulator.options.evaporate * time.dt;
+        // 蒸发枯竭守卫：质量耗尽即消亡，防止负质量产生 NaN 尺寸污染绘制
+        if (this.mass <= 0)
+        {
+            this.destroied = true;
+            return;
+        }
         const force = this.options.gravity * this.mass - this.resistance;
         const acceleration = force / this.mass;
         this.velocity.y -= acceleration * time.dt;
         if (this.velocity.y > 0)
             this.velocity.y = 0;
+        // 滑落途中吸收玻璃上的水汽：质量按比例增长 → 重力项增大自然加速；
+        // 遇到高阻力重掷时（randomMotion）则减速停顿，符合真实水珠滑落
+        if (this.velocity.y < -1)
+            this.mass *= 1 + this.simulator.options.slideAbsorbRate * time.dt;
         this.velocity.x = Math.abs(this.velocity.y) * this.shifting;
         this.pos.x += this.velocity.x * time.dt;
         this.pos.y += this.velocity.y * time.dt;

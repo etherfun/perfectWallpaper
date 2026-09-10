@@ -14,14 +14,19 @@
 
 import { onBeforeUnmount, watch, type WatchSource } from 'vue';
 
+import { useConfigStore } from '@/stores/config';
+
 const STEP = 1;
 const HUE_MIN = 0;
 const HUE_MAX = 255;
 const SATURATION = '90%';
 const LIGHTNESS = '50%';
+/** 隔 N 帧 应用一次：色彩律动是慢渐变，30fps 已足够平滑，
+ *  样式写入减半（每帧 style.color 会触发布局样式重算） */
+const FRAME_INTERVAL = 2;
 
 export interface UseColorRhythmOptions {
-    /** 步长（每帧 HUE 增量），默认 1 */
+    /** 步长（每次应用的 HUE 增量），默认 1 */
     step?: number;
 }
 
@@ -34,9 +39,16 @@ export function useColorRhythm(
     let rafId: number | null = null;
     let hue = HUE_MIN;
     let direction: 1 | -1 = 1;
+    let frameCount = 0;
 
     const tick = (): void => {
-        hue += direction * step;
+        rafId = requestAnimationFrame(tick);
+        frameCount++;
+        if (frameCount % FRAME_INTERVAL !== 0) return;
+        // WE 暂停（壁纸被遮挡/暂停播放）时冻结色相推进，恢复后继续
+        if (useConfigStore().paused) return;
+
+        hue += direction * step * FRAME_INTERVAL;
         if (hue > HUE_MAX) {
             hue = HUE_MAX;
             direction = -1;
@@ -45,7 +57,6 @@ export function useColorRhythm(
             direction = 1;
         }
         apply(`hsl(${hue},${SATURATION},${LIGHTNESS})`);
-        rafId = requestAnimationFrame(tick);
     };
 
     const stop = (): void => {

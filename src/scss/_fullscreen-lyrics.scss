@@ -8,7 +8,12 @@
 #fullscreen-lyrics .lyric-line {
     text-align: center;
     padding: 8px 0;
-    transition: all 0.3s ease;
+    /* 只过渡 transform/opacity：行内样式带 filter: blur，transition: all
+       会让模糊值在滚动时逐帧插值（多行全屏 blur 连续动画，GPU 代价高）；
+       blur 改为随 active 行瞬时切换 */
+    transition:
+        transform 0.3s ease,
+        opacity 0.3s ease;
     cursor: default;
 }
 #fullscreen-lyrics .lyric-line.active {

@@ -99,15 +99,20 @@ function getRowRefs(row: HTMLElement): RowRefs {
 
 function writeSimpleText(row: HTMLElement, value: number, extra: string | undefined): void {
     const { valueEl, extraEl } = getRowRefs(row);
-    if (valueEl) valueEl.textContent = `${value}%`;
-    if (extraEl) extraEl.textContent = extra ? `(${extra})` : '';
+    const valueText = `${value}%`;
+    const extraText = extra ? `(${extra})` : '';
+    // textContent 赋值即使内容相同也会替换文本节点；仅在变化时写入
+    if (valueEl && valueEl.textContent !== valueText) valueEl.textContent = valueText;
+    if (extraEl && extraEl.textContent !== extraText) extraEl.textContent = extraText;
 }
 
 /** Set the network-row textual content: `↓ rx  ↑ tx`. */
 function writeNetworkText(row: HTMLElement, rx: string, tx: string): void {
     const { downEl, upEl } = getRowRefs(row);
-    if (downEl) downEl.textContent = `↓${rx}`;
-    if (upEl) upEl.textContent = `↑${tx}`;
+    const downText = `↓${rx}`;
+    const upText = `↑${tx}`;
+    if (downEl && downEl.textContent !== downText) downEl.textContent = downText;
+    if (upEl && upEl.textContent !== upText) upEl.textContent = upText;
 }
 
 /**

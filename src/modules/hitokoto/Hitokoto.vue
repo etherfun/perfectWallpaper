@@ -19,6 +19,7 @@ import { computed, ref, watch } from 'vue';
 import { useUpdateInterval } from '@/modules/core/useUpdateInterval';
 import { useConfigStore } from '@/stores/config';
 import { useRuntimeStore } from '@/stores/runtime';
+import { debugLogger } from '@/utils/logger';
 import { escapeHtml } from '@/utils/string';
 
 const config = useConfigStore();
@@ -60,7 +61,7 @@ async function fetchHitokoto(): Promise<void> {
         const data = (await res.json()) as HitokotoResponse;
         runtime.setHitokoto(data.hitokoto, data.from, data.from_who ?? '');
     } catch (err) {
-        console.error('Failed to fetch hitokoto:', err);
+        debugLogger.warn('[Hitokoto] Failed to fetch hitokoto', { error: String(err) });
     }
 }
 

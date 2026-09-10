@@ -62,6 +62,8 @@ export class SystemMonitor implements DisplayOwner, PollOwner, CpuCardHistories,
     disconnectTimer: number | null = null;
     lastConnectedTime: number = 0;
     hasEverConnected: boolean = false;
+    consecutiveFailures: number = 0;
+    pollGeneration: number = 0;
     lastMonitorPosition: 'left' | 'right' = 'right';
     lastDisplayStyle: 'rows' | 'cards' = 'rows';
 

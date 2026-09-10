@@ -34,7 +34,11 @@
             calc(var(--player-yakeli) * var(--player-yakeli-enabled))
         );
         backdrop-filter: blur(calc(var(--player-blur-yakeli) * var(--player-yakeli-enabled)));
-        text-shadow: 0 0 20px rgba(var(--player-blur-color), var(--player-blur-enabled));
+        // 两层叠加：常驻暗色投影保证亮背景上的可读性（歌名/歌手/专辑
+        // 直接叠在壁纸上），发光层仍由 --player-blur-enabled 开关控制
+        text-shadow:
+            0 1px 3px rgba(0, 0, 0, 0.55),
+            0 0 20px rgba(var(--player-blur-color), var(--player-blur-enabled));
         box-shadow: var(--player-box-shadow, none);
 
         .thumbnail-wrap {
@@ -171,7 +175,9 @@
 
                 .timeline {
                     width: 100%;
-                    background-color: #ddd;
+                    // 柔和的半透明轨道：纯 #ddd 在壁纸上是一条突兀的亮线，
+                    // 0% 进度时尤其明显；彩色进度条（inline 背景）仍清晰可辨
+                    background-color: rgba(255, 255, 255, 0.28);
 
                     .progress-bar {
                         height: 5px;

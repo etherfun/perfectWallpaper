@@ -30,25 +30,6 @@ export function add0(n: number, digits: number = 2): string {
 }
 
 /**
- * Hex颜色转换为RGB数组
- * @param hexColor - Hex颜色值，如"#FF0000"
- * @returns RGB数组 [r, g, b]
- */
-export function hexToRgb(hexColor: string): [number, number, number] {
-    const colorCode = hexColor.replace('#', '');
-
-    if (colorCode.length !== 6 || !/^[0-9a-fA-F]{6}$/.test(colorCode)) {
-        throw new Error('Invalid hex color format');
-    }
-
-    const r = parseInt(colorCode.substring(0, 2), 16);
-    const g = parseInt(colorCode.substring(2, 4), 16);
-    const b = parseInt(colorCode.substring(4, 6), 16);
-
-    return [r, g, b];
-}
-
-/**
  * 天气请求数量检查
  * @returns 是否需要付费
  */

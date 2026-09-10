@@ -3,7 +3,6 @@
  *
  * Covers the pure helpers that do not depend on global state (window/localStorage):
  *   - add0
- *   - hexToRgb
  *   - isNightTime
  *
  * Functions that touch window/localStorage/fetch (getQWeatherIcon, weather_paymode,
@@ -13,7 +12,7 @@
 
 import { describe, expect, test } from 'vitest';
 
-import { add0, hexToRgb, isNightTime } from '@/utils/tool';
+import { add0, isNightTime } from '@/utils/tool';
 
 describe('add0', () => {
     test('pads single digit to two digits by default', () => {
@@ -48,39 +47,6 @@ describe('add0', () => {
     });
 });
 
-describe('hexToRgb', () => {
-    test('parses standard #rrggbb form', () => {
-        expect(hexToRgb('#FF0000')).toEqual([255, 0, 0]);
-        expect(hexToRgb('#00FF00')).toEqual([0, 255, 0]);
-        expect(hexToRgb('#0000FF')).toEqual([0, 0, 255]);
-    });
-
-    test('parses lowercase hex digits', () => {
-        expect(hexToRgb('#abcdef')).toEqual([0xab, 0xcd, 0xef]);
-    });
-
-    test('parses mixed-case hex digits', () => {
-        expect(hexToRgb('#AaBbCc')).toEqual([0xaa, 0xbb, 0xcc]);
-    });
-
-    test('returns correct tuple for black and white', () => {
-        expect(hexToRgb('#000000')).toEqual([0, 0, 0]);
-        expect(hexToRgb('#FFFFFF')).toEqual([255, 255, 255]);
-    });
-
-    test('throws on 3-character shorthand', () => {
-        // Function rejects 3-char input (not 6 chars after stripping #)
-        expect(() => hexToRgb('#FFF')).toThrow('Invalid hex color format');
-    });
-
-    test('throws on non-hex characters', () => {
-        // Now validates hex digit characters in addition to length.
-        // 'ZZZZZZ' is 6 chars but contains non-hex digits → throws.
-        expect(() => hexToRgb('ZZ')).toThrow('Invalid hex color format');
-        expect(() => hexToRgb('ZZZZZZ')).toThrow('Invalid hex color format');
-        expect(() => hexToRgb('#GGGGGG')).toThrow('Invalid hex color format');
-    });
-});
 
 describe('isNightTime', () => {
     test('returns true when time is before sunrise', () => {

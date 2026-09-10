@@ -83,6 +83,8 @@ function safeT(key: string): string {
 
 export class versionManager {
     private isInitialized = false;
+    /** 初始化完成等待者（waitForInitCompletion 的 Promise 闸门） */
+    private initWaiters: Array<() => void> = [];
     /** 防止异步初始化时的竞态条件 */
     private initializing = false;
     /** 保存最近一次 contentError，供后续展示降级内容 */
@@ -172,7 +174,21 @@ export class versionManager {
             }
         } finally {
             this.initializing = false;
+            this.signalInitCompletion();
         }
+    }
+
+    /** 初始化完成时唤醒所有等待者 */
+    private signalInitCompletion(): void {
+        for (const resolve of this.initWaiters.splice(0)) resolve();
+    }
+
+    /** 等待在途的异步初始化结束（已结束/未开始时立即返回） */
+    private waitForInitCompletion(): Promise<void> {
+        if (this.isInitialized || !this.initializing) return Promise.resolve();
+        return new Promise(resolve => {
+            this.initWaiters.push(resolve);
+        });
     }
 
     // 显示弹窗
@@ -436,22 +452,10 @@ export class versionManager {
         // 弹窗已打开时不再重复打开
         if (versionUiState.visible) return;
 
-        // 防止异步初始化期间的竞态条件
+        // 防止异步初始化期间的竞态条件：在途时等它结束再展示
+        // （原 50ms 轮询 isInitialized，改为 Promise 闸门，事件驱动唤醒）
         if (this.initializing) {
-            // 已有初始化在进行中，等待完成后再展示
-            const waitForInit = (): Promise<void> => {
-                return new Promise(resolve => {
-                    const check = (): void => {
-                        if (this.isInitialized || !this.initializing) {
-                            resolve();
-                        } else {
-                            setTimeout(check, 50);
-                        }
-                    };
-                    check();
-                });
-            };
-            await waitForInit();
+            await this.waitForInitCompletion();
             this.showModal();
             return;
         }
@@ -470,6 +474,7 @@ export class versionManager {
                 this.isInitialized = true;
             } finally {
                 this.initializing = false;
+                this.signalInitCompletion();
             }
         }
         this.showModal();

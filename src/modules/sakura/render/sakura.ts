@@ -51,6 +51,12 @@ export function sakuraLoad(): void {
     // window.load / onMounted 都可能触发此函数。gl 非空表示已初始化，跳过。
     if (gl) return;
 
+    // showSakura 关闭时不创建 WebGL 上下文/场景/rAF。WE 首帧推送早于
+    // window.load 时，Sakura.vue 的 mount 隐藏分支已执行，但 load 监听仍会
+    // 无条件走到这里并启动常驻渲染循环；在此统一门控（默认开启/未推送时
+    // 不受影响），用户重新启用时 property handler 会带着新值再调本函数。
+    if (config.showSakura === false) return;
+
     const canvasshow = document.getElementById('sakurashow') as HTMLCanvasElement | null;
     const canvas = document.getElementById('sakura') as HTMLCanvasElement | null;
 

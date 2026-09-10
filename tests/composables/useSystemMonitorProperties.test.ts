@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { debugLogger } from '@/utils/logger';
 
-const { mockMonitor, mockInit, mockUpdateConfig } = vi.hoisted(() => {
+const { mockMonitor, mockInit, mockUpdateConfig, mockSetEnabled } = vi.hoisted(() => {
     const mockUpdateConfig = vi.fn();
     const mockSetEnabled = vi.fn();
     const mockEnsureInit = vi.fn();
@@ -20,7 +20,7 @@ const { mockMonitor, mockInit, mockUpdateConfig } = vi.hoisted(() => {
         ensureInitialized: mockEnsureInit,
         config: { serverUrl: 'http://localhost:8080' },
     };
-    return { mockMonitor, mockInit: vi.fn(), mockUpdateConfig };
+    return { mockMonitor, mockInit: vi.fn(), mockUpdateConfig, mockSetEnabled };
 });
 
 vi.mock('@/modules/systemMonitor', () => ({
@@ -36,6 +36,7 @@ vi.mock('@/utils/elementManager', () => ({
 }));
 
 import { useSystemMonitorProperties } from '@/modules/systemMonitor/useSystemMonitorProperties';
+import { useConfigStore } from '@/stores/config';
 
 beforeEach(() => {
     setActivePinia(createPinia());
@@ -111,5 +112,20 @@ describe('useSystemMonitorProperties', () => {
             l => l.message === '[Sysmon] 系统性能参数初始化完成'
         );
         expect(matched).toBeDefined();
+    });
+
+    // server_mode 门控：sysmon_enabled 推送只在 server_mode 开启时生效
+    test('sysmon_enabled without server_mode does not enable monitor', () => {
+        const store = useConfigStore();
+        store.server_mode = false;
+        useSystemMonitorProperties({ sysmon_enabled: { value: true } } as never, false);
+        expect(mockSetEnabled).not.toHaveBeenCalled();
+    });
+
+    test('sysmon_enabled with server_mode enables monitor', () => {
+        const store = useConfigStore();
+        store.server_mode = true;
+        useSystemMonitorProperties({ sysmon_enabled: { value: true } } as never, false);
+        expect(mockSetEnabled).toHaveBeenCalledWith(true);
     });
 });

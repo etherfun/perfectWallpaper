@@ -45,7 +45,15 @@ async function fetchHitokoto(): Promise<void> {
         .filter(Boolean)
         .join('');
     try {
-        const res = await fetch(`https://v1.hitokoto.cn/?${params}`);
+        // 8s 超时：请求悬挂会拖到下一个刷新周期才更新（旧 CEF 无
+        // AbortSignal.timeout 时退化为无超时，行为同旧版）
+        const signal =
+            typeof AbortSignal !== 'undefined' &&
+            typeof (AbortSignal as unknown as { timeout?: (ms: number) => AbortSignal }).timeout ===
+                'function'
+                ? (AbortSignal as unknown as { timeout: (ms: number) => AbortSignal }).timeout(8000)
+                : undefined;
+        const res = await fetch(`https://v1.hitokoto.cn/?${params}`, { signal });
         if (!res.ok) {
             throw new Error(`hitokoto HTTP ${res.status}`);
         }

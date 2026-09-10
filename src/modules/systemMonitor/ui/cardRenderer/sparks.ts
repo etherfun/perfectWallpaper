@@ -361,38 +361,38 @@ function drawRxTxCombinedSpark(
         const toY = (bps: number) => h - (bps / peak) * h;
 
         // Area – use screen blend mode so overlapping rx+tx both show
-        const grad = ctx!.createLinearGradient(0, 0, 0, h);
+        const grad = ctx.createLinearGradient(0, 0, 0, h);
         grad.addColorStop(0, `rgba(${rgb},${alpha})`);
         grad.addColorStop(1, 'transparent');
-        ctx!.save();
-        ctx!.globalCompositeOperation = 'screen';
-        ctx!.beginPath();
-        ctx!.moveTo(startX, h);
-        history.forEach((v, i) => ctx!.lineTo(startX + i * step, toY(v)));
-        ctx!.lineTo(lastX, h);
-        ctx!.closePath();
-        ctx!.fillStyle = grad;
-        ctx!.fill();
-        ctx!.restore();
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        ctx.beginPath();
+        ctx.moveTo(startX, h);
+        history.forEach((v, i) => ctx.lineTo(startX + i * step, toY(v)));
+        ctx.lineTo(lastX, h);
+        ctx.closePath();
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.restore();
 
         // Single-color stroke for this direction
-        ctx!.beginPath();
+        ctx.beginPath();
         history.forEach((v, i) => {
             const x = startX + i * step;
             const y = toY(v);
-            if (i === 0) ctx!.moveTo(x, y);
-            else ctx!.lineTo(x, y);
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
         });
-        ctx!.strokeStyle = `rgba(${rgb},0.9)`;
-        ctx!.lineWidth = lineWidth;
-        ctx!.stroke();
+        ctx.strokeStyle = `rgba(${rgb},0.9)`;
+        ctx.lineWidth = lineWidth;
+        ctx.stroke();
 
         // End dot – fixed color
         const lastV = history[history.length - 1] ?? 0;
-        ctx!.beginPath();
-        ctx!.arc(lastX, toY(lastV), 2, 0, Math.PI * 2);
-        ctx!.fillStyle = `rgba(${rgb},0.9)`;
-        ctx!.fill();
+        ctx.beginPath();
+        ctx.arc(lastX, toY(lastV), 2, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${rgb},0.9)`;
+        ctx.fill();
     };
 
     drawDir(historyRx, peakRx, RX_RGB, 0.25, 1.5);

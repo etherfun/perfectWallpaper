@@ -72,34 +72,10 @@ export function clearExpandedLogs(): void {
 }
 
 /**
- * 渲染日志列表：应用过滤/搜索，写入响应式状态。
- * 原实现读取 DOM（.debug-filter-btn.active / #debug-search-input value），
- * 现改为读取 debugModalState.filterLevel / searchText。
+ * 同步日志快照到 store：过滤/搜索与全部衍生字段（filtered/logCountText/
+ * statusText/emptyText/hasLogs）已改为 store 的 computed getter，由响应
+ * 系统按依赖自动失效，这里只负责把最新日志同步进状态。
  */
 export function renderLogs(logs: LogEntry[]): void {
-    const s = getState();
-    s.logs = [...logs];
-
-    const filterLevel = s.filterLevel;
-    const searchText = s.searchText.toLowerCase();
-
-    let filteredLogs = logs;
-    if (filterLevel >= 0) {
-        filteredLogs = filteredLogs.filter(log => log.level === filterLevel);
-    }
-    if (searchText) {
-        filteredLogs = filteredLogs.filter(
-            log =>
-                log.message.toLowerCase().includes(searchText) ||
-                (log.extraData &&
-                    JSON.stringify(log.extraData).toLowerCase().includes(searchText))
-        );
-    }
-
-    s.filtered = filteredLogs;
-    s.logCountText = `${logs.length} 条日志`;
-    s.searchCountText = searchText ? `${filteredLogs.length}/${logs.length}` : '';
-    s.statusText = searchText ? `找到 ${filteredLogs.length} 条匹配` : `共 ${logs.length} 条`;
-    s.emptyText = searchText ? '无匹配结果' : '暂无日志';
-    s.hasLogs = filteredLogs.length > 0;
+    getState().logs = [...logs];
 }

@@ -18,12 +18,12 @@
  * 类私有方法改为委托外部函数，行为与拆分前完全一致。
  */
 
+import { useConfigStore } from '@/stores/config';
+
 import * as motion from './motion';
 import * as render from './render';
 import type { Direction, MoveOutMode, Particle, ParticlesOptions, ShapeType } from './types';
 import { DEFAULTS, MAX_PARTICLES } from './types';
-
-import { useConfigStore } from '@/stores/config';
 
 export class NativeParticles {
     private canvas!: HTMLCanvasElement;

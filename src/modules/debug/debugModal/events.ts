@@ -57,9 +57,11 @@ export function copyDebugLogs(): void {
         .join('\n\n');
     clipboardCopy(text);
 
-    getState().statusText = '已复制到剪贴板';
+    // statusText 为 computed；临时提示走 statusOverride 通道
+    const s = getState();
+    s.statusOverride = '已复制到剪贴板';
     setTimeout(() => {
-        getState().statusText = '就绪';
+        s.statusOverride = null;
     }, 2000);
 }
 
@@ -78,16 +80,14 @@ export function clearDebugLogs(): void {
     }
 }
 
-/** 设置过滤级别并刷新（原 .debug-filter-btn 处理） */
+/** 设置过滤级别（filtered 为 computed，自动重算，无需手动刷新） */
 export function setDebugFilter(level: number): void {
     getState().filterLevel = level;
-    renderLogs(debugLogger?.logs || []);
 }
 
-/** 设置搜索文本并刷新（原 #debug-search-input input 处理） */
+/** 设置搜索文本（filtered 为 computed，自动重算，无需手动刷新） */
 export function setDebugSearch(text: string): void {
     getState().searchText = text;
-    renderLogs(debugLogger?.logs || []);
 }
 
 /**

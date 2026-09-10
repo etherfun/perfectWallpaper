@@ -121,7 +121,7 @@
                     >
                         <div class="debug-log-row" @click="onToggleDetails(log.id)">
                             <span class="debug-log-line">{{ idx + 1 }}</span>
-                            <span class="debug-log-time">{{ formatTime(log.timestamp) }}</span>
+                            <span class="debug-log-time">{{ timeText(log) }}</span>
                             <span
                                 class="debug-log-level"
                                 :style="levelStyle(log.level)"
@@ -244,15 +244,42 @@ function onToggleDetails(id: number): void {
     toggleLogDetails(id);
 }
 
-/** 级别徽章样式（原 style 内联写入） */
-function levelStyle(level: number): { background: string; color: string } {
-    const colors = getLevelColor(level);
-    return { background: colors.bg, color: colors.text };
+// —— 模板重函数缓存：日志列表可达数百行，避免每次渲染重复计算 ——
+
+/** 时间文本缓存（时间戳不可变，按日志对象缓存一次格式化结果） */
+const timeTextCache = new WeakMap<LogEntry, string>();
+function timeText(log: LogEntry): string {
+    let text = timeTextCache.get(log);
+    if (text === undefined) {
+        text = formatTime(log.timestamp);
+        timeTextCache.set(log, text);
+    }
+    return text;
 }
 
+/** 级别徽章样式缓存（级别只有 6 种） */
+const levelStyleCache = new Map<number, { background: string; color: string }>();
+/** 级别徽章样式（原 style 内联写入） */
+function levelStyle(level: number): { background: string; color: string } {
+    let style = levelStyleCache.get(level);
+    if (!style) {
+        const colors = getLevelColor(level);
+        style = { background: colors.bg, color: colors.text };
+        levelStyleCache.set(level, style);
+    }
+    return style;
+}
+
+/** 级别标签缓存 */
+const levelLabelCache = new Map<number, string>();
 /** 级别标签 */
 function levelLabel(level: number): string {
-    return getLevelColor(level).label;
+    let label = levelLabelCache.get(level);
+    if (label === undefined) {
+        label = getLevelColor(level).label;
+        levelLabelCache.set(level, label);
+    }
+    return label;
 }
 
 /** 是否有额外数据（原 hasExtra 判断） */
@@ -260,9 +287,17 @@ function hasExtra(log: LogEntry): boolean {
     return Boolean(log.extraData && Object.keys(log.extraData).length > 0);
 }
 
+/** 额外数据文本缓存（JSON.stringify 结果按日志对象缓存） */
+const extraTextCache = new WeakMap<LogEntry, string>();
 /** 额外数据文本（原 JSON.stringify(extraData, null, 2)） */
 function extraText(log: LogEntry): string {
-    return hasExtra(log) ? JSON.stringify(log.extraData, null, 2) : '';
+    if (!hasExtra(log)) return '';
+    let text = extraTextCache.get(log);
+    if (text === undefined) {
+        text = JSON.stringify(log.extraData, null, 2);
+        extraTextCache.set(log, text);
+    }
+    return text;
 }
 
 /** 是否展开（原 isLogExpanded） */

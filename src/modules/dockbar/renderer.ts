@@ -136,5 +136,5 @@ export async function waitForIcons(itemsContainer: HTMLElement): Promise<void> {
         await Promise.all(promises);
     }
 
-    await new Promise(resolve => setTimeout(resolve, 100));
-}ICON_SETTLE_MS
+    await new Promise(resolve => setTimeout(resolve, ICON_SETTLE_MS));
+}

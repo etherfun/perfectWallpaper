@@ -22,13 +22,13 @@ import { changeBackground } from './index';
 
 const cfg = useConfigStore();
 
-// 必须与重构前薄壳一致：模板硬编码兜底默认图，避免首帧黑屏
-const FALLBACK_STYLE = "background-image: url('./src/source/imgs/1.jpg');";
+/** 首帧兜底图：必须与模板 layer1 的硬编码兜底保持一致，避免首帧黑屏 */
+const FALLBACK_IMAGE = './src/source/imgs/1.jpg';
 
 const layer1Style = computed(() => {
     const mode = cfg.wallpaper_mode;
     if (mode != null && mode !== 1) return undefined;
-    const url = cfg.custom ? `file:///${cfg.custom}` : (cfg.background_route ?? './src/source/imgs/1.jpg');
+    const url = cfg.custom ? `file:///${cfg.custom}` : (cfg.background_route ?? FALLBACK_IMAGE);
     return { backgroundImage: `url('${url}')` };
 });
 
@@ -38,7 +38,7 @@ onMounted(() => {
         const layer1 = document.querySelector('#background-layer1') as HTMLElement | null;
         const hasBg = Boolean(layer1?.style.backgroundImage);
         if (!hasBg && layer1) {
-            const fallback = cfg.custom ? `file:///${cfg.custom}` : (cfg.background_route ?? './src/source/imgs/1.jpg');
+            const fallback = cfg.custom ? `file:///${cfg.custom}` : (cfg.background_route ?? FALLBACK_IMAGE);
             layer1.style.backgroundImage = `url('${fallback}')`;
             layer1.style.opacity = '1';
             const container = document.querySelector('#background-container') as HTMLElement | null;

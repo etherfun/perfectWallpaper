@@ -19,13 +19,8 @@
 import { onBeforeUnmount } from 'vue';
 
 import { usePWLine } from './usePWLine';
-import { useConfigStore } from '@/stores/config';
 
-const config = useConfigStore();
 const line = usePWLine();
-
-const enabled = (): boolean => Boolean(config.PWLine_show_bool);
-const _ = enabled;
 
 // main.ts 顶层副作用仍保留以保证 audioVisualizer 拿到 ctx — 这里不重复 init
 // （双重 init 会让 lineX/lineY 重复计算）。Window resize 监听在

@@ -19,14 +19,8 @@
 import { onBeforeUnmount } from 'vue';
 
 import { usePWCircle } from './usePWCircle';
-import { useConfigStore } from '@/stores/config';
 
-const config = useConfigStore();
 const circle = usePWCircle();
-
-// 仅当视觉模型启用时挂载，避免空 canvas 一直 requestAnimationFrame
-const enabled = (): boolean => Boolean(config.PWCircle_show_bool);
-const _ = enabled;
 
 // main.ts 顶层副作用仍保留以保证 audioVisualizer 拿到 ctx — 这里不重复 resize
 // （双重 resize 会让 circleX/circleY 重复计算）。Window resize 监听在

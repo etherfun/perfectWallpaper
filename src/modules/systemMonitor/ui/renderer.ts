@@ -72,17 +72,40 @@ function clearViz(row: HTMLElement): void {
  * The HTML defines a `.sysmon-value` and `.sysmon-extra` slot inside
  * `.sysmon-text`; we only update the text, never the structure.
  */
+/** 行内槽位引用缓存：DOM 契约固定，行元素生命周期内只需查询一次 */
+interface RowRefs {
+    viz: HTMLElement | null;
+    valueEl: Element | null;
+    extraEl: Element | null;
+    downEl: Element | null;
+    upEl: Element | null;
+}
+const rowRefs = new WeakMap<HTMLElement, RowRefs>();
+
+function getRowRefs(row: HTMLElement): RowRefs {
+    let refs = rowRefs.get(row);
+    if (!refs) {
+        refs = {
+            viz: row.querySelector<HTMLElement>('.sysmon-viz'),
+            valueEl: row.querySelector('.sysmon-value'),
+            extraEl: row.querySelector('.sysmon-extra'),
+            downEl: row.querySelector('.sysmon-net-down'),
+            upEl: row.querySelector('.sysmon-net-up'),
+        };
+        rowRefs.set(row, refs);
+    }
+    return refs;
+}
+
 function writeSimpleText(row: HTMLElement, value: number, extra: string | undefined): void {
-    const valueEl = row.querySelector('.sysmon-value');
-    const extraEl = row.querySelector('.sysmon-extra');
+    const { valueEl, extraEl } = getRowRefs(row);
     if (valueEl) valueEl.textContent = `${value}%`;
     if (extraEl) extraEl.textContent = extra ? `(${extra})` : '';
 }
 
 /** Set the network-row textual content: `↓ rx  ↑ tx`. */
 function writeNetworkText(row: HTMLElement, rx: string, tx: string): void {
-    const downEl = row.querySelector('.sysmon-net-down');
-    const upEl = row.querySelector('.sysmon-net-up');
+    const { downEl, upEl } = getRowRefs(row);
     if (downEl) downEl.textContent = `↓${rx}`;
     if (upEl) upEl.textContent = `↑${tx}`;
 }
@@ -218,6 +241,30 @@ function drawCurveInto(parent: HTMLElement, history: number[]): HTMLCanvasElemen
     return canvas;
 }
 
+/** bar 可视化的节点对（track 内含 fill） */
+interface BarItem {
+    track: HTMLElement;
+    fill: HTMLElement;
+}
+
+/**
+ * viz 槽位当前的可视化结构缓存：跨轮询复用 bar/canvas 节点，
+ * 模式切换（bar ↔ curve ↔ text）时才整删整建。
+ */
+type VizState =
+    | { kind: 'bar'; items: BarItem[] }
+    | { kind: 'curve'; canvas: HTMLCanvasElement }
+    | { kind: 'net-curve'; rx: HTMLCanvasElement; tx: HTMLCanvasElement }
+    | { kind: 'empty' };
+const vizStates = new WeakMap<HTMLElement, VizState>();
+
+/** 更新单个 bar fill 的宽度与配色（0-100） */
+function setBarFill(fill: HTMLElement, pct: number): void {
+    const clamped = Math.max(0, Math.min(100, pct));
+    fill.style.width = `${clamped}%`;
+    fill.style.background = getColorForValue(clamped);
+}
+
 /**
  * Render a metric row. Works for cpu / gpu / memory (simple) and network.
  *
@@ -237,6 +284,7 @@ export function renderRow(
     if (!row) return;
 
     const isNetwork = row.dataset.metric === 'network';
+    const refs = getRowRefs(row);
 
     // Text content is always refreshed so the user sees current values,
     // regardless of which visualization is in front.
@@ -247,11 +295,12 @@ export function renderRow(
         writeSimpleText(row, payload.value ?? 0, payload.extra);
     }
 
-    const viz = row.querySelector<HTMLElement>('.sysmon-viz');
+    const viz = refs.viz;
     if (!viz) return;
 
     if (mode === 'text' || mode === 'none') {
         clearViz(row);
+        vizStates.set(viz, { kind: 'empty' });
         if (mode === 'none') {
             row.style.display = 'none';
         } else {
@@ -280,40 +329,78 @@ export function renderRow(
     viz.classList.toggle('sysmon-viz--curve', mode === 'curve');
 
     if (mode === 'bar') {
-        clearViz(row);
-        if (isNetwork) {
-            viz.appendChild(makeBar(payload.netRxPct ?? 0, 'sysmon-bar-fill sysmon-bar-fill--rx'));
-            viz.appendChild(makeBar(payload.netTxPct ?? 0, 'sysmon-bar-fill sysmon-bar-fill--tx'));
+        // 复用既有 bar 节点：结构（bar 数量）不变时只更新宽度/颜色，
+        // 不再每轮询整删整建
+        const wantCount = isNetwork ? 2 : 1;
+        const state = vizStates.get(viz);
+        let items: BarItem[];
+        if (state?.kind === 'bar' && state.items.length === wantCount) {
+            items = state.items;
         } else {
-            viz.appendChild(makeBar(payload.value ?? 0));
+            clearViz(row);
+            items = [];
+            for (let i = 0; i < wantCount; i++) {
+                const fillClass = isNetwork
+                    ? `sysmon-bar-fill sysmon-bar-fill--${i === 0 ? 'rx' : 'tx'}`
+                    : 'sysmon-bar-fill';
+                const track = makeBar(0, fillClass);
+                const fill = track.firstElementChild as HTMLElement;
+                viz.appendChild(track);
+                items.push({ track, fill });
+            }
+            vizStates.set(viz, { kind: 'bar', items });
+        }
+        if (isNetwork) {
+            setBarFill(items[0]!.fill, payload.netRxPct ?? 0);
+            setBarFill(items[1]!.fill, payload.netTxPct ?? 0);
+        } else {
+            setBarFill(items[0]!.fill, payload.value ?? 0);
         }
         return;
     }
 
     if (mode === 'curve') {
         if (isNetwork) {
-            // Network: two side-by-side lanes — always rebuild (complex layout)
-            clearViz(row);
-            const rxLane = document.createElement('div');
-            rxLane.className = 'sysmon-viz sysmon-viz--curve';
-            const txLane = document.createElement('div');
-            txLane.className = 'sysmon-viz sysmon-viz--curve';
-            viz.appendChild(rxLane);
-            viz.appendChild(txLane);
-            drawCurveInto(rxLane, history);
-            drawCurveInto(txLane, history);
+            // Network: two side-by-side lanes — 复用 lane/canvas，仅在结构缺失时重建
+            const state = vizStates.get(viz);
+            if (state?.kind === 'net-curve') {
+                drawCurveOnCanvas(state.rx, history);
+                drawCurveOnCanvas(state.tx, history);
+            } else {
+                clearViz(row);
+                const rxLane = document.createElement('div');
+                rxLane.className = 'sysmon-viz sysmon-viz--curve';
+                const txLane = document.createElement('div');
+                txLane.className = 'sysmon-viz sysmon-viz--curve';
+                const rx = document.createElement('canvas');
+                const tx = document.createElement('canvas');
+                rxLane.appendChild(rx);
+                txLane.appendChild(tx);
+                viz.appendChild(rxLane);
+                viz.appendChild(txLane);
+                vizStates.set(viz, { kind: 'net-curve', rx, tx });
+                drawCurveOnCanvas(rx, history);
+                drawCurveOnCanvas(tx, history);
+            }
         } else if (history.length < 2) {
             // Not enough data — clear and bail out
             clearViz(row);
+            vizStates.set(viz, { kind: 'empty' });
         } else {
             // Simple curve: reuse existing <canvas> to avoid per-poll allocations
-            const existingCanvas = viz.querySelector<HTMLCanvasElement>('canvas');
+            const state = vizStates.get(viz);
+            const existingCanvas =
+                state?.kind === 'curve'
+                    ? state.canvas
+                    : viz.querySelector<HTMLCanvasElement>('canvas');
             if (existingCanvas) {
                 drawCurveOnCanvas(existingCanvas, history);
+                vizStates.set(viz, { kind: 'curve', canvas: existingCanvas });
             } else {
                 // First time or mode switch from bar/text → curve
                 clearViz(row);
-                drawCurveInto(viz, history);
+                const created = drawCurveInto(viz, history);
+                vizStates.set(viz, created ? { kind: 'curve', canvas: created } : { kind: 'empty' });
             }
         }
     }

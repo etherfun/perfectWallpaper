@@ -23,6 +23,8 @@ import * as render from './render';
 import type { Direction, MoveOutMode, Particle, ParticlesOptions, ShapeType } from './types';
 import { DEFAULTS, MAX_PARTICLES } from './types';
 
+import { useConfigStore } from '@/stores/config';
+
 export class NativeParticles {
     private canvas!: HTMLCanvasElement;
     private context!: CanvasRenderingContext2D;
@@ -98,11 +100,7 @@ export class NativeParticles {
         this.canvas.height = this.canvasHeight;
 
         this.context = this.canvas.getContext('2d')!;
-        this.context.fillStyle = `rgb(${this.color})`;
-        this.context.shadowColor = `rgb(${this.shadowColor})`;
-        this.context.shadowBlur = this.shadowBlur;
-        this.context.lineWidth = this.linkWidth;
-        this.context.strokeStyle = `rgba(${this.linkColor}, 1)`;
+        this.applyContextStyles();
 
         // Off-screen canvas for image particles
         this.currantCanvas = document.createElement('canvas');
@@ -126,8 +124,25 @@ export class NativeParticles {
                 window.innerHeight ||
                 document.documentElement.clientHeight ||
                 document.body.clientHeight;
+            // 同步重设显示画布与离屏画布的 backing store（原实现只更新字段，
+            // 尺寸失配导致绘制被裁剪/拉伸）。改 width/height 会重置 2D 上下文
+            // 状态，必须重新套用描边/阴影样式。
+            this.canvas.width = this.canvasWidth;
+            this.canvas.height = this.canvasHeight;
+            this.currantCanvas.width = this.canvasWidth;
+            this.currantCanvas.height = this.canvasHeight;
+            this.applyContextStyles();
         };
         window.addEventListener('resize', this.resizeHandler);
+    }
+
+    /** 把当前选项套用到主 2D 上下文（初始化与 resize 后都需调用） */
+    private applyContextStyles(): void {
+        this.context.fillStyle = `rgb(${this.color})`;
+        this.context.shadowColor = `rgb(${this.shadowColor})`;
+        this.context.shadowBlur = this.shadowBlur;
+        this.context.lineWidth = this.linkWidth;
+        this.context.strokeStyle = `rgba(${this.linkColor}, 1)`;
     }
 
     destroy(): void {
@@ -207,18 +222,22 @@ export class NativeParticles {
 
     private runTimer = (): void => {
         const animate = (): void => {
-            this.updateParticlesArray();
-            this.context.clearRect(0, 0, this.canvasWidth, this.canvasHeight);
-            render.drawParticlesBatched(this.context, this.currantCanvas, this.particlesArray);
-            if (this.linkEnable) {
-                render.drawAllLines(
-                    this.context,
-                    this.particlesArray,
-                    this.linkDistance,
-                    this.linkWidth,
-                    this.linkColor,
-                    this.linkOpacity
-                );
+            // WE 暂停时跳过物理更新与绘制（与 RGB/fluid 的 paused 门控一致），
+            // rAF 保持挂载，恢复后无需额外拉起
+            if (!useConfigStore().paused) {
+                this.updateParticlesArray();
+                this.context.clearRect(0, 0, this.canvasWidth, this.canvasHeight);
+                render.drawParticlesBatched(this.context, this.currantCanvas, this.particlesArray);
+                if (this.linkEnable) {
+                    render.drawAllLines(
+                        this.context,
+                        this.particlesArray,
+                        this.linkDistance,
+                        this.linkWidth,
+                        this.linkColor,
+                        this.linkOpacity
+                    );
+                }
             }
             this.timer = requestAnimationFrame(animate);
         };

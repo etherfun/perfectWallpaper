@@ -382,6 +382,9 @@ export function audioDataListener(audioData: number[]): void {
     renderAudioVisualization();
 }
 
+/** 最近一次实际绘制过的可视化模式；0 表示当前无 Canvas 绘制 */
+let lastRenderedModel = 0;
+
 /**
  * 音频可视化渲染函数
  * 从 config.runtime 读取双声道数据并渲染到 Canvas
@@ -394,6 +397,20 @@ export function renderAudioVisualization(): void {
         return;
     }
 
+    const model = config.visual_audio_model;
+    if (model !== 1 && model !== 2 && model !== 3) {
+        // 模式 0（关闭）/4（粒子）没有 Canvas 绘制：DSP 结果已写入 playerInfo
+        // 供粒子/audioBar/RGB 等自行消费。原实现每个音频回调（约30fps）都会
+        // 无条件 clearCanvases（全屏 clearRect×2 + 插件清屏），在关闭状态下
+        // 纯属空转；改为仅在从绘制模式切出的第一次回调时清屏一次防残影。
+        if (lastRenderedModel !== 0) {
+            if (!_circleCtx) initCanvasContexts();
+            clearCanvases();
+            lastRenderedModel = 0;
+        }
+        return;
+    }
+
     // 首次调用时初始化 Canvas Context
     if (!_circleCtx) {
         initCanvasContexts();
@@ -403,8 +420,9 @@ export function renderAudioVisualization(): void {
     }
 
     clearCanvases();
+    lastRenderedModel = model;
 
-    switch (config.visual_audio_model) {
+    switch (model) {
         case 1:
             renderCircle(left, right);
             break;

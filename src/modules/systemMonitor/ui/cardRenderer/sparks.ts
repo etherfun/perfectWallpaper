@@ -478,6 +478,8 @@ export function routeSparkCanvas(canvas: HTMLCanvasElement, channel: SparkChanne
     switch (kind) {
         case 'activity':
         case 'util':
+        case 'vram':
+            // vram 同为 0-100% 占用语义（显存利用率）
             drawUtilSpark(canvas, history);
             break;
         case 'temp':

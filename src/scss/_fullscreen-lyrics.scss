@@ -5,6 +5,70 @@
   会把组件样式抽到 dist/style.css，而 dist/index.html 只链接
   default.css，样式会整体丢失（历史回归）。
 */
+
+/* 覆盖层容器（原模板内联布局样式迁移至此） */
+#fullscreen-lyrics {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 9999;
+    background: transparent;
+    pointer-events: none;
+}
+
+/* 滚动视口：底部留出 60px，限高 280px 裁剪 */
+.lyrics-scroll-container {
+    position: absolute;
+    bottom: 60px;
+    left: 0;
+    right: 0;
+    height: 280px;
+    overflow: hidden;
+}
+
+/* 滚动位移由组件 :style 绑定 transform 驱动 */
+#lyrics-container {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    transition: transform 0.5s ease-out;
+}
+
+/* 右上角关闭按钮 */
+#lyrics-close {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.5);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    color: white;
+    font-size: 20px;
+    cursor: pointer;
+    z-index: 10000;
+    /* 覆盖层整体 pointer-events: none，按钮需要可点击 */
+    pointer-events: auto;
+}
+
+/* 左上角时钟 */
+#lyrics-clock {
+    position: fixed;
+    top: 20px;
+    left: 20px;
+    font-size: 24px;
+    color: white;
+    text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+    z-index: 10000;
+}
+
 #fullscreen-lyrics .lyric-line {
     text-align: center;
     padding: 8px 0;

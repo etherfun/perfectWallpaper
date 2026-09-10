@@ -15,47 +15,18 @@
   保留的 DOM 写入：
     - 位置/透明度/模糊样式 → 由模板 :style 绑定 lines 状态渲染（行为一致）
     - 关闭按钮/时钟显隐 → v-show 绑定
+
+  样式说明：静态布局样式统一定义在 src/scss/_fullscreen-lyrics.scss，
+  不能放进本组件 <style> 块（Vite lib 构建会丢弃，见该文件头注释）；
+  模板内联只保留随状态变化的动态 :style。
 -->
 <template>
     <!-- visible: 原 #fullscreen-lyrics style.display block/none 写入，改 v-show 绑定 -->
-    <div
-        id="fullscreen-lyrics"
-        v-show="lyricsUiState.visible"
-        style="
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            z-index: 9999;
-            background: transparent;
-            pointer-events: none;
-        "
-    >
-        <div
-            class="lyrics-scroll-container"
-            style="
-                position: absolute;
-                bottom: 60px;
-                left: 0;
-                right: 0;
-                height: 280px;
-                overflow: hidden;
-            "
-        >
+    <div id="fullscreen-lyrics" v-show="lyricsUiState.visible">
+        <div class="lyrics-scroll-container">
             <!-- scrollTransform: 原 lyricsContainer style.transform 写入（滚动居中） -->
             <div
                 id="lyrics-container"
-                style="
-                    position: absolute;
-                    bottom: 0;
-                    left: 0;
-                    right: 0;
-                    display: flex;
-                    flex-direction: column;
-                    align-items: center;
-                    transition: transform 0.5s ease-out;
-                "
                 :style="{ transform: lyricsUiState.scrollTransform }"
             >
                 <!-- 歌词行：原 animateToNewLine 动态创建 .lyric-line，改 v-for 渲染 -->
@@ -94,40 +65,14 @@
         <button
             id="lyrics-close"
             v-show="lyricsUiState.closeVisible"
-            style="
-                position: fixed;
-                top: 20px;
-                right: 20px;
-                width: 40px;
-                height: 40px;
-                border-radius: 50%;
-                background: rgba(0, 0, 0, 0.5);
-                border: 1px solid rgba(255, 255, 255, 0.3);
-                color: white;
-                font-size: 20px;
-                cursor: pointer;
-                z-index: 10000;
-                pointer-events: auto;
-            "
+            aria-label="Close lyrics"
             @click="onClose"
         >
             ✕
         </button>
 
         <!-- clockVisible/clockText: 原 clockElement display/textContent 写入 -->
-        <div
-            id="lyrics-clock"
-            v-show="lyricsUiState.clockVisible"
-            style="
-                position: fixed;
-                top: 20px;
-                left: 20px;
-                font-size: 24px;
-                color: white;
-                text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
-                z-index: 10000;
-            "
-        >
+        <div id="lyrics-clock" v-show="lyricsUiState.clockVisible">
             {{ lyricsUiState.clockText }}
         </div>
     </div>
@@ -144,15 +89,10 @@
  * FullscreenLyrics 类仍由 propertyHandler / mediaPlaybackListener 驱动
  * （show/hide/checkPlayerState），本组件只负责渲染。
  */
-import { useConfigStore } from '@/stores/config';
-
 import type { RenderedLyricLine } from './store';
 import { useLyricsStore } from './store';
 
 const lyricsUiState = useLyricsStore();
-
-const config = useConfigStore();
-const _ = (): boolean => Boolean(config.fullscreen_lyrics_enabled);
 
 /** 关闭按钮：调用类实例注册的 hide 回调 */
 function onClose(): void {
@@ -167,11 +107,10 @@ function lineStyle(line: RenderedLyricLine): Record<string, string> {
         filter: line.blur,
     };
     // 上浮淡出：原 startFloatingAnimation 设置的 inline transition
-    // （覆盖 CSS 的 .lyric-line transition: all 0.3s ease，与原行为一致）
+    // （覆盖 SCSS 的 .lyric-line transform/opacity 过渡，与原行为一致）
     if (line.floating) {
         style.transition = 'opacity 0.5s ease, transform 0.5s ease';
     }
     return style;
 }
 </script>
-

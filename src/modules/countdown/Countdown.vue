@@ -72,10 +72,12 @@ const { stop, restart } = useUpdateInterval(1000, () => {
     now.value = new Date();
 });
 
+// 倒计时关闭（CSS 隐藏）或目标日期无效时停掉 1Hz 定时器，
+// 避免空转的响应式更新与 DOM patch
 watch(
-    () => config.countdown_show,
-    show => {
-        if (show) {
+    () => [config.countdown_show, hasValidTarget.value] as const,
+    ([show, valid]) => {
+        if (show && valid) {
             restart();
         } else {
             stop();

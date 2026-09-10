@@ -4,15 +4,13 @@
 @use 'config' as *;
 
 // HTML and Body base
+// （流体效果 CSS 变量默认值统一在下方 body 块声明，避免两处重复维护）
 html,
 body {
     width: 100%;
     height: 100%;
     margin: 0;
     padding: 0;
-    /* 流体效果 CSS 变量默认值 */
-    --fluidEffect-backdrop-filter-strength: 10px;
-    --fluidEffect-dark-overlay-strength: 0.5;
 }
 
 // Body specific styles

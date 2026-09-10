@@ -286,6 +286,19 @@ export function buildDiskCards(
     if (!drives || !config.showDisk) return [];
     if (drives.length === 0) return [];
 
+    // 修剪已移除盘位（如 USB 盘拔出）的历史，避免 Map 条目只增不减
+    const driveCount = drives.length;
+    for (const map of [
+        history.diskHistories,
+        history.diskReadHistory,
+        history.diskWriteHistory,
+        history.diskActivityHistory,
+    ]) {
+        for (const key of map.keys()) {
+            if (key >= driveCount) map.delete(key);
+        }
+    }
+
     return drives.map((disk, index) => {
         const usedPct = Math.round(disk.used_percent ?? 0);
         const usedStr = formatBytes(disk.total_used_bytes ?? 0);

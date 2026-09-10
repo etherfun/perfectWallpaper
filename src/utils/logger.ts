@@ -22,6 +22,18 @@ export class DebugLogger {
     private maxLogs = 200;
     private nextId = 1;
     private installed = false;
+    /** 全局错误监听器引用（uninstall 需要成对移除） */
+    private errorHandler = (e: ErrorEvent): void => {
+        this.error(`未捕获的错误: ${e.message}`, {
+            filename: e.filename,
+            lineno: e.lineno,
+            colno: e.colno,
+            error: e.error,
+        });
+    };
+    private rejectionHandler = (e: PromiseRejectionEvent): void => {
+        this.error(`未处理的Promise拒绝: ${e.reason}`, { reason: e.reason });
+    };
 
     constructor() {
         this.install();
@@ -30,21 +42,15 @@ export class DebugLogger {
     install(): void {
         if (this.installed) return;
         this.installed = true;
-        window.addEventListener('error', e => {
-            this.error(`未捕获的错误: ${e.message}`, {
-                filename: e.filename,
-                lineno: e.lineno,
-                colno: e.colno,
-                error: e.error,
-            });
-        });
-        window.addEventListener('unhandledrejection', e => {
-            this.error(`未处理的Promise拒绝: ${e.reason}`, { reason: e.reason });
-        });
+        window.addEventListener('error', this.errorHandler);
+        window.addEventListener('unhandledrejection', this.rejectionHandler);
     }
 
     uninstall(): void {
+        if (!this.installed) return;
         this.installed = false;
+        window.removeEventListener('error', this.errorHandler);
+        window.removeEventListener('unhandledrejection', this.rejectionHandler);
     }
 
     log(message: string, level: number | LevelName = 'INFO', extraData: unknown = null): LogEntry {

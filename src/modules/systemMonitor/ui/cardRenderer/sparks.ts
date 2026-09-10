@@ -84,7 +84,14 @@ function drawSmoothStroke(
 
 // ─── Canvas helpers ─────────────────────────────────────────────────────────
 
-function setupCanvas(canvas: HTMLCanvasElement): CanvasRenderingContext2D | null {
+interface SetupResult {
+    ctx: CanvasRenderingContext2D;
+    w: number;
+    h: number;
+}
+
+/** 一次布局读取同时拿到 context 与逻辑尺寸（旧实现对每个 canvas 读两次 rect） */
+function setupCanvas(canvas: HTMLCanvasElement): SetupResult | null {
     const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
     const rect = canvas.getBoundingClientRect();
     const w = Math.max(1, Math.round(rect.width));
@@ -96,15 +103,7 @@ function setupCanvas(canvas: HTMLCanvasElement): CanvasRenderingContext2D | null
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, w, h);
-    return ctx;
-}
-
-function canvasSize(canvas: HTMLCanvasElement): { w: number; h: number } {
-    const rect = canvas.getBoundingClientRect();
-    return {
-        w: Math.max(1, Math.round(rect.width)),
-        h: Math.max(1, Math.round(rect.height)),
-    };
+    return { ctx, w, h };
 }
 
 function sparkStep(w: number): number {
@@ -135,9 +134,9 @@ function drawBaseline(ctx: CanvasRenderingContext2D, w: number, h: number): void
  */
 function drawUtilSpark(canvas: HTMLCanvasElement, history: number[]): void {
     if (history.length < 2) return;
-    const ctx = setupCanvas(canvas);
-    if (!ctx) return;
-    const { w, h } = canvasSize(canvas);
+    const setup = setupCanvas(canvas);
+    if (!setup) return;
+    const { ctx, w, h } = setup;
 
     const lastValue = history[history.length - 1] ?? 0;
     const fillColor = getColorForValue(lastValue, 0.3);
@@ -154,9 +153,9 @@ function drawUtilSpark(canvas: HTMLCanvasElement, history: number[]): void {
  */
 function drawTempSpark(canvas: HTMLCanvasElement, historyC: number[], range: TempRange): void {
     if (historyC.length < 2) return;
-    const ctx = setupCanvas(canvas);
-    if (!ctx) return;
-    const { w, h } = canvasSize(canvas);
+    const setup = setupCanvas(canvas);
+    if (!setup) return;
+    const { ctx, w, h } = setup;
     const { lo, hi, crit } = range;
 
     const toY = (c: number): number => {
@@ -230,9 +229,9 @@ function drawNormalizedSpark(canvas: HTMLCanvasElement, historyValues: number[])
     const peak = Math.max(1, ...historyValues);
     const normalized = historyValues.map(v => (v / peak) * 100);
 
-    const ctx = setupCanvas(canvas);
-    if (!ctx) return;
-    const { w, h } = canvasSize(canvas);
+    const setup = setupCanvas(canvas);
+    if (!setup) return;
+    const { ctx, w, h } = setup;
 
     const lastValue = normalized[normalized.length - 1] ?? 0;
     const fillColor = getColorForValue(lastValue, 0.3);
@@ -252,9 +251,9 @@ function drawNetDirectionSpark(
     dir: 'rx' | 'tx'
 ): void {
     if (historyBps.length < 2) return;
-    const ctx = setupCanvas(canvas);
-    if (!ctx) return;
-    const { w, h } = canvasSize(canvas);
+    const setup = setupCanvas(canvas);
+    if (!setup) return;
+    const { ctx, w, h } = setup;
     const rgb = dir === 'rx' ? RX_RGB : TX_RGB;
 
     const peak = Math.max(1, ...historyBps);
@@ -299,9 +298,9 @@ function drawNetDirectionSpark(
 
 /** "No data" placeholder – diagonal hatch + N/A label. */
 function drawEmptySpark(canvas: HTMLCanvasElement): void {
-    const ctx = setupCanvas(canvas);
-    if (!ctx) return;
-    const { w, h } = canvasSize(canvas);
+    const setup = setupCanvas(canvas);
+    if (!setup) return;
+    const { ctx, w, h } = setup;
 
     ctx.fillStyle = 'rgba(255,255,255,0.03)';
     ctx.fillRect(0, 0, w, h);
@@ -336,9 +335,9 @@ function drawRxTxCombinedSpark(
     historyTx: number[]
 ): void {
     if (historyRx.length < 2 && historyTx.length < 2) return;
-    const ctx = setupCanvas(canvas);
-    if (!ctx) return;
-    const { w, h } = canvasSize(canvas);
+    const setup = setupCanvas(canvas);
+    if (!setup) return;
+    const { ctx, w, h } = setup;
 
     const peakRx = Math.max(1, ...historyRx);
     const peakTx = Math.max(1, ...historyTx);

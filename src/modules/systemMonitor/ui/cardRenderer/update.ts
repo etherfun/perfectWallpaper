@@ -2,6 +2,11 @@
  * Card-mode DOM content updates for the System Monitor.
  *
  * Extracted from cardRenderer.ts (Card-mode renderer).
+ *
+ * DOM 复用说明：卡片每轮询周期（默认 2s）更新一次。早期实现每周期把
+ * meta 网格与全部 spark canvas 整删整建（innerHTML='' + 重建节点），
+ * 持续制造 DOM churn / GC / 回流；现在按结构签名 diff——结构不变时
+ * 只更新变化的文本并重绘既有 canvas，结构变化（布局/通道增减）才重建。
  */
 
 import { globalT } from '@/utils/i18n';
@@ -13,8 +18,21 @@ import type {
     SparkChannel,
     SystemMonitorCardDomRefs,
 } from '../../types';
-import { CARD_CLASS,createDiskCard } from './create';
+import { CARD_CLASS, createDiskCard } from './create';
 import { routeSparkCanvas } from './sparks';
+
+/** 单张卡片的 spark 结构缓存（按卡片元素隔离） */
+interface SparkPairCache {
+    /** 通道布局签名：layout + 各通道 kind 序列，变化即重建 */
+    signature: string;
+    heads: HTMLElement[];
+    canvases: HTMLCanvasElement[];
+    /** 上次写入的 head innerHTML，避免相同内容反复触发 HTML 解析 */
+    headHtml: string[];
+}
+
+const sparkCaches = new WeakMap<HTMLElement, SparkPairCache>();
+const metaHtmlCaches = new WeakMap<HTMLElement, string[]>();
 
 /**
  * Update all card DOM elements with the latest render data.
@@ -51,34 +69,103 @@ function updateSingleCard(
 
     // Label
     const labelEl = cardEl.querySelector<HTMLElement>(`.${CARD_CLASS}__label`);
-    if (labelEl) labelEl.textContent = payload.label;
+    if (labelEl && labelEl.textContent !== payload.label) labelEl.textContent = payload.label;
 
     // Value + extra
     const valueEl = cardEl.querySelector<HTMLElement>(`.${CARD_CLASS}__value`);
     const extraEl = cardEl.querySelector<HTMLElement>(`.${CARD_CLASS}__extra`);
-    if (valueEl) valueEl.textContent = payload.value;
-    if (extraEl) extraEl.textContent = payload.extra ?? '';
+    if (valueEl && valueEl.textContent !== payload.value) valueEl.textContent = payload.value;
+    if (extraEl && extraEl.textContent !== (payload.extra ?? '')) {
+        extraEl.textContent = payload.extra ?? '';
+    }
 
     // Meta grid
-    const metaEl = cardEl.querySelector<HTMLElement>(`.${CARD_CLASS}__meta`);
-    if (metaEl) {
-        metaEl.innerHTML = '';
-        for (const entry of payload.meta) {
-            const span = document.createElement('span');
-            span.innerHTML = `${entry.label} <b>${entry.value}</b>`;
-            metaEl.appendChild(span);
-        }
-    }
+    updateMetaGrid(cardEl.querySelector<HTMLElement>(`.${CARD_CLASS}__meta`), payload.meta);
 
     // Sparks
     const sparksEl = cardEl.querySelector<HTMLElement>(`.${CARD_CLASS}__sparks`);
     if (!sparksEl) return;
 
     const metric = cardEl.dataset.metric ?? 'unknown';
+    const kinds = payload.sparks.map(ch => ch?.kind ?? 'none');
+    const signature = `${payload.sparkLayout}|${kinds.join(',')}`;
+    const cache = sparkCaches.get(cardEl);
+
+    if (!cache || cache.signature !== signature) {
+        rebuildSparks(cardEl, sparksEl, metric, payload, canvases, signature);
+    } else {
+        refreshSparks(payload, cache);
+    }
+}
+
+/** meta 网格：条目数不变时逐 span 原地更新，仅变化项重写 innerHTML */
+function updateMetaGrid(
+    metaEl: HTMLElement | null,
+    entries: { label: string; value: string }[]
+): void {
+    if (!metaEl) return;
+    const htmls = entries.map(entry => `${entry.label} <b>${entry.value}</b>`);
+    const cached = metaHtmlCaches.get(metaEl);
+
+    if (!cached || cached.length !== htmls.length) {
+        metaEl.innerHTML = '';
+        for (const html of htmls) {
+            const span = document.createElement('span');
+            span.innerHTML = html;
+            metaEl.appendChild(span);
+        }
+    } else {
+        for (let i = 0; i < htmls.length; i++) {
+            if (cached[i] === htmls[i]) continue;
+            const span = metaEl.children[i] as HTMLElement | undefined;
+            if (span) span.innerHTML = htmls[i]!;
+        }
+    }
+    metaHtmlCaches.set(metaEl, htmls);
+}
+
+/** spark 结构未变：更新 head 文本并重绘既有 canvas（节点零增删） */
+function refreshSparks(payload: CardPayload, cache: SparkPairCache): void {
+    for (let i = 0; i < payload.sparks.length; i++) {
+        const ch = payload.sparks[i];
+        if (!ch) continue;
+
+        const html = buildSparkHead(ch);
+        if (cache.headHtml[i] !== html) {
+            const head = cache.heads[i];
+            if (head) head.innerHTML = html;
+            cache.headHtml[i] = html;
+        }
+
+        const canvas = cache.canvases[i];
+        if (canvas) {
+            // Defer sparkline drawing to next frame so the canvas is laid out
+            requestAnimationFrame(() => routeSparkCanvas(canvas, ch));
+        }
+    }
+}
+
+/** spark 结构变化（布局/通道增减）：整区重建并刷新缓存 */
+function rebuildSparks(
+    cardEl: HTMLElement,
+    sparksEl: HTMLElement,
+    metric: string,
+    payload: CardPayload,
+    canvases: Map<string, HTMLCanvasElement>,
+    signature: string
+): void {
+    // 清掉该 metric 的旧映射，避免布局收缩后残留指向已脱离 DOM 的 canvas
+    const prefix = `${metric}.`;
+    for (const key of Array.from(canvases.keys())) {
+        if (key.startsWith(prefix)) canvases.delete(key);
+    }
 
     // Keep sysmon-card__sparks for CSS grid display + spark-cell for layout variants
-    sparksEl.className = `sysmon-card__sparks spark-cell spark-cell--${payload.sparkLayout}`;
+    const nextClass = `sysmon-card__sparks spark-cell spark-cell--${payload.sparkLayout}`;
+    if (sparksEl.className !== nextClass) sparksEl.className = nextClass;
     sparksEl.innerHTML = '';
+
+    const cache: SparkPairCache = { signature, heads: [], canvases: [], headHtml: [] };
 
     for (let i = 0; i < payload.sparks.length; i++) {
         const ch = payload.sparks[i];
@@ -111,9 +198,15 @@ function updateSingleCard(
         const key = `${metric}.${ch.kind}`;
         canvases.set(key, canvas);
 
+        cache.heads.push(head);
+        cache.canvases.push(canvas);
+        cache.headHtml.push(head.innerHTML);
+
         // Defer sparkline drawing to next frame so the canvas is laid out
         requestAnimationFrame(() => routeSparkCanvas(canvas, ch));
     }
+
+    sparkCaches.set(cardEl, cache);
 }
 
 function buildSparkHead(ch: SparkChannel): string {
@@ -169,24 +262,31 @@ function updateDiskCards(
     disks: CardPayload[],
     style?: { monitorColor?: string; monitorSize?: number }
 ): void {
-    // Remove old disk cards
-    for (const card of refs.cards.disks) {
-        card.remove();
-    }
-    refs.cards.disks = [];
-
-    // Create + update new disk cards (appended after network card)
+    const existing = refs.cards.disks;
     const anchor = refs.cards.network;
+
+    // 磁盘数量减少：只移除多余的卡，不再整删整建
+    while (existing.length > disks.length) {
+        existing.pop()?.remove();
+    }
+
+    // 数量增加：按序复用既有卡、只为新卡建节点（保持在 network 卡之后）
+    let last = anchor;
     for (let i = 0; i < disks.length; i++) {
         const disk = disks[i];
         if (!disk) continue;
-        const cardEl = createDiskCard(i);
-        if (anchor?.nextSibling) {
-            refs.container.insertBefore(cardEl, anchor.nextSibling);
-        } else {
-            refs.container.appendChild(cardEl);
+
+        let cardEl = existing[i];
+        if (!cardEl) {
+            cardEl = createDiskCard(i);
+            if (last) {
+                last.after(cardEl);
+            } else {
+                refs.container.appendChild(cardEl);
+            }
+            existing[i] = cardEl;
         }
-        refs.cards.disks.push(cardEl);
         updateSingleCard(cardEl, disk, refs.canvases, style);
+        last = cardEl;
     }
 }

@@ -77,8 +77,8 @@ export function sakuraLoad(): void {
         setGl(canvas.getContext('webgl', { preserveDrawingBuffer: true }));
     } catch (e: unknown) {
         const errMsg = e instanceof Error ? e.message : String(e);
-        alert('WebGL not supported.' + errMsg);
-        debugLogger.error('[Sakura] WebGL context creation threw', { error: e });
+        // 不用 alert()：壁纸环境里原生弹窗会阻塞整个 CEF 渲染进程
+        debugLogger.error('[Sakura] WebGL not supported: ' + errMsg, { error: e });
         return;
     }
 

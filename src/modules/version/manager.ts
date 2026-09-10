@@ -21,6 +21,9 @@ import { buildGithubImageUrl } from './imageSource';
 import { SimpleMarkdown } from './simple-markdown';
 import { useVersionStore, type VersionListItem } from './store';
 
+/** mousemove 处理节流间隔（消费方只需秒级精度） */
+const MOUSE_MOVE_THROTTLE_MS = 100;
+
 // 惰性访问：避免模块顶层无 Pinia 调用（测试/非 App 场景会报错）
 function getVersionState() {
     return useVersionStore();
@@ -92,6 +95,8 @@ export class versionManager {
     private countdownActive = false;
     private mouseMoveHandler: ((event: MouseEvent) => void) | null = null;
     private lastMouseMoveTime = 0;
+    /** mousemove 节流：上次实际处理时间 */
+    private lastMoveHandledAt = 0;
     private isMouseMoving = true;
     private mouseMoveTimer: ReturnType<typeof setTimeout> | null = null;
     private mouseMoveTimeout = 3000; // 3秒无鼠标移动后开始计时
@@ -275,13 +280,17 @@ export class versionManager {
             document.removeEventListener('mousemove', this.mouseMoveHandler);
         }
 
-        // 创建新的鼠标移动处理器
+        // 创建新的鼠标移动处理器（~10Hz 节流：mousemove 可达 120Hz，而
+        // 消费方只有时间戳更新与秒级倒计时重置，高频触发纯属定时器 churn）
         this.mouseMoveHandler = () => {
+            const now = performance.now();
+            if (now - this.lastMoveHandledAt < MOUSE_MOVE_THROTTLE_MS) return;
+            this.lastMoveHandledAt = now;
             this.handleMouseMove();
         };
 
-        // 添加鼠标移动监听器
-        document.addEventListener('mousemove', this.mouseMoveHandler);
+        // 添加鼠标移动监听器（只读，passive 避免阻塞滚动合成）
+        document.addEventListener('mousemove', this.mouseMoveHandler, { passive: true });
 
         // 设置用户交互检测
         this.setupUserInteractionDetection();
@@ -369,10 +378,10 @@ export class versionManager {
             this.handleUserInteraction();
         };
 
-        // 添加各种交互事件监听
+        // 添加各种交互事件监听（touchmove 必须 passive，不调用 preventDefault）
         document.addEventListener('click', this.userInteractionHandler);
-        document.addEventListener('touchstart', this.userInteractionHandler);
-        document.addEventListener('touchmove', this.userInteractionHandler);
+        document.addEventListener('touchstart', this.userInteractionHandler, { passive: true });
+        document.addEventListener('touchmove', this.userInteractionHandler, { passive: true });
     }
 
     // 移除用户交互检测

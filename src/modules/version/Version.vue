@@ -181,7 +181,7 @@
  * versionManager 仍负责：fetch history.json、SimpleMarkdown 解析、i18n、
  * 倒计时/鼠标检测/交互检测逻辑。
  */
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 import { useRuntimeStore } from '@/stores/runtime';
 import { globalT } from '@/utils/i18n';
@@ -198,15 +198,17 @@ function manager(): versionManager | undefined {
     return runtimeStore.versionManager as versionManager | undefined;
 }
 
-// i18n 文案（原 getModalHTML / fillModalContent 中 globalT 取值）
-const historyTitle = globalT('version_history_title');
-const loadingText = globalT('version_loading');
-const currentBadgeText = globalT('version_current_badge');
-const currentVersionText = globalT('version_current_version');
-const scrollHintText = globalT('version_scroll_hint');
-const dontShowText = globalT('version_dont_show_again');
-const understandText = globalT('version_i_understand');
-const noDataText = globalT('version_no_data');
+// i18n 文案（原 getModalHTML / fillModalContent 中 globalT 取值）。
+// 用 computed 保持 locale 响应性：存普通 const 会在 WE 运行中切换
+// 语言后永远显示旧语言的文案。
+const historyTitle = computed(() => globalT('version_history_title'));
+const loadingText = computed(() => globalT('version_loading'));
+const currentBadgeText = computed(() => globalT('version_current_badge'));
+const currentVersionText = computed(() => globalT('version_current_version'));
+const scrollHintText = computed(() => globalT('version_scroll_hint'));
+const dontShowText = computed(() => globalT('version_dont_show_again'));
+const understandText = computed(() => globalT('version_i_understand'));
+const noDataText = computed(() => globalT('version_no_data'));
 
 /** 关闭按钮（原 bindEvents: stopCountdown + hideModal；hideModal 内含 stop） */
 function onClose(): void {

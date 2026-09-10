@@ -61,7 +61,9 @@ export function sakuraLoad(): void {
     const canvas = document.getElementById('sakura') as HTMLCanvasElement | null;
 
     if (!canvas || !canvasshow) {
-        debugLogger.error('[Sakura] Canvas elements not found', {
+        // window.load 早于 Vue mount 时画布尚不存在属预期时序，
+        // Sakura.vue 的 onMounted 会补一次 sakuraLoad，这里只记 info
+        debugLogger.info('[Sakura] Canvas elements not ready yet (will retry on mount)', {
             hasSakura: !!canvas,
             hasSakurashow: !!canvasshow,
         });

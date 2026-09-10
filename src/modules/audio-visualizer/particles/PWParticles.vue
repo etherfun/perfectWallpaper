@@ -19,12 +19,8 @@
 
 <script setup lang="ts">
 import { usePWParticles } from './usePWParticles';
-import { useConfigStore } from '@/stores/config';
 
-const config = useConfigStore();
 const particles = usePWParticles();
-
-const _ = (): boolean => Boolean(config.visual_audio_model === 3);
 
 defineExpose({
     start: particles.start,

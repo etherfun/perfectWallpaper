@@ -4,16 +4,10 @@ import { elements } from '@/utils/elementManager';
 
 import { WallpaperProperties } from '../../types/types';
 import { logInitComplete } from '../../utils/helpers';
-import { FluidEffect } from './effect/FluidEffect';
+import { getOrCreateFluidEffect } from './controller';
 
-function getFluidEffect(): FluidEffect | null {
-    const runtimeStore = useRuntimeStore() as unknown as { fluidEffect?: FluidEffect | null };
-    if (runtimeStore.fluidEffect) return runtimeStore.fluidEffect;
-    // 兜底：controller 未 mount 前属性先到，延迟创建但不再双写 shalowRef
-    const inst = FluidEffect.create();
-    (runtimeStore as unknown as { fluidEffect: FluidEffect }).fluidEffect = inst;
-    return inst;
-}
+/** 兜底：controller 未 mount 前属性先到时也能拿到/创建单例 */
+const getFluidEffect = getOrCreateFluidEffect;
 
 export function useFluidEffectProperties(
     properties: WallpaperProperties,

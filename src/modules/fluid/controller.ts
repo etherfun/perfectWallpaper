@@ -15,7 +15,9 @@ import { useRuntimeStore } from '@/stores/runtime';
 
 import { FluidEffect } from './effect/FluidEffect';
 
-function getOrCreateFluidEffect(): FluidEffect {
+/** 获取或创建 FluidEffect 单例（挂在 runtimeStore.fluidEffect 上；
+ *  useFluidEffectProperties 等属性侧入口也复用本函数，避免双份实现） */
+export function getOrCreateFluidEffect(): FluidEffect {
     const runtime = useRuntimeStore() as unknown as { fluidEffect?: FluidEffect | null };
     if (runtime.fluidEffect) return runtime.fluidEffect;
     const inst = FluidEffect.create();

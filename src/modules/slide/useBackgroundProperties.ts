@@ -73,7 +73,12 @@ export function useBackgroundProperties(properties: WallpaperProperties, FirstLo
     }
 
     if (properties.wallpapermode) {
-        debugLogger.warn(`[useBackgroundProperties] wallpapermode changed, FirstLoad=${FirstLoad}`);
+        // FirstLoad 的首次推送属正常初始化路径，降为 info；仅运行中变更才有诊断价值
+        if (FirstLoad) {
+            debugLogger.info(`[useBackgroundProperties] wallpapermode init, FirstLoad=true`);
+        } else {
+            debugLogger.warn(`[useBackgroundProperties] wallpapermode changed, FirstLoad=false`);
+        }
         timerManager.remove('backgroundChange');
         patch.wallpaper_mode = properties.wallpapermode.value;
         // 绔嬪嵆鍚屾鍒?store锛屼繚璇?changeBackground() 璇诲埌鏈€鏂板€?

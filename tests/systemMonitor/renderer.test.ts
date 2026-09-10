@@ -354,4 +354,56 @@ describe('systemMonitor/renderer', () => {
             expect(row.querySelector('.sysmon-value')?.textContent).toBe('0%');
         });
     });
+
+    // ── viz 结构复用（vizStates）：同模式下节点身份跨轮询保持 ──
+    describe('renderRow viz node reuse', () => {
+        test('bar mode reuses the same track node across cycles and updates width', () => {
+            const row = makeRow('cpu');
+            renderRow(row, { value: 10 }, 'bar', []);
+            const track1 = row.querySelector('.sysmon-bar');
+
+            renderRow(row, { value: 42 }, 'bar', []);
+            const track2 = row.querySelector('.sysmon-bar');
+
+            expect(track2).toBe(track1);
+            const fill = track2!.firstElementChild as HTMLElement;
+            expect(fill.style.width).toBe('42%');
+        });
+
+        test('network bar mode keeps two lanes and updates both fills', () => {
+            const row = makeRow('network');
+            renderRow(row, { netRxPct: 10, netTxPct: 20 }, 'bar', []);
+            const bars1 = [...row.querySelectorAll('.sysmon-bar')];
+            expect(bars1).toHaveLength(2);
+
+            renderRow(row, { netRxPct: 30, netTxPct: 40 }, 'bar', []);
+            const bars2 = [...row.querySelectorAll('.sysmon-bar')];
+            expect(bars2).toEqual(bars1);
+            const fills = bars2.map(b => (b.firstElementChild as HTMLElement).style.width);
+            expect(fills).toEqual(['30%', '40%']);
+        });
+
+        test('network curve mode reuses canvases across cycles', () => {
+            const row = makeRow('network');
+            const history = [1, 2, 3, 4, 5];
+            renderRow(row, {}, 'curve', history);
+            const canvases1 = [...row.querySelectorAll('canvas')];
+            expect(canvases1).toHaveLength(2);
+
+            renderRow(row, {}, 'curve', history);
+            expect([...row.querySelectorAll('canvas')]).toEqual(canvases1);
+        });
+
+        test('mode switch bar→curve→text rebuilds then clears viz', () => {
+            const row = makeRow('cpu');
+            const history = Array.from({ length: 10 }, (_, i) => i);
+
+            renderRow(row, { value: 1 }, 'bar', history);
+            renderRow(row, { value: 1 }, 'curve', history);
+            expect(row.querySelector('.sysmon-viz canvas')).not.toBeNull();
+
+            renderRow(row, {}, 'text', history);
+            expect(row.querySelector('.sysmon-viz canvas')).toBeNull();
+        });
+    });
 });

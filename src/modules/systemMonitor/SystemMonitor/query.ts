@@ -85,7 +85,11 @@ function scheduleNextPoll(owner: PollOwner, success: boolean): void {
 
 async function pollCycle(owner: PollOwner): Promise<void> {
     if (!owner.enabled) return;
+    const generation = owner.pollGeneration;
     const success = await pollDataOnce(owner);
+    // stopPollingLoop 发生在 fetch 在途期间：本轮作废，不再排程，
+    // 否则会留下僵尸定时器（pollInterval 非空导致下次 startPollingLoop 拒绝启动）
+    if (generation !== owner.pollGeneration) return;
     if (owner.enabled) scheduleNextPoll(owner, success);
 }
 

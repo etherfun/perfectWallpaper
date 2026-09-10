@@ -48,14 +48,24 @@ function getMyVideo(): HTMLVideoElement | null {
 }
 
 /** Should show wallpaper based on current mode */
+let shouldShowRetries = 0;
+const SHOULD_SHOW_MAX_RETRIES = 10;
+
 export function shouldShow(): void {
     const store = useConfigStore();
     document.body.style.backgroundImage = '';
 
     if (!backgroundLayers.container || !backgroundLayers.layer1) {
+        // DOM 未就绪重试（对齐 changeBackground 的 10 次上限，防止无限递归）
+        if (++shouldShowRetries > SHOULD_SHOW_MAX_RETRIES) {
+            console.error('[Slide] bg layers not ready after max retries, giving up shouldShow');
+            shouldShowRetries = 0;
+            return;
+        }
         setTimeout(() => shouldShow(), 1000);
         return;
     }
+    shouldShowRetries = 0;
 
     switch (store.wallpaper_mode) {
         case 1: // Single wallpaper mode

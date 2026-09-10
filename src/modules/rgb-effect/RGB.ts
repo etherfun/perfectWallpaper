@@ -13,7 +13,8 @@ function cfg() { return useConfigStore(); }
 function rt() { return useRuntimeStore(); }
 
 // 单条定时链管理
-let currentRafId: number | null = null;
+/** RGB 刷新调度用的 setTimeout id（非 rAF；历史命名误导过维护者） */
+let currentRefreshTimerId: number | null = null;
 let lastRafVideoMode: boolean | null = null;
 
 // 背景图跨帧缓存
@@ -185,7 +186,7 @@ export function background2canvas(src?: string | null, videoORimages?: boolean):
         if (shouldContinue) {
             const refresh = c.rgb_refresh;
             const refreshMs = refresh !== undefined && refresh > 0 ? refresh : 33;
-            currentRafId = window.setTimeout(drawbackground, refreshMs);
+            currentRefreshTimerId = window.setTimeout(drawbackground, refreshMs);
         }
     }
 
@@ -228,6 +229,6 @@ export function background2canvas(src?: string | null, videoORimages?: boolean):
         drawLayers(backgroundRGB, videoActive);
     }
 
-    if (currentRafId !== null) { clearTimeout(currentRafId); currentRafId = null; }
-    currentRafId = window.setTimeout(drawbackground, 0);
+    if (currentRefreshTimerId !== null) { clearTimeout(currentRefreshTimerId); currentRefreshTimerId = null; }
+    currentRefreshTimerId = window.setTimeout(drawbackground, 0);
 }

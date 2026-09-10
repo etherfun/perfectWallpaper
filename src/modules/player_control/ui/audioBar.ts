@@ -39,6 +39,17 @@ let layoutObserver: ResizeObserver | null = null;
 /** jsdom 等环境没有 ResizeObserver，回退为每帧轮询 */
 const hasResizeObserver = typeof ResizeObserver !== 'undefined';
 
+/**
+ * 循环退出时释放布局观察并清空布局引用：
+ * 否则 observer 在可视化停止后仍常驻挂载，持有 full/usage/aubar 的
+ * 强引用（DOM 重建后引用变陈旧），布局变化时还在做无意义的尺寸同步。
+ * 下次 pc_aubar 启动会重新 observe。
+ */
+function releaseLayoutObserver(): void {
+    layoutObserver?.disconnect();
+    activeLayout = null;
+}
+
 /** 按容器布局同步 canvas 尺寸（含 backing store） */
 function syncCanvasSize(): void {
     if (!activeLayout) return;
@@ -154,6 +165,7 @@ export function pc_aubar(): void {
             scheduleNext(draw);
         } else {
             rgbbg.clearRect(0, 0, aubar.width, aubar.height);
+            releaseLayoutObserver();
         }
     };
 
@@ -181,6 +193,8 @@ export function pc_aubar(): void {
         if (heights.length < 2) {
             if (shouldContinueDrawing()) {
                 scheduleNext(drawline);
+            } else {
+                releaseLayoutObserver();
             }
             return;
         }
@@ -212,6 +226,7 @@ export function pc_aubar(): void {
             scheduleNext(drawline);
         } else {
             rgbbg.clearRect(0, 0, aubar.width, aubar.height);
+            releaseLayoutObserver();
         }
     };
 

@@ -38,11 +38,15 @@ export function wallpaperMediaTimelineListener(event: MediaTimelineEvent): void 
     function updateTimeline(): void {
         if (waitingForData) return;
 
-        // 暂停或停止时只轮询，不推进
-        if (
-            runtimeStore.playerInfo.playerState === PLAYER_STATE.STOPPED ||
-            runtimeStore.playerInfo.playerState === PLAYER_STATE.PAUSED
-        ) {
+        // 停止时彻底停表：换歌/重新播放会触发新的 MediaTimelineEvent 重启推演，
+        // 不再以 TIMELINE_WAIT_MS 永久空转轮询
+        if (runtimeStore.playerInfo.playerState === PLAYER_STATE.STOPPED) {
+            timelineTimer = null;
+            return;
+        }
+
+        // 暂停时只慢速轮询：恢复播放没有独立事件，靠轮询检测状态切回
+        if (runtimeStore.playerInfo.playerState === PLAYER_STATE.PAUSED) {
             timelineTimer = setTimeout(updateTimeline, TIMELINE_WAIT_MS);
             return;
         }

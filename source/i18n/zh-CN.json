@@ -314,5 +314,7 @@
     "sysmon_card_label_net": "网络",
     "sysmon_card_label_disk": "磁盘",
     "sysmon_card_max": "最高",
-    "sysmon_card_peak": "峰值"
+    "sysmon_card_peak": "峰值",
+    "version_page_up": "上一页",
+    "version_page_down": "下一页"
 }

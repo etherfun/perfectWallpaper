@@ -108,6 +108,7 @@
                             <button
                                 class="paging-btn"
                                 :disabled="!canPageUp"
+                                :aria-label="globalT('version_page_up')"
                                 @click="pageUp"
                             >
                                 ▲
@@ -115,6 +116,7 @@
                             <button
                                 class="paging-btn"
                                 :disabled="!canPageDown"
+                                :aria-label="globalT('version_page_down')"
                                 @click="pageDown"
                             >
                                 ▼

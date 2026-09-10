@@ -314,5 +314,7 @@
     "version_fallback_title": "Version v",
     "version_fallback_title_with_version": "Version",
     "sysmon_label_memory": "MEM",
-    "sysmon_label_network": "NET"
+    "sysmon_label_network": "NET",
+    "version_page_up": "Previous page",
+    "version_page_down": "Next page"
 }

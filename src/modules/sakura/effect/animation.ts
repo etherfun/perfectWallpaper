@@ -17,6 +17,16 @@ function render(): void {
     renderScene();
 }
 
+/** 推进时间信息并渲染一帧 */
+function advanceTime(): void {
+    const now = Date.now();
+    timeInfo.elapsed = (now - timeInfo.start) / 1000.0;
+    timeInfo.delta = (now - timeInfo.prev) / 1000.0;
+    timeInfo.prev = now;
+
+    render();
+}
+
 /** 如果动画未运行则启动（樱花隐藏期间被外部 setter 关闭后可重新激活） */
 export function stepAnimation(): void {
     if (!getAnimating()) animate();
@@ -27,21 +37,11 @@ export function animate(): void {
     if (getRafRunning()) return;
     setRafRunning(true);
 
-    const now = Date.now();
-    timeInfo.elapsed = (now - timeInfo.start) / 1000.0;
-    timeInfo.delta = (now - timeInfo.prev) / 1000.0;
-    timeInfo.prev = now;
-
-    render();
+    advanceTime();
 
     if (getAnimating()) {
         requestAnimationFrame(function tick() {
-            const now = Date.now();
-            timeInfo.elapsed = (now - timeInfo.start) / 1000.0;
-            timeInfo.delta = (now - timeInfo.prev) / 1000.0;
-            timeInfo.prev = now;
-
-            render();
+            advanceTime();
 
             if (getAnimating()) {
                 requestAnimationFrame(tick);

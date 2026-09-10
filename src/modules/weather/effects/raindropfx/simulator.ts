@@ -1,7 +1,7 @@
 // @ts-nocheck -- vendored third-party source (raindrop-fx MIT)，不做严格类型检查
 import { minus, Rect, vec2 } from "@sardinefish/zogra-renderer";
 import { RainDrop } from "./raindrop";
-import { JitterOption, randomRange } from "./random";
+import { JitterOption } from "./random";
 import { Spawner } from "./spawner";
 import { Time } from "./utils";
 
@@ -25,11 +25,6 @@ export interface SimulatorOptions
      * Recommend in range (0..1), other value should be ok.
      */
     slipRate: number;
-    /**
-     * Minimal base size (mass = slideMinSize^2) for a raindrop to be able to slip.
-     * Smaller drops are pinned solid (no micro-sliding smear).
-     */
-    slideMinSize: number;
     /**
      * Describe how often a raindrop change its motion state
      */
@@ -83,20 +78,6 @@ export interface SimulatorOptions
      * Gravity acceleration in pixels/s. Recommend 2400
      */
     gravity: number;
-    /**
-     * Fraction of mass a sliding raindrop absorbs from the glass film per
-     * second (it grows & accelerates while sliding). Recommend (0.1..0.3)
-     */
-    slideAbsorbRate: number;
-    /**
-     * Interval range (seconds, [min, max]) between two "cleaner" drops:
-     * oversized drops that sweep down and collect condensation along the way.
-     */
-    cleanerInterval: [number, number];
-    /**
-     * Base size range [min, max] of a cleaner drop (render width ≈ 1.5 × size).
-     */
-    cleanerSize: [number, number];
 }
 
 export class CollisionGrid extends Array<RainDrop>
@@ -128,7 +109,6 @@ export class RaindropSimulator
     spawner: Spawner;
     raindrops: RainDrop[] = [];
     grid: CollisionGrid[] = [];
-    private cleanerTimer = 5;
     constructor(options: SimulatorOptions)
     {
         this.options = options;
@@ -190,21 +170,8 @@ export class RaindropSimulator
         {
             for (const newDrop of this.spawner.update(time.dt).trySpawn())
             {
-                this.raindrops.push(newDrop);
+                this.raindrops.push(newDrop); 
             }
-        }
-
-        // 周期性"清扫"大水珠：从顶部滑落，沿途合并小水珠并擦出干净水痕
-        this.cleanerTimer -= time.dt;
-        if (this.cleanerTimer <= 0)
-        {
-            this.cleanerTimer = randomRange(...this.options.cleanerInterval);
-            const size = randomRange(...this.options.cleanerSize);
-            const x = randomRange(this.options.viewport.xMin + size, this.options.viewport.xMax - size);
-            const y = this.options.viewport.yMax - size;
-            const cleaner = this.spawner.spawn(vec2(x, y), size);
-            cleaner.forceSlip();
-            this.add(cleaner);
         }
 
         this.raindropUpdate(time);

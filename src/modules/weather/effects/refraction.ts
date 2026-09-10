@@ -1,16 +1,16 @@
 /**
- * 窗上水滴折射源追踪 —— 把壁纸背景图交给特效引擎做透镜采样
+ * 窗上水滴折射源追踪 —— 把壁纸背景图交给 2D 特效引擎做透镜采样
  *
  * 壁纸背景是 #background-layer1 / #background-layer2 的 CSS background-image
  * （background-size: cover，幻灯片轮播时两层交替）。这里用 MutationObserver
  * 监听两层样式变化，读取当前可见层的图片 URL，加载为 Image 后交给引擎；
  * 视频壁纸模式（wallpaper_mode !== 1）不支持，保持 null 走纯着色退化。
+ * GL 雨滴层（raindrop-fx）是透明独立层，不采样背景，与此无关。
  */
 
 import { useConfigStore } from '@/stores/config';
 import { debugLogger } from '@/utils/logger';
 
-import { setRaindropFxBackgroundImage } from './raindropFxAdapter';
 import { setWeatherFxRefractionSource } from './weatherFx';
 
 let observer: MutationObserver | null = null;
@@ -42,7 +42,6 @@ function loadFromLayer(layer: HTMLElement | null): void {
             width: img.naturalWidth,
             height: img.naturalHeight,
         });
-        setRaindropFxBackgroundImage(img);
         debugLogger.info('[WeatherFx] refraction source loaded', { url });
     };
     img.src = url;
@@ -54,7 +53,6 @@ function refresh(): void {
     if (mode != null && mode !== 1) {
         lastUrl = '';
         setWeatherFxRefractionSource(null);
-        setRaindropFxBackgroundImage(null);
         return;
     }
     loadFromLayer(currentVisibleLayer());

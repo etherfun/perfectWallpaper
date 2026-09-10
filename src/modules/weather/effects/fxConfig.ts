@@ -94,57 +94,38 @@ export const ATMOS = {
     motesBaseCount: 14,
 } as const;
 
-// ===== 窗上雨滴（raindrop-fx WebGL2 渲染层参数；密度滑条映射 spawn 类参数） =====
+// ===== 窗上雨滴（raindrop-fx WebGL2 渲染层） =====
+// 选项面 = raindrop-fx 1.0.8 原版参数；此处只存原版参数的调校值，
+// 以及宿主尺寸/密度 → 原版参数"值"的缩放常量（不引入新渲染参数）。
 export const WINDOW_RAIN = {
-    /** 同屏水珠数量上限（含拖尾小珠；密度滑条按比例缩放） */
+    /** 同屏水珠数量上限（原版默认 2000；小面板防遮挡按面板面积调校） */
     spawnLimit: 30,
-    /** 大水珠生成节奏基数（秒，除以密度系数；小宿主面积需要更密的节奏） */
+    /** 大水珠生成节奏（秒，除以密度系数；原版默认 [0.1,0.1]） */
     spawnIntervalBase: [0.9, 1.9],
-    /** 微小凝结水珠生成速率基数（个/模拟秒，密度=100% 时） */
+    /** 微小凝结水珠生成速率基数（个/模拟秒，密度=100% 时；原版默认 500） */
     dropletsPerSecondsBase: 90,
+    /** 水汽层：饱和/恢复所需秒数（原版默认 10；水珠划过擦除后约 mistTime 秒逐渐恢复） */
+    mistTime: 5,
+    /** 雾色 rgb（原版 mistColor 语义，近黑烟雾纱；alpha 由水汽滑条 0~100% 直接驱动） */
+    mistColor: [0.01, 0.01, 0.01],
+    /** 碰撞检测半径系数（原版建议 0.6~1.2）：越大越易合并成大水珠 */
+    colliderSize: 1.1,
+    /** 滑落判定比例（原版建议 0~1，越大水珠越容易挣脱阻力滑落；源码语义与直觉相反：maxResistance=lerp(spawnSize, 1-slipRate)²×4） */
+    slipRate: 0.6,
+    /** 重力加速度 px/s²（原版默认 2400） */
+    gravity: 2400,
+    // —— 宿主尺寸/密度缩放常量（只决定传给原版参数的值） ——
     /** 生成类参数按"画布面积/参考面积"缩放：参考尺寸、凝结速率面积指数 */
     areaRefWidth: 1280,
     areaRefHeight: 720,
     condensationAreaExponent: 0.7,
     /** 面板模式：生成间隔放大系数（降低小面积上的大水珠密度） */
     panelSpawnIntervalFactor: 1.6,
-    /** 面板模式画布不透明度（水珠半透明，保证文字可读） */
+    /** 面板模式画布不透明度（保证文字可读） */
     panelCanvasOpacity: 0.85,
     /** 重力按宿主高度缩放的参考值与下限：小面板等比减慢滑落，观感与整窗一致 */
     gravityRefHeight: 720,
     gravityScaleMin: 0.35,
-    /** 重力加速度 px/s² */
-    gravity: 2400,
-    /** 背景模糊级数（水滴折射采样与背景，0~log2(背景尺寸)） */
-    backgroundBlurSteps: 3,
-    /** 水汽层：饱和/恢复所需秒数（水珠划过擦除后约 mistTime 秒逐渐恢复） */
-    mistTime: 5,
-    /** 擦除速度阈值（px/s，下落速度）：低于它的水珠（钉住的）不在雾/凝结层留擦痕；取小值保证轨迹连续 */
-    eraseVelocityMin: 1,
-    /** 滚动水痕擦除开关：true=水珠划过擦出透明水迹，延迟后恢复起雾 */
-    trailErase: true,
-    /** 雾恢复延迟：水珠经过即把雾置为 -mistWipeDepth（下限钳制 -1），约 mistTime 秒渐恢复 */
-    mistWipeDepth: 1,
-    /** 雾层 alpha = 滑条% × scale（面板模式；上限封顶保证文字可读） */
-    mistStrengthScale: 1.5,
-    mistStrengthMax: 0.6,
-    /** 全屏模式雾强度：无文字遮挡约束，可开到接近全雾（demo 观感） */
-    mistStrengthScaleFullscreen: 3.3,
-    mistStrengthMaxFullscreen: 1.0,
-    /** 碰撞检测半径系数（raindrop-fx 建议 0.6~1.2）：越大越易合并成大水珠 */
-    colliderSize: 1.1,
-    /** 滑落判定比例（0~1，越大水珠越容易挣脱阻力滑落；源码语义与直觉相反：maxResistance=lerp(spawnSize, 1-slipRate)²×4） */
-    slipRate: 0.6,
-    /** 滑落最小尺寸：低于它的水珠钉死不滑（消除静止小水珠的微滑动涂抹感），合并变大后才会滑落 */
-    slideMinSize: 16,
-    /** 滑落吸水增速（占质量比例/秒）：滑落途中逐渐变大变快，遇高阻力重掷时停顿 */
-    slideAbsorbRate: 0.18,
-    /** 清扫大水珠：生成间隔（秒）与尺寸（size 单位，渲染宽≈1.5×size），按宿主高度缩放并钳制 */
-    cleanerInterval: [7, 14],
-    cleanerFactorMin: 0.18,
-    cleanerFactorMax: 0.35,
-    cleanerClampMin: 20,
-    cleanerClampMax: 150,
     /** 生成尺寸按宿主高度缩放：size=h×factor（水珠渲染宽≈1.5×size），再钳制到区间 */
     spawnSizeFactorMin: 0.1,
     spawnSizeFactorMax: 0.24,
@@ -152,8 +133,6 @@ export const WINDOW_RAIN = {
     spawnSizeMax: [70, 120],
     /** 凝结小珠尺寸按宿主高度缩放（下限系数）：小面板上颗粒成比例变细 */
     condensationSizeScaleMin: 0.35,
-    /** 凝结层蒸发速率（1/秒）：老水珠逐渐干燥消失，长时间运行动态平衡不糊屏 */
-    condensationFadeRate: 0.04,
 } as const;
 
 // ===== 闪电 =====

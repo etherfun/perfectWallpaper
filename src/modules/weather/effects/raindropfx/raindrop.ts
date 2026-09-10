@@ -81,10 +81,6 @@ export class RainDrop
         this.velocity.y -= acceleration * time.dt;
         if (this.velocity.y > 0)
             this.velocity.y = 0;
-        // 滑落途中吸收玻璃上的水汽：质量按比例增长 → 重力项增大自然加速；
-        // 遇到高阻力重掷时（randomMotion）则减速停顿，符合真实水珠滑落
-        if (this.velocity.y < -1)
-            this.mass *= 1 + this.simulator.options.slideAbsorbRate * time.dt;
         this.velocity.x = Math.abs(this.velocity.y) * this.shifting;
         this.pos.x += this.velocity.x * time.dt;
         this.pos.y += this.velocity.y * time.dt;
@@ -121,24 +117,8 @@ export class RainDrop
     randomMotion()
     {
         const maxResistance = lerp(...this.simulator.options.spawnSize, 1 - this.simulator.options.slipRate) ** 2 * 4;
-        if (this.mass < this.simulator.options.slideMinSize ** 2)
-        {
-            // 小水珠钉死不滑：避免频繁微滑动产生"静止水珠带滚动涂抹感"
-            this.resistance = this.options.gravity * this.mass * 2;
-        }
-        else
-        {
-            this.resistance = randomRange(0, 1) * this.options.gravity * maxResistance;
-        }
+        this.resistance = randomRange(0, 1) * this.options.gravity * maxResistance;
         this.shifting = random() * randomRange(...this.simulator.options.xShifting);
-    }
-
-    /** 强制立即滑落（清扫大水珠用）：清零阻力并跳过后续随机重掷，一路滑出屏幕 */
-    forceSlip()
-    {
-        this.resistance = 0;
-        this.nextRandomTime = 1e9;
-        this.shifting = 0;
     }
 
     merge(target: RainDrop)

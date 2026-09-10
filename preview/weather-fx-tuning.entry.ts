@@ -1,14 +1,15 @@
 /**
  * 水珠参数对比调参页
  *
- * 左：我们的玻璃效果（真实图片背景 + GL 水珠层）；右：官方 raindrop-fx demo（库默认参数）。
- * 下方参数面板实时调节 fx.options，每项标注 demo 默认值，方便对齐与对比。
+ * 左：我们的玻璃效果（GL 透明水珠层叠加在 CSS 背景图上，不采样背景）；
+ * 右：官方 raindrop-fx demo（库默认参数）。
+ * 下方参数面板实时调节 fx.options（全部为 raindrop-fx 原版参数），
+ * 每项标注 demo 默认值，方便对齐与对比。
  * 运行：yarn build:preview 后打开 preview/weather-fx-tuning.html（需本地服务器，demo 对比需联网）
  */
 
 import {
     getRaindropFxSimulatorProbe,
-    setRaindropFxBackgroundImage,
     setRaindropFxOptions,
     updateRaindropFx,
 } from '@/modules/weather/effects/raindropFxAdapter';
@@ -27,7 +28,10 @@ const DEMO_DEFAULTS: Record<string, unknown> = {
     dropletsPerSeconds: 500,
     dropletSize: [10, 30],
     mistTime: 10,
-    trailErase: true,
+    mistColor: [0.01, 0.01, 0.01, 1],
+    smoothRaindrop: [0.96, 0.99],
+    raindropShadowOffset: 0.8,
+    raindropLightBump: 1,
 };
 
 interface Tunable {
@@ -40,25 +44,22 @@ interface Tunable {
     demo: number | string;
 }
 
+/** 全部为 raindrop-fx 原版参数；mistColor[3] 即雾层 alpha */
 const TUNABLES: Tunable[] = [
     { key: 'spawnInterval', idx: 1, label: '大水珠生成间隔 s(上限)', min: 0.05, max: 3, step: 0.05, demo: 0.1 },
     { key: 'spawnSize', idx: 0, label: '水珠最小尺寸', min: 10, max: 120, step: 2, demo: 60 },
     { key: 'spawnSize', idx: 1, label: '水珠最大尺寸', min: 20, max: 160, step: 2, demo: 100 },
     { key: 'spawnLimit', label: '同屏水珠上限', min: 10, max: 500, step: 5, demo: 2000 },
     { key: 'slipRate', label: '滑落概率', min: 0, max: 1, step: 0.05, demo: 0 },
-    { key: 'slideMinSize', label: '滑落最小尺寸', min: 0, max: 60, step: 1, demo: '—' },
-    { key: 'slideAbsorbRate', label: '滑落吸水增速', min: 0, max: 0.5, step: 0.01, demo: '—' },
-    { key: 'colliderSize', label: '合并半径系数', min: 0.5, max: 1.5, step: 0.05, demo: 1 },
-    { key: 'cleanerInterval', idx: 1, label: '清扫珠间隔 s(上限)', min: 2, max: 30, step: 1, demo: '—' },
-    { key: 'cleanerSize', idx: 1, label: '清扫珠尺寸(上限)', min: 30, max: 200, step: 5, demo: '—' },
     { key: 'motionInterval', idx: 1, label: '阻力重掷间隔 s(上限)', min: 0.05, max: 1, step: 0.05, demo: 0.4 },
+    { key: 'colliderSize', label: '合并半径系数', min: 0.5, max: 1.5, step: 0.05, demo: 1 },
     { key: 'dropletsPerSeconds', label: '凝结珠速率(/s)', min: 20, max: 800, step: 10, demo: 500 },
     { key: 'dropletSize', idx: 1, label: '凝结珠尺寸(上限)', min: 5, max: 40, step: 1, demo: 30 },
-    { key: 'condensationFadeRate', label: '凝结蒸发速率', min: 0, max: 0.2, step: 0.01, demo: '—' },
-    { key: 'mistStrength', label: '雾强度(0~1)', min: 0, max: 1, step: 0.05, demo: 1 },
+    { key: 'mistColor', idx: 3, label: '雾强度(0~1)', min: 0, max: 1, step: 0.05, demo: 1 },
     { key: 'mistTime', label: '雾恢复时间 s', min: 1, max: 20, step: 0.5, demo: 10 },
-    { key: 'mistWipeDepth', label: '水痕擦除深度', min: 0, max: 2, step: 0.1, demo: '—' },
-    { key: 'eraseVelocityMin', label: '擦除速度阈值', min: 1, max: 30, step: 1, demo: '—' },
+    { key: 'smoothRaindrop', idx: 0, label: '水珠边缘平滑起点', min: 0.8, max: 0.99, step: 0.01, demo: 0.96 },
+    { key: 'raindropShadowOffset', label: '阴影强度', min: 0, max: 1.5, step: 0.05, demo: 0.8 },
+    { key: 'raindropLightBump', label: '立体感(法线系数)', min: 0.1, max: 2, step: 0.05, demo: 1 },
 ];
 
 const STYLE = `
@@ -98,7 +99,6 @@ body {
 #panel label .name { flex: 0 0 150px; }
 #panel label .demo { flex: 0 0 64px; opacity: 0.55; font-size: 11px; text-align: right; }
 #panel input[type="range"] { flex: 1; }
-#panel .chk { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 #panel .btns { display: flex; gap: 8px; margin-top: 12px; }
 #panel button {
     flex: 1; padding: 7px 4px; border-radius: 8px; cursor: pointer; font-size: 12px;
@@ -121,9 +121,8 @@ function init(): void {
         </div>
         <div id="panel">
             <h1>水珠参数对比调参</h1>
-            <div class="sub">拖动滑条实时生效（右侧为官方 demo 对照）。每项标注 [demo 默认值]，"—" 表示我们新增的参数。</div>
+            <div class="sub">拖动滑条实时生效（右侧为官方 demo 对照）。每项标注 [demo 默认值]。均为 raindrop-fx 原版参数。</div>
             <div id="tunables"></div>
-            <div class="chk"><label><input type="checkbox" id="t-trailErase"> 滚动水痕擦除</label></div>
             <div class="btns">
                 <button id="btn-demo">恢复 demo 默认</button>
                 <button id="btn-reload">恢复壁纸默认</button>
@@ -132,40 +131,8 @@ function init(): void {
         </div>
     `;
 
-    // 我们的玻璃：面板模式画布挂在 #our-side
+    // 我们的玻璃：面板模式画布挂在 #our-side（GL 层透明叠加，无需喂背景）
     const ourSide = document.getElementById('our-side');
-
-    // 背景图片 → 折射/雾层采样源
-    const bgSource = document.createElement('canvas');
-    let bgImage: HTMLImageElement | null = null;
-    const paintBg = (): void => {
-        bgSource.width = ourSide?.clientWidth || window.innerWidth;
-        bgSource.height = ourSide?.clientHeight || window.innerHeight;
-        const bctx = bgSource.getContext('2d');
-        if (!bctx) return;
-        if (bgImage && bgImage.naturalWidth > 0) {
-            const scale = Math.max(bgSource.width / bgImage.naturalWidth, bgSource.height / bgImage.naturalHeight);
-            const dw = bgImage.naturalWidth * scale;
-            const dh = bgImage.naturalHeight * scale;
-            bctx.drawImage(bgImage, (bgSource.width - dw) / 2, (bgSource.height - dh) / 2, dw, dh);
-        } else {
-            const g = bctx.createLinearGradient(0, 0, 0, bgSource.height);
-            g.addColorStop(0, '#23324e');
-            g.addColorStop(0.45, '#4a628a');
-            g.addColorStop(0.8, '#87a4c4');
-            g.addColorStop(1, '#b8c9dc');
-            bctx.fillStyle = g;
-            bctx.fillRect(0, 0, bgSource.width, bgSource.height);
-        }
-        setRaindropFxBackgroundImage(bgSource);
-    };
-    const bgImg = new Image();
-    bgImg.onload = () => {
-        bgImage = bgImg;
-        paintBg();
-    };
-    bgImg.src = BG_IMAGE_SRC;
-    paintBg();
 
     updateRaindropFx({
         active: true,
@@ -192,23 +159,11 @@ function init(): void {
             tunablesEl.appendChild(label);
         }
     }
-    const trailChk = document.getElementById('t-trailErase') as HTMLInputElement | null;
-    if (trailChk) {
-        trailChk.checked = fxOptions().trailErase === true;
-        trailChk.addEventListener('change', () => {
-            setRaindropFxOptions({ trailErase: trailChk.checked });
-        });
-    }
     document.getElementById('btn-demo')?.addEventListener('click', () => {
         setRaindropFxOptions(DEMO_DEFAULTS);
     });
     document.getElementById('btn-reload')?.addEventListener('click', () => {
         window.location.reload();
-    });
-
-    // resize：背景重绘（GL 画布由适配器的 window resize 监听自适应）
-    window.addEventListener('resize', () => {
-        paintBg();
     });
 
     // GL 实例异步创建：就绪后周期把滑条同步为实际参数值（用户拖动后 1.5s 内不覆盖）
@@ -225,9 +180,6 @@ function init(): void {
             const v = getTunable(t);
             if (typeof v === 'number') input.value = String(v);
         }
-        const chk = document.getElementById('t-trailErase') as HTMLInputElement | null;
-        if (chk && Date.now() - Number(chk.dataset.dragging || 0) >= 1500)
-            chk.checked = opts.trailErase === true;
     };
     window.setInterval(syncSliders, 600);
 

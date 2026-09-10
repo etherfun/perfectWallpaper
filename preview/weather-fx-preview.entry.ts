@@ -19,7 +19,6 @@ import {
     getRaindropFxFailureReason,
     getRaindropFxSimulatorProbe,
     isRaindropFxGlActive,
-    setRaindropFxBackgroundImage,
     updateRaindropFx,
 } from '@/modules/weather/effects/raindropFxAdapter';
 
@@ -432,7 +431,8 @@ function init(): void {
         stopBtn.textContent = state.running ? '⏸ 暂停特效' : '▶ 恢复特效';
     });
 
-    // 折射源：优先用背景图片（cover 铺满，接近实拍玻璃观感），加载失败回退渐变
+    // 2D 引擎折射源：优先用背景图片（cover 铺满），加载失败回退渐变。
+    // GL 雨滴层是透明独立层，不采样背景
     const bgSource = document.createElement('canvas');
     let bgImage: HTMLImageElement | null = null;
     const paintBg = (): void => {
@@ -462,7 +462,6 @@ function init(): void {
             width: bgSource.width,
             height: bgSource.height,
         });
-        setRaindropFxBackgroundImage(bgSource);
     };
     const bgImg = new Image();
     bgImg.onload = () => {

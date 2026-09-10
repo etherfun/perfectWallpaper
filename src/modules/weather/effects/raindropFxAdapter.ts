@@ -1,22 +1,20 @@
 /**
  * raindrop-fx 适配器 —— 用第三方 WebGL2 库（MIT）渲染"窗上雨滴"前台层
  *
- * 透明化原理：raindrop-fx 的 compose 着色器本就输出 alpha=水珠 mask
- * （水珠外全透明），但其 render() 每帧先 clear(黑) 再由 drawBackground
- * 铺一层不透明模糊背景，导致画布不透明。这里打透明化补丁：clear 改为
- * 全透明清屏、drawBackground 置空——画布上只剩水珠层（含折射采样），
- * 文字与壁纸可透过未覆盖区域。雾气（mist）只在 drawBackground 里可见，
- * 补丁置空后无视觉效果，统一关闭。
+ * 透明独立层：vendored 渲染器原生输出 alpha=水珠 mask 的透明画布
+ * （清屏即全透明，不采样任何背景图），水珠本体为着色玻璃感、雾层为
+ * mistColor 平色纱（alpha 由 mist 选项承载），壁纸/文字可透过未覆盖区域。
  *
- * 层叠：panel 模式画布在宿主内 z=2（文字之上）；fullscreen 模式 fixed
- * z=997（所有组件之上）。无 WebGL2 / 初始化失败时不渲染窗上水珠层
- * （其余天气特效不受影响），失败原因可通过 getRaindropFxFailureReason
- * 与 window.__raindropFxProbe 诊断。
+ * 选项面 = raindrop-fx 1.0.8 原版参数；密度/宿主尺寸/模式仅影响传给
+ * 原版参数的"值"（见 currentSpawnOptions）。层叠：panel 模式画布在宿主内
+ * z=2（文字之上）；fullscreen 模式 fixed z=997（所有组件之上）。
+ * 无 WebGL2 / 初始化失败时不渲染窗上水珠层（其余天气特效不受影响），
+ * 失败原因可通过 getRaindropFxFailureReason 与 window.__raindropFxProbe 诊断。
  */
 
 import { WINDOW_RAIN } from './fxConfig';
 import type { FxCanvasMode } from './types';
-/* global WebGL2RenderingContext, TexImageSource */
+/* global WebGL2RenderingContext */
 
 interface RaindropFxParams {
     /** 雨/雨夹雪场景（true=应显示窗上水珠层） */
@@ -25,7 +23,7 @@ interface RaindropFxParams {
     host: HTMLElement | null;
     /** 密度系数 0.2~10 */
     density: number;
-    /** 水汽强度 0~1（0=关闭；驱动轻微扭曲与雾层） */
+    /** 水汽强度 0~1（0=关闭；映射到原版 mistColor.a / mist 开关） */
     mist: number;
 }
 
@@ -51,13 +49,10 @@ type RaindropFxInstance = {
         spawnSize: [number, number];
         mist: boolean;
     };
-    /** RaindropRenderer（外层渲染器），drawBackground 私有方法在此遮蔽 */
+    /** RaindropRenderer（外层渲染器），探针读取底层 gl 上下文用 */
     renderer: {
-        drawBackground?: () => void;
-        /** ZograRenderer 实例，clear 私有方法在其上遮蔽 */
         renderer?: {
             gl?: WebGL2RenderingContext;
-            clear?: (color?: unknown) => void;
         };
     };
     /** 模拟器（公开字段），resize 网格重建需要 */
@@ -65,7 +60,6 @@ type RaindropFxInstance = {
     start(): Promise<void>;
     stop(): void;
     resize(width: number, height: number): void;
-    setBackground(background: unknown): Promise<void>;
 };
 
 type RaindropFxCtor = new (options: Record<string, unknown> & { canvas: HTMLCanvasElement }) => RaindropFxInstance;
@@ -100,8 +94,6 @@ const state = {
     density: 1,
     /** 水汽强度 0~1 */
     mist: 0,
-    bgSource: null as TexImageSource | null,
-    bgDirty: false,
 };
 
 function markFailed(context: string, error: unknown): void {
@@ -144,18 +136,11 @@ function areaRatio(): number {
 }
 
 /**
- * GL 层当前是否应运行：雨/雨夹雪场景 + 已有背景纹理（折射采样必需）+ 未失败。
- * 面板与全屏两种模式均可用（compose 的 alpha=水珠 mask，水珠外透明不遮文字）。
+ * GL 层当前是否应运行：雨/雨夹雪场景 + 未失败。
+ * 面板与全屏两种模式均可用（compose 的 alpha=水珠/雾 mask，其余区域透明不遮文字）。
  */
 function glWanted(): boolean {
-    return state.active && state.bgSource !== null && !state.failed;
-}
-
-/** 清扫大水珠尺寸：按宿主高度缩放（渲染宽≈1.5×size），钳制到区间 */
-function cleanerSizeFor(height: number): [number, number] {
-    const min = Math.round(Math.min(WINDOW_RAIN.cleanerClampMax * 0.6, Math.max(WINDOW_RAIN.cleanerClampMin, height * WINDOW_RAIN.cleanerFactorMin)));
-    const max = Math.round(Math.min(WINDOW_RAIN.cleanerClampMax, Math.max(WINDOW_RAIN.cleanerClampMin, height * WINDOW_RAIN.cleanerFactorMax)));
-    return [min, Math.max(min, max)];
+    return state.active && !state.failed;
 }
 
 /** 当前密度/面积/模式下的生成类参数（ctor 与运行时 applyOptions 共用，保证一致） */
@@ -166,8 +151,6 @@ function currentSpawnOptions(): {
     spawnSize: [number, number];
     dropletSize: [number, number];
     gravity: number;
-    cleanerInterval: [number, number];
-    cleanerSize: [number, number];
 } {
     const d = state.density;
     const h = targetSize().h;
@@ -198,26 +181,22 @@ function currentSpawnOptions(): {
         spawnSize: spawnSizeFor(h),
         dropletSize,
         gravity: gravityFor(h),
-        cleanerInterval: [WINDOW_RAIN.cleanerInterval[0], WINDOW_RAIN.cleanerInterval[1]],
-        cleanerSize: cleanerSizeFor(h),
     };
 }
 
-/** 滑条% → 雾层 alpha：全屏模式可开到接近全雾（demo 观感），面板保持文字可读的保守强度 */
-function mistStrength(): number {
-    const fullscreen = state.mode === 'fullscreen';
-    const scale = fullscreen ? WINDOW_RAIN.mistStrengthScaleFullscreen : WINDOW_RAIN.mistStrengthScale;
-    const max = fullscreen ? WINDOW_RAIN.mistStrengthMaxFullscreen : WINDOW_RAIN.mistStrengthMax;
-    return Math.min(max, state.mist * scale);
+/** 水汽滑条 → 原版 mistColor：rgb 取配置雾色，alpha = 滑条强度（0~1） */
+function mistColorFor(): [number, number, number, number] {
+    const c = WINDOW_RAIN.mistColor;
+    return [c[0], c[1], c[2], state.mist];
 }
 
 function applyOptions(): void {
     const gl = state.gl;
     if (!gl) return;
     Object.assign(gl.options, currentSpawnOptions());
-    // 水汽层：强度>0 时启用累积，并在合成着色器里驱动轻微扭曲与雾层
+    // 水汽层：强度>0 时启用雾积累，强度即原版 mistColor.a
     gl.options.mist = state.mist > 0;
-    gl.options.mistStrength = mistStrength();
+    gl.options.mistColor = mistColorFor();
     gl.options.mistTime = WINDOW_RAIN.mistTime;
 }
 
@@ -248,7 +227,7 @@ function applyCanvasTarget(): void {
     if (!c) return;
     if (state.mode === 'panel' && state.host) {
         c.style.cssText = GL_CANVAS_STYLE.panel;
-        // 面板模式水珠半透明，避免亮色折射斑块遮挡文字
+        // 面板模式整体略降不透明度，保证文字可读
         c.style.opacity = String(WINDOW_RAIN.panelCanvasOpacity);
         if (c.parentElement !== state.host) state.host.appendChild(c);
     } else {
@@ -259,29 +238,6 @@ function applyCanvasTarget(): void {
     const { w, h } = targetSize();
     if (w > 0 && h > 0) {
         state.gl?.resize(w, h);
-    }
-}
-
-/**
- * 透明化补丁：raindrop-fx 的 compose 着色器已输出 alpha=水珠 mask，
- * 但 render() 每帧先 clear(黑) 再 drawBackground() 铺不透明模糊背景，
- * 导致画布不透明。这里把 clear 替换为全透明清屏、drawBackground 置空
- * （实例属性遮蔽原型方法）——画布只剩水珠层，文字与壁纸可透过未覆盖区域。
- */
-function applyTransparencyPatch(gl: RaindropFxInstance): void {
-    // 结构：fx.renderer = RaindropRenderer；fx.renderer.renderer = ZograRenderer（其 .gl 为 WebGL2 上下文）
-    const zr = gl.renderer?.renderer;
-    const glc = zr?.gl;
-    if (zr) {
-        zr.clear = function () {
-            if (!glc) return;
-            glc.clearColor(0, 0, 0, 0);
-            glc.clear(glc.COLOR_BUFFER_BIT);
-        };
-    }
-    // drawBackground 里含 mist 合成与不透明背景 blit，均与透明层设计冲突
-    if (gl.renderer) {
-        (gl.renderer as { drawBackground?: () => void }).drawBackground = function () {};
     }
 }
 
@@ -311,27 +267,13 @@ async function ensureInstance(): Promise<RaindropFxInstance | null> {
             width: w,
             height: h,
             ...currentSpawnOptions(),
-            backgroundBlurSteps: WINDOW_RAIN.backgroundBlurSteps,
             mist: state.mist > 0,
-            mistStrength: mistStrength(),
+            mistColor: mistColorFor(),
             mistTime: WINDOW_RAIN.mistTime,
-            eraseVelocityMin: WINDOW_RAIN.eraseVelocityMin,
-            trailErase: WINDOW_RAIN.trailErase,
-            mistWipeDepth: WINDOW_RAIN.mistWipeDepth,
-            condensationFadeRate: WINDOW_RAIN.condensationFadeRate,
             colliderSize: WINDOW_RAIN.colliderSize,
             slipRate: WINDOW_RAIN.slipRate,
-            slideMinSize: WINDOW_RAIN.slideMinSize,
-            slideAbsorbRate: WINDOW_RAIN.slideAbsorbRate,
         });
         state.gl = gl;
-        applyTransparencyPatch(gl);
-        if (state.bgSource) {
-            // 背景（TexImageSource）路径同步完成，随后 resize 不会碰空纹理
-            await gl.setBackground(state.bgSource);
-        }
-        // 注意：resize 会重建碰撞网格（vendor 补丁），但必须在背景加载后调用
-        // （renderer.resize 里会读 originalBackground.size）
         gl.resize(w, h);
         return gl;
     } catch (error) {
@@ -371,10 +313,6 @@ export function updateRaindropFx(p: RaindropFxParams): void {
                 stopGl();
                 return;
             }
-            if (gl && state.bgDirty && state.bgSource) {
-                void gl.setBackground(state.bgSource).catch(err => fxlog(`setBackground: ${String(err)}`));
-                state.bgDirty = false;
-            }
             applyCanvasTarget();
             // 模式切换后宿主尺寸剧变，旧水珠位置/大小失配（如全屏水珠挤进小面板）
             if (gl && modeChanged && gl.simulator) {
@@ -385,27 +323,7 @@ export function updateRaindropFx(p: RaindropFxParams): void {
         .catch(error => markFailed('update chain', error));
 }
 
-/** 设置折射/雾气用的背景图（壁纸背景或预览渐变画布） */
-export function setRaindropFxBackgroundImage(source: TexImageSource | null): void {
-    state.bgSource = source;
-    state.bgDirty = true;
-    // 背景纹理就绪后 GL 层才允许启动（此前 glWanted 为 false）
-    if (glWanted()) {
-        void ensureInstance()
-            .then(gl => {
-                if (!gl) return;
-                if (state.bgDirty && state.bgSource) {
-                    void gl.setBackground(state.bgSource).catch(err => fxlog(`setBackground: ${String(err)}`));
-                    state.bgDirty = false;
-                }
-                applyCanvasTarget();
-                startGl();
-            })
-            .catch(error => markFailed('bg chain', error));
-    }
-}
-
-/** 运行时合并渲染/模拟选项（refractBase、refractScale、raindropLightPos 等） */
+/** 运行时合并渲染/模拟选项（mistTime、raindropLightPos、spawnSize 等原版参数） */
 export function setRaindropFxOptions(options: Record<string, unknown>): void {
     const gl = state.gl;
     if (!gl) return;
@@ -493,7 +411,6 @@ export function getRaindropFxDebugState(): {
     failed: boolean;
     lastError: string | null;
     loading: boolean;
-    bgSourceNull: boolean;
 } {
     return {
         active: state.active,
@@ -505,6 +422,5 @@ export function getRaindropFxDebugState(): {
         failed: state.failed,
         lastError: state.lastError,
         loading: state.loading,
-        bgSourceNull: state.bgSource === null,
     };
 }

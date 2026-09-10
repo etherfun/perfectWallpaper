@@ -137,23 +137,9 @@ export interface ConfigStoreState {
     sysmon_enabled?: boolean;
     /** sysmon 配置 port（与 server 通信） */
     sysmon_server_port?: number;
-    /** sysmon 显示模式 (rows / cards) */
-    sysmon_display_style?: number;
-    /** sysmon 字体大小 */
-    sysmon_size?: number;
-    /** sysmon 颜色 */
-    sysmon_color?: string;
-    /** sysmon 更新间隔 (秒) */
-    sysmon_update_interval?: number;
 
     /** 启用 Dock 栏 */
     dockbar_enabled?: boolean;
-    /** Dock 栏位置 (0=bottom / 1=top / 2=left / 3=right) */
-    dockbar_position?: number;
-    /** Dock 栏图标大小 */
-    dockbar_icon_size?: number;
-    /** Dock 栏亚克力 */
-    dockbar_yakeli_show?: boolean;
 
     /** 启用播放器控制 */
     player_control_show?: boolean;
@@ -164,22 +150,14 @@ export interface ConfigStoreState {
     /** 播放器缩略图大小 */
     player_control_thumbnail_size?: number;
 
-    /** 显示图片信息（slide 模式） */
-    picturesinfo_show?: boolean;
     /** 启用樱花 */
     showSakura?: boolean;
-    /** PWCircle 显示 */
-    PWCircle_show_bool?: boolean;
-    /** PWLine 显示 */
-    PWLine_show_bool?: boolean;
     /** 可视化音频模式 (0-4) */
     visual_audio_model?: number;
     /** RGB 灯光启用 */
     rgb_show?: boolean;
     /** 流体效果启用 */
     fluidEffectEnabled?: boolean;
-    /** 调试日志启用 */
-    debugger_copy?: boolean;
     /** 全屏歌词启用 */
     fullscreen_lyrics_enabled?: boolean;
     /** 全屏歌词显示翻译 */
@@ -248,20 +226,10 @@ export interface ConfigStoreState {
     fluid_effect_dark_overlay_strength?: number;
     /** 流体效果模糊背景 */
     fluid_effect_backdrop_filter_strength?: number;
-    /** 壁纸模式 (1-9) */
-    wallpapermode?: number;
     /** 随机播放 */
     random?: number;
-    /** 切换时间 */
-    imageswitchtimes?: number | string;
-    /** 单图片文件 */
-    image?: string;
-    /** 自定义视频 */
-    selectvideo?: string;
     /** 自定义目录 */
     customdirectory?: string;
-    /** 背景图片显示风格 (1-6) */
-    imagedisplaystlye?: number;
 
     // Weather 补强
     api_host?: string;

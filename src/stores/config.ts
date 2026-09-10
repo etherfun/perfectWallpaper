@@ -415,6 +415,7 @@ const BUILTIN_DEFAULTS: ConfigStoreState = {
     pictures_info_shadow_strength: 50,
     sysmon_enabled: false,
     sysmon_server_port: 27420,
+    dockbar_enabled: false,
     wallpaper_updata: false,
     wallpaper_updata_open_on_update: true,
 };

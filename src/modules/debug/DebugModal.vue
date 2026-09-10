@@ -179,7 +179,6 @@
 import { nextTick, ref, watch } from 'vue';
 
 import type { LogEntry } from '@/utils/logger';
-import { useConfigStore } from '@/stores/config';
 
 import {
     clearDebugLogs,
@@ -193,8 +192,6 @@ import { formatTime, getLevelColor, toggleLogDetails } from './debugModal/render
 import { useDebugStore } from './debugModal/store';
 
 const debugModalState = useDebugStore();
-const config = useConfigStore();
-const _ = (): boolean => Boolean(config.debugger_copy);
 
 /** 过滤按钮配置（原静态 HTML 的 data-level 列表） */
 const FILTER_LEVELS = [

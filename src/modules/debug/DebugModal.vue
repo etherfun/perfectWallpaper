@@ -179,9 +179,9 @@
  * closeDebugLogModal（window 全局导出）只操作 debugModalState，
  * 本组件常驻 App 根组件，v-if 渲染弹窗。
  */
-import { nextTick, ref, watch } from 'vue';
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 
-import type { LogEntry } from '@/utils/logger';
+import { debugLogger, type LogEntry } from '@/utils/logger';
 
 import {
     clearDebugLogs,
@@ -191,7 +191,7 @@ import {
     setDebugFilter,
     setDebugSearch,
 } from './debugModal/events';
-import { formatTime, getLevelColor, toggleLogDetails } from './debugModal/render';
+import { formatTime, getLevelColor, renderLogs, toggleLogDetails } from './debugModal/render';
 import { useDebugStore } from './debugModal/store';
 
 const debugModalState = useDebugStore();
@@ -318,4 +318,33 @@ watch(
         }
     }
 );
+
+/**
+ * 弹窗打开期间以 1Hz 从 debugLogger 同步最新日志——logger 不感知 store，
+ * 原实现只在打开/过滤/清空等事件时同步，弹窗开着的时候新日志永远不会
+ * 出现，实时控制台的"实时"名不副实。
+ */
+let logSyncTimer: ReturnType<typeof setInterval> | null = null;
+
+watch(
+    () => debugModalState.visible,
+    visible => {
+        if (logSyncTimer !== null) {
+            clearInterval(logSyncTimer);
+            logSyncTimer = null;
+        }
+        if (visible) {
+            renderLogs(debugLogger.logs);
+            logSyncTimer = setInterval(() => {
+                renderLogs(debugLogger.logs);
+            }, 1000);
+        }
+    },
+    { immediate: true }
+);
+
+onBeforeUnmount(() => {
+    if (logSyncTimer !== null) clearInterval(logSyncTimer);
+});
+
 </script>

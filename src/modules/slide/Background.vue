@@ -7,7 +7,6 @@
             id="background-layer1"
             class="background-layer"
             :style="layer1Style"
-            style="background-image: url('./src/source/imgs/1.jpg')"
         ></div>
         <div id="background-layer2" class="background-layer"></div>
     </div>
@@ -22,12 +21,14 @@ import { changeBackground } from './index';
 
 const cfg = useConfigStore();
 
-/** 首帧兜底图：必须与模板 layer1 的硬编码兜底保持一致，避免首帧黑屏 */
-const FALLBACK_IMAGE = './src/source/imgs/1.jpg';
+/** 首帧兜底图：模板 layer1 未命中配置时的默认背景，避免首帧黑屏 */
+const FALLBACK_IMAGE = './source/imgs/1.jpg';
 
 const layer1Style = computed(() => {
     const mode = cfg.wallpaper_mode;
-    if (mode != null && mode !== 1) return undefined;
+    if (mode != null && mode !== 1) {
+        return { backgroundImage: `url('${FALLBACK_IMAGE}')` };
+    }
     const url = cfg.custom ? `file:///${cfg.custom}` : (cfg.background_route ?? FALLBACK_IMAGE);
     return { backgroundImage: `url('${url}')` };
 });

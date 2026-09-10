@@ -21,7 +21,17 @@ export class Spawner
     
     get interval() { return this.simulator.options.spawnInterval }
     get size() { return this.simulator.options.spawnSize }
-    get spawnRect() { return this.simulator.options.viewport }
+    get spawnRect()
+    {
+        // 生成区向上扩出 spawnTopMargin × 视口高度：水珠可以从屏幕上缘**之外**开始生成、
+        // 再滑进画面，而不是凭空出现在画面中间。原版生成区就等于视口，所以是"原地冒出"。
+        // 只影响生成位置：视口本身（碰撞网格、越界判定）不变。
+        const vp = this.simulator.options.viewport;
+        const margin = this.simulator.options.spawnTopMargin;
+        if (!(margin > 0))
+            return vp;
+        return new Rect(vec2(vp.min.x, vp.min.y), vec2(vp.size.x, vp.size.y * (1 + margin)));
+    }
 
     update(dt: number): this
     {

@@ -2,12 +2,17 @@
 import
 {
     Blending, Color, DepthTest, mat4, MaterialFromShader, MeshBuilder, quat, RenderBuffer,
-    RenderTarget, RenderTexture, Shader, shaderProp, SimpleTexturedMaterial, Texture, Texture2D,
-    TextureFormat, vec2, vec4, ZograRenderer
+    RenderTarget, RenderTexture, Shader, shaderProp, SimpleTexturedMaterial, Texture, Texture2D, TextureData,
+    TextureFormat, TextureImporter, Utils, vec2, vec4, WrapMode, ZograRenderer
 } from "@sardinefish/zogra-renderer";
 import raindropTexture from "./assets/raindrop.png";
+import { BlurRenderer } from "./blur";
 import { RainDrop } from "./raindrop";
 import { randomRange } from "./random";
+
+/** 雾 mask 小图尺寸：CSS 端按 100% 100% 拉伸，模糊本身是软的，低分辨率足够 */
+const MIST_MASK_W = 160;
+const MIST_MASK_H = 90;
 
 /*
  * 透明叠加层适配（vendored 基线 5807ca9 = raindrop-fx 1.0.8）：
@@ -76,11 +81,14 @@ in vec4 vColor;
 in vec4 vPos;
 in vec2 vUV;
 
+uniform sampler2D uMainTex;
 uniform sampler2D uRaindropTex;
 uniform sampler2D uDropletTex;
 uniform sampler2D uMistTex;
 uniform vec4 uColor;
 uniform vec2 uSmoothRaindrop;
+uniform vec2 uRefractParams; // (refractBase, refractScale)
+uniform float uDropOpacity; // 水珠不透明度：<1 时水珠与背后内容混合，观感更通透
 uniform vec4 uLightPos;
 uniform vec4 uDiffuseColor; // (color.rgb, shadowOffset)
 uniform vec4 uSpecularParams; // (color.rgb, exponent)
@@ -99,6 +107,7 @@ void main()
 
     float mask = smoothstep(uSmoothRaindrop.x, uSmoothRaindrop.y, compose.a);
 
+    vec2 uv = vUV.xy + -(compose.xy - vec2(0.5)) * vec2(compose.b * uRefractParams.y + uRefractParams.x);
     vec3 normal = normalize(vec3((compose.xy - vec2(0.5)) * vec2(2), 1.0));
 
     // vec3 lightDir = lightPos - vec3(vUV, 0);
@@ -110,21 +119,30 @@ void main()
 
 
     // offset = pow(offset, vec2(2));
-    // 透明版不采样背景：水珠本体只有着色项（原版叠加在被折射的背景上），
-    // 负值着色在混合时钳为 0，呈暗色玻璃感
-    vec3 color = vec3(0.0);
+    // 有可选折射源时 uMainTex=模糊背景（水珠折射采样，原版行为）；
+    // 无源时绑定为 1×1 黑纹理，水珠只剩着色项（负值在混合时钳为 0）
+    vec4 color = texture(uMainTex, uv.xy).rgba;
     color.rgb += vec3((lambertian - uDiffuseColor.a) * uDiffuseColor.rgb);
     color.rgb += vec3(blinnPhon) * uSpecularParams.rgb;
 
     // 原版雾由 MistBackgroundCompose 单独叠加（更糊背景 + mistColor）；
     // 透明版并入 compose：雾色 = uColor(mistColor)，alpha = mist × mistColor.a
     float mistAlpha = clamp(mist, 0.0, 1.0) * uColor.a;
-    vec3 rgb = mix(uColor.rgb, color.rgb, mask);
+    float dropAlpha = mask * uDropOpacity;
+    // rgb 按各自 alpha 加权：水珠区一律取**完整折射色**，不再向雾色混。
+    // 旧写法 rgb = mix(uColor.rgb, color.rgb, mask) 会让羽化环按 mask 被雾色（近黑）压暗，
+    // 每颗水珠外圈因此有一圈可见的暗边框——就是"融不进背景、像贴片"的边框感来源。
+    float wsum = dropAlpha + mistAlpha;
+    vec3 rgb = wsum > 0.0001
+        ? (color.rgb * dropAlpha + uColor.rgb * mistAlpha) / wsum
+        : uColor.rgb;
 
     // fragColor = vec4(mask, mask, mask, 1);
     // color = color * vec3(uColor);
 
-    fragColor = vec4(rgb, max(mask, mistAlpha));// vec4(color.rgb, mask);
+    // uDropOpacity：水珠整体不透明度。rgb 仍取完整折射色，只调 alpha，
+    // 于是 <1 时水珠按比例与背后内容混合（更通透），而不是被压暗。
+    fragColor = vec4(rgb, max(dropAlpha, mistAlpha));// vec4(color.rgb, mask);
 }`;
 const dropletVert = `#version 300 es
 precision mediump float;
@@ -210,6 +228,55 @@ void main()
     color.a = smoothstep(uEraserSmooth.x, uEraserSmooth.y, color.a);
     fragColor = color.rgba;
 }`;
+// 雾擦除的"残留下限"补偿 pass（加性）：与上面的 RaindropErase 串起来，
+// 净效果 dst = dst*(1-a) + floor*a —— 即把被擦处 lerp 到 floor 而不是乘到 0。
+//
+// 为什么必须拆成两 pass：单个 pass 无法同时满足 rgb 与 alpha 的 lerp。
+// 若用 blend [SrcAlpha, OneMinusSrcAlpha] 并输出 rgb=floor，alpha 通道会变成
+// a²+dst(1-a)（a=1 时完全不擦），凝结层就再也擦不掉了。所以：
+//   pass1 = 原版乘性擦除（[Zero, OneMinusSrcAlpha]，擦到 0）
+//   pass2 = 加性补回 floor*a（[One, One]）
+// floor=0 时跳过 pass2，行为与上游完全一致。
+const eraserFloor = `#version 300 es
+precision mediump float;
+
+in vec4 vColor;
+in vec4 vPos;
+in vec2 vUV;
+
+uniform sampler2D uMainTex;
+uniform vec4 uColor;
+uniform vec2 uEraserSmooth;
+uniform float uEraserFloor;
+
+out vec4 fragColor;
+
+void main()
+{
+    float a = smoothstep(uEraserSmooth.x, uEraserSmooth.y, texture(uMainTex, vUV.xy).a);
+    float v = a * uEraserFloor;
+    fragColor = vec4(vec3(v), v);
+}`;
+// 雾 → RGBA8 小图 alpha（供宿主 CSS backdrop-filter 的 mask-image）：
+// 输出 alpha = 雾值 × uColor.a（水汽滑条强度）；rgb 写白避免 PNG 预乘边缘。
+// 水珠孔洞由后续两次 RaindropErase blit（droplet/raindrop）负责挖出。
+const mistMaskFrag = `#version 300 es
+precision mediump float;
+
+in vec4 vColor;
+in vec4 vPos;
+in vec2 vUV;
+
+uniform sampler2D uMainTex;
+uniform vec4 uColor;
+
+out vec4 fragColor;
+
+void main()
+{
+    float mist = clamp(texture(uMainTex, vUV.xy).r, 0.0, 1.0);
+    fragColor = vec4(1.0, 1.0, 1.0, mist * uColor.a);
+}`;
 const raindropFrag = `#version 300 es
 precision mediump float;
 
@@ -265,8 +332,28 @@ void main()
 }`;
 import { Time } from "./utils";
 
+/**
+ * 直接 texImage2D 上传 TexImageSource，绕过 Texture2D.setData→flipTexture。
+ * flipTexture 内部的搬运绘制不重置 GL 全局状态（blend/cull/viewport 为上一次
+ * drawMesh 的遗留值），与渲染循环 / 雾 mask 间隔任务的 drawMesh 交错时会静默
+ * 画出空纹理——折射源全黑、水珠只剩暗色着色（且因 import/interval 竞速而时好
+ * 时坏）。texImage2D 不经过光栅化管线，不受这些状态影响。UNPACK_FLIP_Y 与
+ * 原版 flipTexture 的绘制翻转保持一致。
+ */
+function uploadTexImageDirect(gl: WebGL2RenderingContext, tex: Texture2D, source: TexImageSource): void
+{
+    const unit = gl.TEXTURE7; // 高档位，避免覆盖渲染循环占用的低号绑定
+    gl.activeTexture(unit);
+    const prev = gl.getParameter(gl.TEXTURE_BINDING_2D);
+    gl.bindTexture(gl.TEXTURE_2D, tex.glTex());
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.bindTexture(gl.TEXTURE_2D, prev);
+}
+
 /** 用 Image 元素解码贴图（URL / data URL 均可，失败会 reject 而不是永久挂起） */
-async function loadRaindropTexture(src: string): Promise<Texture2D>
+async function loadRaindropTexture(src: string, gl: WebGL2RenderingContext): Promise<Texture2D>
 {
     const img = new Image();
     await new Promise<void>((resolve, reject) =>
@@ -276,7 +363,7 @@ async function loadRaindropTexture(src: string): Promise<Texture2D>
         img.src = src;
     });
     const tex = new Texture2D(img.naturalWidth, img.naturalHeight);
-    tex.setData(img);
+    uploadTexImageDirect(gl, tex, img);
     tex.updateParameters();
     return tex;
 }
@@ -331,9 +418,12 @@ class FinalCompose extends MaterialFromShader(new Shader(defaultVert, composeFra
     zWrite: false
 }))
 {
-    // uColor 在透明版承载 mistColor：rgb=雾色，a=雾层强度
+    // uColor 在透明版承载 mistColor：rgb=雾色，a=雾层强度（CSS 磨砂层可用时为 0）
     @shaderProp("uColor", "color")
     color: Color = new Color(0.01, 0.01, 0.01, 1);
+
+    @shaderProp("uMainTex", "tex2d")
+    background: Texture | null = null;
 
     @shaderProp("uRaindropTex", "tex2d")
     raindropTex: Texture | null = null;
@@ -346,6 +436,12 @@ class FinalCompose extends MaterialFromShader(new Shader(defaultVert, composeFra
 
     @shaderProp("uSmoothRaindrop", "vec2")
     smoothRaindrop: vec2 = vec2(0.95, 1.0);
+
+    @shaderProp("uDropOpacity", "float")
+    dropOpacity = 1;
+
+    @shaderProp("uRefractParams", "vec2")
+    refractParams: vec2 = vec2(0.4, 0.6);
 
     @shaderProp("uLightPos", "vec4")
     lightPos: vec4 = vec4(.5, .5, 2, 1);
@@ -367,8 +463,25 @@ class RaindropErase extends SimpleTexturedMaterial(new Shader(defaultVert, raind
     eraserSize: vec2 = vec2(0.93, 1.0);
 }
 
+/** 雾擦除残留下限补偿（加性）：与 RaindropErase 同款取样，但不擦、只把 floor*a 加回去 */
+class MistEraseFloor extends SimpleTexturedMaterial(new Shader(defaultVert, eraserFloor, {
+    blend: [Blending.One, Blending.One]
+}))
+{
+    @shaderProp("uEraserSmooth", "vec2")
+    eraserSize: vec2 = vec2(0.93, 1.0);
+
+    @shaderProp("uEraserFloor", "float")
+    eraserFloor = 0;
+}
+
 const MistAccumulate = SimpleTexturedMaterial(new Shader(defaultVert, defaultFrag, {
     blend: [Blending.One, Blending.One]
+}));
+
+/** 雾 mask 基底材质：mist → alpha（替换写入；×uColor.a 强度） */
+const MistMaskBase = SimpleTexturedMaterial(new Shader(defaultVert, mistMaskFrag, {
+    blend: [Blending.One, Blending.Zero]
 }));
 
 
@@ -377,6 +490,17 @@ export interface RenderOptions
     canvas: HTMLCanvasElement;
     width: number;
     height: number;
+    /**
+     * 可选折射源（TexImageSource 或 URL）：提供时水珠折射采样其模糊版本
+     * （原版行为）；不提供时水珠退化为着色玻璃感，渲染层照常工作。
+     */
+    background: TextureData | string;
+    /**
+     * Background blur steps used for raindrop refract image.
+     * Value should be integer from 0 to log2(backgroundSize).
+     * Recommend 3 or 4
+     */
+    backgroundBlurSteps: number;
     /**
      * Enable blurry mist effect
      */
@@ -410,6 +534,22 @@ export interface RenderOptions
      */
     smoothRaindrop: [number, number];
     /**
+     * 水珠不透明度（0..1，1=完全遮住背后内容）。rgb 仍是完整折射色，只改 alpha：
+     * <1 时水珠按比例与背后内容混合，观感更通透（透明层叠加场景下用来减轻"贴片感"）。
+     * Recommend (0.7..1)
+     */
+    dropOpacity: number;
+    /**
+     * Refract uv scale of minimal raindrop.
+     * Recommend in range (0.2, 0.6)
+     */
+    refractBase: number,
+    /**
+     * Refract uv scaled by raindrop size.
+     * Rocommend in range (0.4, 0.8)
+     */
+    refractScale: number,
+    /**
      * Describe how raindrops are composed.
      * 
      * - `smoother` compose raindrops normal with 'exclusion' blend mode
@@ -442,6 +582,12 @@ export interface RenderOptions
      */
     raindropEraserSize: [number, number];
     /**
+     * 雾擦除残留下限（0..1）。0 = 擦到 0（原版行为：核心处雾归零）。
+     * >0 时被擦处收敛到该值，水痕/水珠内部会保留这一段雾，不会"擦得干干净净"。
+     * Recommend (0.1..0.3)
+     */
+    mistEraseFloor: number;
+    /**
      * Specular light clor.
      * Recommend disable it with [0, 0, 0] :)
      */
@@ -466,15 +612,27 @@ export class RaindropRenderer
     options: RenderOptions;
 
     private raindropTex: Texture2D = null as any;
+    /** 可选折射源（原始图 / cover 缩放后 / 模糊链输出）；无源时为空，水珠退化为着色 */
+    private originalBackground: Texture2D = null as any;
+    private background: RenderTexture;
+    private blurryBackground: RenderTexture;
+    /** 无折射源时 compose 的 1×1 黑占位纹理 */
+    private fallbackBackground: Texture2D = new Texture2D(1, 1);
     private raindropComposeTex: RenderTexture;
     private dropletTexture: RenderTexture;
     private mistTexture: RenderTexture;
+    /** 雾 mask 降采样读取目标（RGBA8，供 CSS mask；尺寸固定，CSS 端拉伸） */
+    private mistMaskRT: RenderTexture;
+    private mistMaskPixels = new Uint8Array(MIST_MASK_W * MIST_MASK_H * 4);
 
     private matrlCompose = new FinalCompose();
     private matrlRaindrop = new RaindropMaterial();
     private matrlDroplet = new DropletMaterial();
     private matrlErase = new RaindropErase();
+    private matrlEraseFloor = new MistEraseFloor();
     private matrlMist = new MistAccumulate();
+    private matrlMistMask = new MistMaskBase();
+    private blurRenderer: BlurRenderer;
 
     private projectionMatrix: mat4;
     private mesh = MeshBuilder.quad();
@@ -496,6 +654,11 @@ export class RaindropRenderer
         this.raindropComposeTex = new RenderTexture(options.width, options.height, false);
         this.dropletTexture = new RenderTexture(options.width, options.height, false);
         this.mistTexture = new RenderTexture(options.width, options.height, false, TextureFormat.R16F);
+        this.mistMaskRT = new RenderTexture(MIST_MASK_W, MIST_MASK_H, false);
+        this.background = new RenderTexture(options.width, options.height, false);
+        this.blurryBackground = new RenderTexture(options.width, options.height, false);
+
+        this.blurRenderer = new BlurRenderer(this.renderer);
 
         this.renderer.setViewProjection(mat4.identity(), this.projectionMatrix);
     }
@@ -505,10 +668,55 @@ export class RaindropRenderer
         // TextureImporter.buffer 只接受 ArrayBuffer 且内部 Image 无 onerror，
         // Vite 会把 png import 成 URL 字符串，解码失败时 Promise 永久挂起拖死 start()；
         // 改用自带 onerror 的 Image 解码
-        this.raindropTex = await loadRaindropTexture(raindropTexture);
+        this.raindropTex = await loadRaindropTexture(raindropTexture, this.renderer.gl);
 
         this.matrlRaindrop.texture = this.raindropTex;
         this.matrlDroplet.texture = this.raindropTex;
+
+        if (this.options.background)
+            await this.reloadBackground();
+    }
+    async reloadBackground()
+    {
+        this.originalBackground?.destroy();
+        if (!this.options.background)
+        {
+            // 无折射源：清空，compose 回退 1×1 黑占位（水珠退化为着色）
+            this.originalBackground = null as any;
+            return;
+        }
+        if (typeof (this.options.background) === "string")
+        {
+            this.originalBackground = await TextureImporter
+                .url(this.options.background)
+                .then(t => t.tex2d({ wrapMpde: WrapMode.Clamp }));
+
+            this.originalBackground.wrapMode = WrapMode.Clamp;
+            this.originalBackground.updateParameters();
+        }
+        else
+        {
+            // 直接 texImage2D 上传（见 uploadTexImageDirect 注释）；wrapMode 顺序与原版一致
+            const source = this.options.background;
+            const w = source.naturalWidth || source.width;
+            const h = source.naturalHeight || source.height;
+            this.originalBackground = new Texture2D(w, h);
+            this.originalBackground.wrapMode = WrapMode.Clamp;
+            uploadTexImageDirect(this.renderer.gl, this.originalBackground, source);
+            this.originalBackground.updateParameters();
+        }
+        const [srcRect, dstRect] = Utils.imageResize(this.originalBackground.size, this.background.size, Utils.ImageSizing.Cover);
+        this.renderer.blit(this.originalBackground, this.background, this.renderer.assets.materials.blitCopy, srcRect, dstRect);
+        this.background.generateMipmap();
+
+        this.blurBackground();
+    }
+    /** 折射源模糊链（原版非雾分支：N 级降/升采样 → blurryBackground） */
+    private blurBackground()
+    {
+        if (!this.originalBackground)
+            return;
+        this.blurRenderer.blur(this.background, this.options.backgroundBlurSteps, this.blurryBackground);
     }
     resize()
     {
@@ -519,6 +727,60 @@ export class RaindropRenderer
         this.raindropComposeTex.resize(this.options.width, this.options.height);
         this.dropletTexture.resize(this.options.width, this.options.height);
         this.mistTexture.resize(this.options.width, this.options.height);
+        this.background.resize(this.options.width, this.options.height);
+        this.blurryBackground.resize(this.options.width, this.options.height);
+        if (this.originalBackground)
+        {
+            const [srcRect, dstRect] = Utils.imageResize(this.originalBackground.size, this.background.size, Utils.ImageSizing.Cover);
+            this.renderer.blit(this.originalBackground, this.background, this.renderer.assets.materials.blitCopy, srcRect, dstRect);
+            this.background.generateMipmap();
+
+            this.blurBackground();
+        }
+    }
+
+    /**
+     * 合成最终雾 mask 并读入 2D canvas（160×90，rgb=白、alpha=雾×(1-水珠)×alphaScale），
+     * 宿主用它生成 dataURL 作为 CSS backdrop-filter 层的 mask-image——
+     * 雾处磨砂模糊、滑动水珠与其轨迹处为清晰水痕；凝结小珠不挖孔
+     * （它们由 GL 层画成雾上的折射水珠）。行序翻转为 CSS 坐标（readPixels 自底向上）。
+     * 用已验证的原语 blit 串联合成（多纹理自定义材质在 zogra 上绑定异常，弃用）。
+     */
+    readMistMask(target: HTMLCanvasElement, alphaScale: number)
+    {
+        // 1) 雾 → alpha 基底
+        this.matrlMistMask.color = new Color(1, 1, 1, alphaScale);
+        this.renderer.blit(this.mistTexture, this.mistMaskRT, this.matrlMistMask);
+        // 2) 水珠（及其滑动轨迹）按 alpha 挖孔（与擦除 pass 同款 RaindropErase）；
+        //    再补回 mistEraseFloor 的余雾，水珠处不会变成一块完全清晰的磨砂
+        this.matrlErase.eraserSize = vec2(...this.options.raindropEraserSize);
+        this.renderer.blit(this.raindropComposeTex, this.mistMaskRT, this.matrlErase);
+        this.restoreEraseFloor(this.mistMaskRT);
+        this.renderer.setRenderTarget(this.mistMaskRT);
+        const glc = this.renderer.gl;
+        glc.readPixels(0, 0, MIST_MASK_W, MIST_MASK_H, glc.RGBA, glc.UNSIGNED_BYTE, this.mistMaskPixels);
+        this.renderer.setRenderTarget(RenderTarget.CanvasTarget);
+        const ctx = target.getContext("2d");
+        if (!ctx)
+            return;
+        const imageData = ctx.createImageData(MIST_MASK_W, MIST_MASK_H);
+        const data = imageData.data;
+        const px = this.mistMaskPixels;
+        for (let y = 0; y < MIST_MASK_H; y++)
+        {
+            const src = (MIST_MASK_H - 1 - y) * MIST_MASK_W * 4;
+            const dst = y * MIST_MASK_W * 4;
+            for (let x = 0; x < MIST_MASK_W; x++)
+            {
+                const s = src + x * 4 + 3;
+                const d = dst + x * 4;
+                data[d] = 255;
+                data[d + 1] = 255;
+                data[d + 2] = 255;
+                data[d + 3] = px[s];
+            }
+        }
+        ctx.putImageData(imageData, 0, 0);
     }
     render(raindrops: RainDrop[], time: Time)
     {
@@ -531,10 +793,13 @@ export class RaindropRenderer
         this.renderer.clear(Color.black.transparent());
 
         this.matrlCompose.color = new Color(...this.options.mistColor);
+        this.matrlCompose.background = this.originalBackground ? this.blurryBackground : this.fallbackBackground;
+        this.matrlCompose.refractParams = vec2(this.options.refractBase, this.options.refractScale);
         this.matrlCompose.raindropTex = this.raindropComposeTex;
         this.matrlCompose.dropletTex = this.dropletTexture;
         this.matrlCompose.mistTex = this.mistTexture;
         this.matrlCompose.smoothRaindrop = vec2(...this.options.smoothRaindrop);
+        this.matrlCompose.dropOpacity = this.options.dropOpacity;
         this.matrlCompose.lightPos = vec4(...this.options.raindropLightPos);
         this.matrlCompose.diffuseLight = new Color(...this.options.raindropDiffuseLight, this.options.raindropShadowOffset);
         this.matrlCompose.specularParams = vec4(...this.options.raindropSpecularLight, this.options.raindropSpecularShininess);
@@ -584,9 +849,27 @@ export class RaindropRenderer
         }
         this.renderer.drawMeshInstance(this.mesh, this.raindropBuffer, this.matrlRaindrop, raindrops.length);
         this.matrlErase.eraserSize = vec2(...this.options.raindropEraserSize);
+        // 凝结层要彻底扫掉（残留会在原地永久留下小珠印），故不补下限
         this.renderer.blit(this.raindropComposeTex, this.dropletTexture, this.matrlErase);
         if (this.options.mist)
+        {
             this.renderer.blit(this.raindropComposeTex, this.mistTexture, this.matrlErase);
+            this.restoreEraseFloor(this.mistTexture);
+        }
+    }
+
+    /**
+     * 雾擦除的残留下限补偿：紧跟在 RaindropErase 之后再加性写入 floor*a，
+     * 使被擦处收敛到 floor 而不是 0（floor=0 时直接跳过，行为与上游一致）。
+     */
+    private restoreEraseFloor(target: RenderTexture)
+    {
+        const floor = this.options.mistEraseFloor;
+        if (!(floor > 0))
+            return;
+        this.matrlEraseFloor.eraserSize = vec2(...this.options.raindropEraserSize);
+        this.matrlEraseFloor.eraserFloor = floor;
+        this.renderer.blit(this.raindropComposeTex, target, this.matrlEraseFloor);
     }
 
     private drawDroplet(time: Time)

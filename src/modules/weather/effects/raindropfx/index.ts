@@ -1,7 +1,7 @@
 // @ts-nocheck -- vendored third-party source (raindrop-fx MIT)，不做严格类型检查
 // zogra 的装饰器依赖 reflect-metadata 全局垫片，必须最先加载
 import 'reflect-metadata';
-import { Rect, vec2 } from "@sardinefish/zogra-renderer";
+import { Rect, TextureData, vec2 } from "@sardinefish/zogra-renderer";
 import { RaindropRenderer, RenderOptions } from "./renderer";
 import { RaindropSimulator, SimulatorOptions } from "./simulator";
 import { Time } from "./utils";
@@ -25,11 +25,14 @@ class RaindropFX
             // Simulator options
             spawnInterval: [0.1, 0.1],
             spawnSize: [60, 100],
+            spawnTopMargin: 0,
+            trailMinMass: 1000,
             spawnLimit: 2000,
             viewport: new Rect(vec2.zero(), vec2(canvas.width, canvas.height)),
             canvas: canvas,
             width: canvas.width,
             height: canvas.height,
+            background: "",
             gravity: 2400,
             slipRate: 0,
             motionInterval: [0.1, 0.4],
@@ -45,12 +48,17 @@ class RaindropFX
             xShifting: [0, 0.1],
 
             // Rendering options
+            backgroundBlurSteps: 3,
             mist: true,
             mistColor: [0.01, 0.01, 0.01, 1],
             mistTime: 10,
             dropletsPerSeconds: 500,
             dropletSize: [10, 30],
             smoothRaindrop: [0.96, 0.99],
+            dropOpacity: 0.8,
+            mistEraseFloor: 0,
+            refractBase: 0.4,
+            refractScale: 0.6,
             raindropCompose: "smoother",
             raindropLightPos: [-1, 1, 2, 0],
             raindropDiffuseLight: [0.2, 0.2, 0.2],
@@ -102,6 +110,13 @@ class RaindropFX
         // 碰撞网格尺寸取决于 viewport 与 spawnSize，宿主尺寸变化后需要重建
         this.simulator.resize();
         this.renderer.resize();
+    }
+
+    /** 设置可选折射源（TexImageSource/URL）；不设置时水珠为着色降级形态 */
+    async setBackground(background: string | TextureData)
+    {
+        this.renderer.options.background = background;
+        await this.renderer.reloadBackground();
     }
 
     private update(time: Time)

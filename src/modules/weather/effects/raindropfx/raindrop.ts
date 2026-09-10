@@ -101,7 +101,10 @@ export class RainDrop
     split()
     {
         // return;
-        if (this.mass < 1000)
+        // 上游是硬编码 1000，隐含假设"生成尺寸≈60~100"（mass 3600+）。
+        // 本项目生成尺寸按宿主缩放，小画布上 mass 只有几百，硬编码门槛会让拖尾珠
+        // 永远不生成（卡片尺寸实测 0 颗）——水渍感也就没了。故改为按宿主推出的阈值。
+        if (this.mass < this.simulator.options.trailMinMass)
             return;
         let size = this.size.x * randomRange(...this.simulator.options.trailDropSize);
         const pos = plus(vec2(randomRange(-5, 5), this.size.y / 4), this.pos);

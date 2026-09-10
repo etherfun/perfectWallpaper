@@ -18,7 +18,9 @@ import {
 import {
     getRaindropFxFailureReason,
     getRaindropFxSimulatorProbe,
+    getRaindropFxTargetRect,
     isRaindropFxGlActive,
+    setRaindropFxBackgroundImage,
     updateRaindropFx,
 } from '@/modules/weather/effects/raindropFxAdapter';
 
@@ -423,6 +425,8 @@ function init(): void {
                 setWeatherFxTarget('fullscreen', null);
             }
             syncGlWindowRain();
+            // 画布矩形变了（卡片 ↔ 全屏），折射裁切必须跟着重算，否则折射内容错位
+            paintBg();
         });
     });
     stopBtn?.addEventListener('click', () => {
@@ -431,37 +435,59 @@ function init(): void {
         stopBtn.textContent = state.running ? '⏸ 暂停特效' : '▶ 恢复特效';
     });
 
-    // 2D 引擎折射源：优先用背景图片（cover 铺满），加载失败回退渐变。
-    // GL 雨滴层是透明独立层，不采样背景
+    // 折射源：优先用背景图片（cover 铺满，接近实拍玻璃观感），加载失败回退渐变。
+    // 同时喂 2D 引擎与 GL 水珠层（GL 为可选折射源，不作为启动条件）
     const bgSource = document.createElement('canvas');
+    const bgCrop = document.createElement('canvas');
     let bgImage: HTMLImageElement | null = null;
     const paintBg = (): void => {
-        bgSource.width = window.innerWidth;
-        bgSource.height = window.innerHeight;
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        // ① 2D 引擎按"整视口 cover"语义使用，保持视口尺寸原图
+        bgSource.width = vw;
+        bgSource.height = vh;
         const bctx = bgSource.getContext('2d');
-        if (!bctx) return;
-        if (bgImage && bgImage.naturalWidth > 0) {
-            const scale = Math.max(
-                bgSource.width / bgImage.naturalWidth,
-                bgSource.height / bgImage.naturalHeight
-            );
+        if (bctx && bgImage && bgImage.naturalWidth > 0) {
+            const scale = Math.max(vw / bgImage.naturalWidth, vh / bgImage.naturalHeight);
             const dw = bgImage.naturalWidth * scale;
             const dh = bgImage.naturalHeight * scale;
-            bctx.drawImage(bgImage, (bgSource.width - dw) / 2, (bgSource.height - dh) / 2, dw, dh);
-        } else {
-            const g = bctx.createLinearGradient(0, 0, 0, bgSource.height);
+            bctx.drawImage(bgImage, (vw - dw) / 2, (vh - dh) / 2, dw, dh);
+        } else if (bctx) {
+            const g = bctx.createLinearGradient(0, 0, 0, vh);
             g.addColorStop(0, '#23324e');
             g.addColorStop(0.45, '#4a628a');
             g.addColorStop(0.8, '#87a4c4');
             g.addColorStop(1, '#b8c9dc');
             bctx.fillStyle = g;
-            bctx.fillRect(0, 0, bgSource.width, bgSource.height);
+            bctx.fillRect(0, 0, vw, vh);
         }
-        setWeatherFxRefractionSource({
-            image: bgSource,
-            width: bgSource.width,
-            height: bgSource.height,
-        });
+        setWeatherFxRefractionSource({ image: bgSource, width: bgSource.width, height: bgSource.height });
+
+        // ② GL 层：必须裁出"画布矩形在壁纸上的那一块"，否则面板模式下折射的是
+        //    "整图压进卡片"，与卡片背后的壁纸完全错位（真实路径见 refraction.ts）。
+        const target = getRaindropFxTargetRect()
+            ?? { left: 0, top: 0, width: vw, height: vh };
+        const cw = Math.max(2, Math.round(target.width));
+        const ch = Math.max(2, Math.round(target.height));
+        bgCrop.width = cw;
+        bgCrop.height = ch;
+        const cctx = bgCrop.getContext('2d');
+        if (!cctx) return;
+        if (bgImage && bgImage.naturalWidth > 0) {
+            const iw = bgImage.naturalWidth;
+            const ih = bgImage.naturalHeight;
+            const s = Math.max(vw / iw, vh / ih);
+            const offX = (vw - iw * s) / 2;
+            const offY = (vh - ih * s) / 2;
+            cctx.drawImage(
+                bgImage,
+                (target.left - offX) / s, (target.top - offY) / s, target.width / s, target.height / s,
+                0, 0, cw, ch
+            );
+        } else {
+            cctx.drawImage(bgSource, 0, 0, bgSource.width, bgSource.height, 0, 0, cw, ch);
+        }
+        setRaindropFxBackgroundImage(bgCrop);
     };
     const bgImg = new Image();
     bgImg.onload = () => {

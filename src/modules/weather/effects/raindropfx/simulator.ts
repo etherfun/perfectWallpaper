@@ -17,6 +17,11 @@ export interface SimulatorOptions
      */
     spawnSize: [number, number];
     /**
+     * 生成区向上扩出的高度比例（× 视口高度）。0 = 只在可视区内生成（原版行为）。
+     * 0.25 = 水珠还能从屏幕上缘之外（约 1/4 屏高处）开始生成并滑入画面。
+     */
+    spawnTopMargin: number;
+    /**
      * Maximal amount of spawned raindrops.
      * Recommend less than 2000
      */
@@ -71,7 +76,14 @@ export interface SimulatorOptions
      */
     velocitySpread: number;
     /**
+     * 滑落珠 shedding 拖尾珠所需的最小质量（上游硬编码 1000）。生成尺寸按宿主缩放时
+     * 必须一起缩放，否则小画布上永远掉不出拖尾珠。
+     */
+    trailMinMass: number;
+    /**
      * Mass lose per second. Recommend in range (10..30)
+     * 注意：这是"质量/秒"，而质量 ∝ 尺寸²，所以生成尺寸按宿主缩放时它必须按**比例平方**缩放，
+     * 否则小画布上的水珠/拖尾珠寿命会短到看不见。
      */
     evaporate: number;
     /**
@@ -184,6 +196,8 @@ export class RaindropSimulator
                 this.raindrops[i].grid?.delete(this.raindrops[i]);
                 this.raindrops[i] = this.raindrops[this.raindrops.length - 1];
                 this.raindrops.length--;
+                // 换入的是末尾元素，需要重新检查该下标；否则它会漏检一帧（已消亡的还会被多渲染一帧）
+                i--;
             }
         }
     }
@@ -257,6 +271,8 @@ export class RaindropSimulator
                             {
                                 other.merge(raindrop);
                                 raindrop.destroied = true;
+                                // 本体已被吸收：继续扫描会把它再并进第二颗水珠，质量被重复累加
+                                break;
                             }
                         }
                     }

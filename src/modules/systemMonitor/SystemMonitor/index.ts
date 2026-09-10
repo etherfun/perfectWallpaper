@@ -51,6 +51,9 @@ export class SystemMonitor
     gpuVramHistory: number[] = [];
     networkRxHistory: number[] = [];
     networkTxHistory: number[] = [];
+    /** 卡片模式专用：rows 写百分比、cards 写 Bps，单位不同不能共用缓冲 */
+    cardNetworkRxHistory: number[] = [];
+    cardNetworkTxHistory: number[] = [];
     /** Per-disk usage history, keyed by disk index */
     diskHistories: Map<number, number[]> = new Map();
     /** Per-disk read rate history (bytes/s), keyed by disk index */
@@ -211,8 +214,8 @@ export class SystemMonitor
 
         const rx = data.network.rx ?? 0;
         const tx = data.network.tx ?? 0;
-        pushHistory(this.networkRxHistory, rx);
-        pushHistory(this.networkTxHistory, tx);
+        pushHistory(this.cardNetworkRxHistory, rx);
+        pushHistory(this.cardNetworkTxHistory, tx);
 
         // Build card render data
         const renderData: CardRenderData = {
@@ -222,8 +225,8 @@ export class SystemMonitor
             network: buildNetworkCard(
                 data.network,
                 this.config,
-                this.networkRxHistory,
-                this.networkTxHistory
+                this.cardNetworkRxHistory,
+                this.cardNetworkTxHistory
             ),
             disks: buildDiskCards(data.disks.drives, this.config, this),
         };

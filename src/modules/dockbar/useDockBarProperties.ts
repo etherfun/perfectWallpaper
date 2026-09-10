@@ -1,7 +1,6 @@
 import { getDockBar, initDockBar } from '@/modules/dockbar';
 import { useConfigStore } from '@/stores/config';
 import { applyGlass, buildAcrylicShadow } from '@/tokens/glass.tokens';
-import { elements } from '@/utils/elementManager';
 
 import { WallpaperProperties } from '../../types/types';
 import { logInitComplete } from '../../utils/helpers';

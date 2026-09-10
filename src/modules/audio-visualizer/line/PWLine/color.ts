@@ -7,7 +7,6 @@
 import { rt, state } from './state';
 
 const HUE_KEYS = ['hue1', 'hue2', 'hue3', 'hue4', 'hue5', 'hue6', 'hue7', 'hue8', 'hue9', 'hue10'] as const;
-type HueKey = (typeof HUE_KEYS)[number];
 
 /**
  * Set the canvas context style based on color mode

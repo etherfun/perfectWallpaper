@@ -1,7 +1,6 @@
 ﻿import { getSystemMonitor, initSystemMonitor, updateConfig } from '@/modules/systemMonitor';
 import { useConfigStore } from '@/stores/config';
 import { applyGlass, buildAcrylicShadow } from '@/tokens/glass.tokens';
-import { elements } from '@/utils/elementManager';
 import { debugLogger } from '@/utils/logger';
 
 import { WallpaperProperties } from '../../types/types';

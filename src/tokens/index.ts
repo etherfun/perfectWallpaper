@@ -1,2 +1,2 @@
-export * from './visibility.tokens';
 export * from './glass.tokens';
+export * from './visibility.tokens';

@@ -1,9 +1,9 @@
 import { ChangeAudioModel, ChangeVideoModel, updateMusicPlaylist } from '@/modules/core/video';
 import { applyBackgroundStyle, changeBackground, shouldShow, TransitionSwith } from '@/modules/slide';
 import { useConfigStore } from '@/stores/config';
-import { WallpaperProperties } from '@/types/types';
-import { applyGlass, applyPictureInfoTokens, buildAcrylicShadow } from '@/tokens/glass.tokens';
+import { applyGlass, buildAcrylicShadow } from '@/tokens/glass.tokens';
 import { applyVisibility } from '@/tokens/visibility.tokens';
+import { WallpaperProperties } from '@/types/types';
 import { parseColorString } from '@/utils/color';
 import { registerDeferred } from '@/utils/deferredScheduler';
 import { setShowWidth, syncElementHeightToCssVar } from '@/utils/dom';

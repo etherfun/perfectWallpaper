@@ -14,8 +14,8 @@
 
 import { useConfigStore } from '@/stores/config';
 import type { WallpaperProperties } from '@/types/types';
-import { debugLogger } from '@/utils/logger';
 import { parseFontFamilyList } from '@/utils/fonts';
+import { debugLogger } from '@/utils/logger';
 
 /** 覆盖层文字默认内容（与 index.html 静态内容一致） */
 const DEFAULT_LOADING_TEXT = '完美壁纸';

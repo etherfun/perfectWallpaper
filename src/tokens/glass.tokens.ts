@@ -41,7 +41,6 @@ let globalOverride: GlassTokens | null = null;
 const componentTokenCache = new Map<string, GlassTokens>();
 
 export function applyGlass(prefix: string, tokens: GlassTokens): void {
-    const body = document.body.style;
     // 背景阴影独立于全局亚克力覆盖：即使覆盖生效也即时落盘，
     // 保证各组件自己的阴影设置在覆盖开启期间仍可即时预览
     if (tokens.boxShadow !== undefined) {

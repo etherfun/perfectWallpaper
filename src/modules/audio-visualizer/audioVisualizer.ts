@@ -105,27 +105,6 @@ function spatialSmooth(data: number[], windowSize: number, output: number[]): nu
     return output;
 }
 
-/**
- * 对数组应用时序平滑（指数移动平均）
- * 基于上一帧数据平滑过渡，避免突变
- */
-function temporalSmooth(
-    data: number[],
-    prevData: number[] | null,
-    smoothFactor: number,
-    output: number[]
-): number[] {
-    if (!prevData || prevData.length !== data.length) {
-        return data;
-    }
-
-    for (let i = 0; i < data.length; i++) {
-        const prev = prevData[i] ?? 0;
-        // 指数移动平均：new = old * factor + prev * (1 - factor)
-        output[i] = (data[i] ?? 0) * smoothFactor + prev * (1 - smoothFactor);
-    }
-    return output;
-}
 
 /**
  * 帧间响应 + 增益（原地操作）

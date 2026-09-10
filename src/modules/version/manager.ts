@@ -12,11 +12,7 @@
 import { globalT, i18n } from '@/utils/i18n';
 import { escapeHtml } from '@/utils/string';
 
-import {
-    getVersionHistoryPromise,
-    versionConfig,
-    type VersionHistoryEntry,
-} from './config';
+import { getVersionHistoryPromise, versionConfig, type VersionHistoryEntry } from './config';
 import { buildGithubImageUrl } from './imageSource';
 import { SimpleMarkdown } from './simple-markdown';
 import { useVersionStore, type VersionListItem } from './store';
@@ -771,11 +767,7 @@ export class versionManager {
         if (cfg.enabled && info.imageOriginal && (info.imageOriginal as string).trim() !== '') {
             return info.imageOriginal as string;
         }
-        if (
-            cfg.enabled &&
-            info.image &&
-            (info.image as string).trim() !== ''
-        ) {
+        if (cfg.enabled && info.image && (info.image as string).trim() !== '') {
             return buildGithubImageUrl(info.image as string, cfg.baseUrl);
         }
         return (info.image as string) || '';

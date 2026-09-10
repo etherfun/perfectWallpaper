@@ -71,8 +71,7 @@ export function useFluidEffectProperties(
 
     // 暗化
     if (properties.fluidEffect_DarkOverlayStrength) {
-        patch.fluid_effect_dark_overlay_strength =
-            properties.fluidEffect_DarkOverlayStrength.value;
+        patch.fluid_effect_dark_overlay_strength = properties.fluidEffect_DarkOverlayStrength.value;
         const bodyElement = elements.body;
         if (bodyElement) {
             bodyElement.style.setProperty(

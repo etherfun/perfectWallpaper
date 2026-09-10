@@ -9,8 +9,12 @@ import { elements } from '../../utils/elementManager';
 import { debugLogger } from '../../utils/logger';
 import { backgroundLayers } from '../slide/types';
 
-function cfg() { return useConfigStore(); }
-function rt() { return useRuntimeStore(); }
+function cfg() {
+    return useConfigStore();
+}
+function rt() {
+    return useRuntimeStore();
+}
 
 // 单条定时链管理
 /** RGB 刷新调度用的 setTimeout id（非 rAF；历史命名误导过维护者） */
@@ -48,7 +52,8 @@ export function resumeRGB(): void {
 }
 
 function getEncodedCanvasImageData(canvas: HTMLCanvasElement): string {
-    if (_rgbCanvasCtx === undefined) _rgbCanvasCtx = canvas.getContext('2d', { willReadFrequently: true });
+    if (_rgbCanvasCtx === undefined)
+        _rgbCanvasCtx = canvas.getContext('2d', { willReadFrequently: true });
     const ctx = _rgbCanvasCtx;
     if (!ctx) return '';
     const imageData = ctx.getImageData(0, 0, 100, 20);
@@ -67,9 +72,10 @@ function getEncodedCanvasImageData(canvas: HTMLCanvasElement): string {
             _rgbChunkBuf[i] = _rgbColorArray[off + i] ?? 0;
         }
         // 整块直接复用缓冲，仅最后不满一块时临时切片
-        out += n === ENCODE_CHUNK
-            ? String.fromCharCode.apply(null, _rgbChunkBuf as unknown as number[])
-            : String.fromCharCode.apply(null, _rgbChunkBuf.slice(0, n) as unknown as number[]);
+        out +=
+            n === ENCODE_CHUNK
+                ? String.fromCharCode.apply(null, _rgbChunkBuf as unknown as number[])
+                : String.fromCharCode.apply(null, _rgbChunkBuf.slice(0, n) as unknown as number[]);
     }
     return out;
 }
@@ -118,12 +124,18 @@ export function background2canvas(src?: string | null, videoORimages?: boolean):
         }
         const smoothed = window.smoothedAudioArray;
         for (let i = 0; i < barCount; i++) {
-            const raw = i < audioLeft.length ? (audioLeft[i] ?? 0) : (audioRight[i - audioLeft.length] ?? 0);
+            const raw =
+                i < audioLeft.length
+                    ? (audioLeft[i] ?? 0)
+                    : (audioRight[i - audioLeft.length] ?? 0);
             smoothed[i] = (smoothed[i] ?? 0) + (raw - (smoothed[i] ?? 0)) * 0.1;
         }
 
         for (let i = 0; i < barCount; i++) {
-            const height = Math.min(bg!.height * Math.min(smoothed[i] ?? 0, 1) * scaleFactor, bg!.height);
+            const height = Math.min(
+                bg!.height * Math.min(smoothed[i] ?? 0, 1) * scaleFactor,
+                bg!.height
+            );
             const x = barWidth * i;
             ctx.fillStyle = rainbow ? hslFill(i * hueStep + time) : solidFill;
             ctx.fillRect(x, bg!.height - height, barWidth, height);
@@ -136,7 +148,10 @@ export function background2canvas(src?: string | null, videoORimages?: boolean):
         const r = rt();
         const ctx = rgbbg as CanvasRenderingContext2D;
         const sakuraRGB = c.sakura_rgb;
-        const sakurause = sakuraRGB && sakura.width === window.screen.width && sakura.height === window.screen.height;
+        const sakurause =
+            sakuraRGB &&
+            sakura.width === window.screen.width &&
+            sakura.height === window.screen.height;
         const opacitySaRGB = c.opacity_sa_rgb ?? 1;
         const particlesRGB = c.particles_rgb;
         const audiobarRGB = c.audiobar_rgb;
@@ -146,13 +161,16 @@ export function background2canvas(src?: string | null, videoORimages?: boolean):
         ctx.globalAlpha = opacitySaRGB;
         if (sakurause) ctx.drawImage(sakura, 0, 0, sakura.width, sakura.height, 0, 0, 100, 20);
         ctx.globalAlpha = 1;
-        if (particlesRGB && particles) ctx.drawImage(particles, 0, 0, particles.width, particles.height, 0, 0, 100, 20);
+        if (particlesRGB && particles)
+            ctx.drawImage(particles, 0, 0, particles.width, particles.height, 0, 0, 100, 20);
 
         // 统一音频柱绘制（消除两套几乎相同的分支）
         let fillFallback = false;
         if (audiobarRGB && hasAudio) drawAudioBars(ctx);
 
-        const hasBgImage = backgroundActive && (c.wallpaper_mode === 3 || (globalCachedSrc && globalCachedImg?.complete));
+        const hasBgImage =
+            backgroundActive &&
+            (c.wallpaper_mode === 3 || (globalCachedSrc && globalCachedImg?.complete));
         if (c.rgb_show && !hasBgImage && !sakurause && !particlesRGB && !hasAudio) {
             ctx.fillStyle = `hsl(${(time * 5) % 360}, 80%, 40%)`;
             ctx.fillRect(0, 0, 100, 20);
@@ -163,15 +181,21 @@ export function background2canvas(src?: string | null, videoORimages?: boolean):
         ctx.restore();
 
         // 静态帧跳过 LED 重编码：纯背景图内容不变时无需重发设备数据
-        const isDynamicFrame = videoActive || (audiobarRGB && hasAudio) || !!sakurause || !!particlesRGB || fillFallback;
+        const isDynamicFrame =
+            videoActive ||
+            (audiobarRGB && hasAudio) ||
+            !!sakurause ||
+            !!particlesRGB ||
+            fillFallback;
         if (isDynamicFrame) {
             if (bg) startRGBInternal(bg);
             lastStaticKey = null;
         } else {
             // 静态键包含图片加载状态：图片从加载中变为完成时必须重编码
-            const staticKey = backgroundActive && !videoActive
-                ? `${globalCachedSrc ?? ''}:${globalCachedImg?.complete ? 1 : 0}`
-                : '';
+            const staticKey =
+                backgroundActive && !videoActive
+                    ? `${globalCachedSrc ?? ''}:${globalCachedImg?.complete ? 1 : 0}`
+                    : '';
             if (staticKey !== lastStaticKey) {
                 if (bg) startRGBInternal(bg);
                 lastStaticKey = staticKey;
@@ -180,7 +204,10 @@ export function background2canvas(src?: string | null, videoORimages?: boolean):
 
         // 修复空转：任一有效源才继续调度，避免 `|| true` 导致无源空刷新
         const shouldContinue = Boolean(
-            c.wallpaper_settings?.ledPlugin && !c.nextphoto && !c.paused && c.rgb_show &&
+            c.wallpaper_settings?.ledPlugin &&
+            !c.nextphoto &&
+            !c.paused &&
+            c.rgb_show &&
             (c.wallpaper_mode === 3 || backgroundActive || sakurause || particlesRGB || hasAudio)
         );
         if (shouldContinue) {
@@ -201,7 +228,11 @@ export function background2canvas(src?: string | null, videoORimages?: boolean):
         let resolvedSrc: string | null = null;
         if (backgroundRGB && !isVideoMode) {
             resolvedSrc = rt().photo.currentImg;
-            if (backgroundLayers.isTransitioning && globalCachedSrc && resolvedSrc !== globalCachedSrc) {
+            if (
+                backgroundLayers.isTransitioning &&
+                globalCachedSrc &&
+                resolvedSrc !== globalCachedSrc
+            ) {
                 resolvedSrc = globalCachedSrc;
             }
         }
@@ -222,13 +253,17 @@ export function background2canvas(src?: string | null, videoORimages?: boolean):
                     globalCachedImg = new Image();
                     globalCachedImg.src = resolvedSrc;
                 }
-                if (globalCachedImg?.complete && globalCachedImg.naturalWidth > 0) ctx.drawImage(globalCachedImg, 0, 0, 100, 20);
+                if (globalCachedImg?.complete && globalCachedImg.naturalWidth > 0)
+                    ctx.drawImage(globalCachedImg, 0, 0, 100, 20);
             }
         }
 
         drawLayers(backgroundRGB, videoActive);
     }
 
-    if (currentRefreshTimerId !== null) { clearTimeout(currentRefreshTimerId); currentRefreshTimerId = null; }
+    if (currentRefreshTimerId !== null) {
+        clearTimeout(currentRefreshTimerId);
+        currentRefreshTimerId = null;
+    }
     currentRefreshTimerId = window.setTimeout(drawbackground, 0);
 }

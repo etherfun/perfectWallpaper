@@ -32,7 +32,9 @@ import { pollDataOnce, type PollOwner, startPollingLoop, stopPollingLoop } from 
  * 系统监控模块 - 显示CPU、GPU、内存等信息
  * 布局使用预置 HTML 结构，JS 只负责更新文本内容
  */
-export class SystemMonitor implements DisplayOwner, PollOwner, CpuCardHistories, GpuCardHistories, DiskCardHistories {
+export class SystemMonitor
+    implements DisplayOwner, PollOwner, CpuCardHistories, GpuCardHistories, DiskCardHistories
+{
     // Pre-built DOM elements from index.html
     refs: SystemMonitorDomRefs | null = null;
     /** Card-mode DOM refs (only set when displayStyle === 'cards') */

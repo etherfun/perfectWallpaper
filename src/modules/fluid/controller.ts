@@ -57,7 +57,7 @@ export function useFluidEffect(): FluidControllerApi {
             return;
         }
         if (enabled) {
-            const fe = ((inst ?? getOrCreateFluidEffect()) as unknown) as {
+            const fe = (inst ?? getOrCreateFluidEffect()) as unknown as {
                 fullscreenEnabled?: boolean;
                 disableFullscreen?: () => void;
             };
@@ -100,7 +100,9 @@ export function useFluidEffect(): FluidControllerApi {
 
     return {
         isEnabled: computed(() => Boolean((instance.value as FluidEffect | null)?.enabled)),
-        isFullscreen: computed(() => Boolean((instance.value as FluidEffect | null)?.fullscreenEnabled)),
+        isFullscreen: computed(() =>
+            Boolean((instance.value as FluidEffect | null)?.fullscreenEnabled)
+        ),
         enable: () => ensureInstance().enable(),
         disable: () => (instance.value as FluidEffect | null)?.disable(),
         enableFullscreen: () => ensureInstance().enableFullscreen(),

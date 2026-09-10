@@ -71,11 +71,12 @@ export const useDebugStore = defineStore('debug', () => {
     );
 
     /** 状态栏文本（原 #debug-status-info textContent） */
-    const statusText = computed(() =>
-        state.statusOverride ??
-        (state.searchText
-            ? `找到 ${filtered.value.length} 条匹配`
-            : `共 ${state.logs.length} 条`)
+    const statusText = computed(
+        () =>
+            state.statusOverride ??
+            (state.searchText
+                ? `找到 ${filtered.value.length} 条匹配`
+                : `共 ${state.logs.length} 条`)
     );
 
     /** 空状态文本（原 .debug-console-empty span，暂无日志/无匹配结果） */

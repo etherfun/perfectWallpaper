@@ -116,13 +116,16 @@ describe('Hitokoto.vue', () => {
     });
 
     test('updates rendered text after setHitokoto() is called on runtime store', async () => {
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
-            json: async () => ({
-                hitokoto: '愿你遍历山河，仍觉人间值得。',
-                from: '未知',
-                from_who: '佚名',
-            }),
-        }));
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockResolvedValue({
+                json: async () => ({
+                    hitokoto: '愿你遍历山河，仍觉人间值得。',
+                    from: '未知',
+                    from_who: '佚名',
+                }),
+            })
+        );
 
         const wrapper = mount(Hitokoto, { attachTo: document.body });
         const runtime = useRuntimeStore();

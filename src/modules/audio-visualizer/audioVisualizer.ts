@@ -4,7 +4,7 @@
  * 并在音频数据到达时触发 PWCircle 和 PWLine 的绘制
  */
 
-import { useConfigStore } from "@/stores/config";
+import { useConfigStore } from '@/stores/config';
 import { useRuntimeStore } from '@/stores/runtime';
 
 import { debugLogger } from '../../utils/logger';
@@ -94,7 +94,7 @@ function spatialSmooth(data: number[], windowSize: number, output: number[]): nu
     if (len === 0) return output;
     // 初始窗口和：[-half .. half]
     let sum = 0;
-    for (let j = -half; j <= half; j++) sum += data[(((j % len) + len) % len)] ?? 0;
+    for (let j = -half; j <= half; j++) sum += data[((j % len) + len) % len] ?? 0;
     for (let i = 0; i < len; i++) {
         output[i] = sum / count;
         // 滑动：移出 i-half，移入 i+half+1（循环索引）
@@ -104,7 +104,6 @@ function spatialSmooth(data: number[], windowSize: number, output: number[]): nu
     }
     return output;
 }
-
 
 /**
  * 帧间响应 + 增益（原地操作）
@@ -215,9 +214,7 @@ function smoothChannel(
  * 拆分为两条独立声道分别做 clamp / 接缝融合 / 空间平滑 / 时序平滑，
  * 各消费者（圆环左右半圆、直线、音频条等）可自由拼接或混合。
  */
-function smoothAudioData(
-    rawData: number[]
-): { left: number[]; right: number[] } {
+function smoothAudioData(rawData: number[]): { left: number[]; right: number[] } {
     // 预分配缓冲区原地更新：替代每帧的 2 次 slice + 2 次 new Array + 2 次 prev slice
     const leftLen = Math.min(CHANNEL_BINS, rawData.length);
     const rightLen = Math.min(CHANNEL_BINS, Math.max(0, rawData.length - CHANNEL_BINS));
@@ -249,12 +246,26 @@ function smoothAudioData(
     }
     ensureBufferSize(_respLeftBuf, leftLen);
     ensureBufferSize(_respRightBuf, rightLen);
-    applyResponseGain(_left, _respLeft, d => {
-        _respLeft = d;
-    }, responseRate, gain, _respLeftBuf);
-    applyResponseGain(_right, _respRight, d => {
-        _respRight = d;
-    }, responseRate, gain, _respRightBuf);
+    applyResponseGain(
+        _left,
+        _respLeft,
+        d => {
+            _respLeft = d;
+        },
+        responseRate,
+        gain,
+        _respLeftBuf
+    );
+    applyResponseGain(
+        _right,
+        _respRight,
+        d => {
+            _respRight = d;
+        },
+        responseRate,
+        gain,
+        _respRightBuf
+    );
 
     return { left: _left, right: _right };
 }
@@ -273,7 +284,13 @@ function validateAudioData(data: number[]): boolean {
 }
 
 import { createPoint, setCan, style1, style2, style3 } from './circle/PWCircle';
-import { PWLineCreatePoint, PWLineStyle1, PWLineStyle2, PWLineStyle3, setCTXLine } from './line/PWLine';
+import {
+    PWLineCreatePoint,
+    PWLineStyle1,
+    PWLineStyle2,
+    PWLineStyle3,
+    setCTXLine,
+} from './line/PWLine';
 import { toMono } from './mono';
 
 const config = useConfigStore();
@@ -410,10 +427,7 @@ export function renderAudioVisualization(): void {
             break;
         case 3:
             // Alice 圆环为单数组接口：拼接为 128 bin mono（与原始布局一致）
-            (runtimeStore.wallpaper as any)?.audiovisualizer(
-                'drawCanvas',
-                toMono(left, right)
-            );
+            (runtimeStore.wallpaper as any)?.audiovisualizer('drawCanvas', toMono(left, right));
             break;
     }
 }

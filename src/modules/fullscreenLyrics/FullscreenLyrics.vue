@@ -25,10 +25,7 @@
     <div id="fullscreen-lyrics" v-show="lyricsUiState.visible">
         <div class="lyrics-scroll-container">
             <!-- scrollTransform: 原 lyricsContainer style.transform 写入（滚动居中） -->
-            <div
-                id="lyrics-container"
-                :style="{ transform: lyricsUiState.scrollTransform }"
-            >
+            <div id="lyrics-container" :style="{ transform: lyricsUiState.scrollTransform }">
                 <!-- 歌词行：原 animateToNewLine 动态创建 .lyric-line，改 v-for 渲染 -->
                 <div
                     v-for="line in lyricsUiState.lines"
@@ -45,7 +42,9 @@
                                 v-for="(word, wi) in line.words"
                                 :key="wi"
                                 class="word"
-                                :class="{ active: line.active && wi === lyricsUiState.activeWordIndex }"
+                                :class="{
+                                    active: line.active && wi === lyricsUiState.activeWordIndex,
+                                }"
                                 >{{ word }}</span
                             >
                         </template>

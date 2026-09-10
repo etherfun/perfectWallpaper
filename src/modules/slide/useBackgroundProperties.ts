@@ -1,5 +1,10 @@
 import { ChangeAudioModel, ChangeVideoModel, updateMusicPlaylist } from '@/modules/core/video';
-import { applyBackgroundStyle, changeBackground, shouldShow, TransitionSwith } from '@/modules/slide';
+import {
+    applyBackgroundStyle,
+    changeBackground,
+    shouldShow,
+    TransitionSwith,
+} from '@/modules/slide';
 import { useConfigStore } from '@/stores/config';
 import { applyGlass, buildAcrylicShadow } from '@/tokens/glass.tokens';
 import { applyVisibility } from '@/tokens/visibility.tokens';
@@ -68,9 +73,7 @@ export function useBackgroundProperties(properties: WallpaperProperties, FirstLo
     }
 
     if (properties.wallpapermode) {
-        debugLogger.warn(
-            `[useBackgroundProperties] wallpapermode changed, FirstLoad=${FirstLoad}`
-        );
+        debugLogger.warn(`[useBackgroundProperties] wallpapermode changed, FirstLoad=${FirstLoad}`);
         timerManager.remove('backgroundChange');
         patch.wallpaper_mode = properties.wallpapermode.value;
         // 绔嬪嵆鍚屾鍒?store锛屼繚璇?changeBackground() 璇诲埌鏈€鏂板€?
@@ -263,7 +266,11 @@ export function useBackgroundProperties(properties: WallpaperProperties, FirstLo
     }
 
     if (properties.picturesinfo_color) {
-        const color = parseColorString(properties.picturesinfo_color.value) as [number, number, number];
+        const color = parseColorString(properties.picturesinfo_color.value) as [
+            number,
+            number,
+            number,
+        ];
         patch.pictures_info_color = color;
         elements.body.style.setProperty('--picture-info-color', color.join(', '));
     }
@@ -275,7 +282,11 @@ export function useBackgroundProperties(properties: WallpaperProperties, FirstLo
     }
 
     if (properties.picturesinfo_blurcolor) {
-        const color = parseColorString(properties.picturesinfo_blurcolor.value) as [number, number, number];
+        const color = parseColorString(properties.picturesinfo_blurcolor.value) as [
+            number,
+            number,
+            number,
+        ];
         patch.pictures_info_blurcolor = color;
         applyGlass('picture-info', { blurColor: color });
     }
@@ -287,7 +298,11 @@ export function useBackgroundProperties(properties: WallpaperProperties, FirstLo
     }
 
     if (properties.picturesinfo_yakelicolor) {
-        const color = parseColorString(properties.picturesinfo_yakelicolor.value) as [number, number, number];
+        const color = parseColorString(properties.picturesinfo_yakelicolor.value) as [
+            number,
+            number,
+            number,
+        ];
         patch.pictures_info_yakelic_color = color;
         applyGlass('picture-info', { yakeliColor: color });
     }

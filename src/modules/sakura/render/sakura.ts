@@ -15,7 +15,7 @@
  * 模块加载时自动调用 initSakura()，bundle.ts 只需 import './sakura' 即可挂载。
  */
 
-import { useConfigStore } from "@/stores/config";
+import { useConfigStore } from '@/stores/config';
 import { debugLogger } from '@/utils/logger';
 
 import { animate } from '../effect/animation';

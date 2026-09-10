@@ -47,7 +47,6 @@ describe('add0', () => {
     });
 });
 
-
 describe('isNightTime', () => {
     test('returns true when time is before sunrise', () => {
         expect(isNightTime('05:30:00', '06:00:00', '18:00:00')).toBe(true);

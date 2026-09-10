@@ -21,9 +21,9 @@ export function useDockBarProperties(properties: WallpaperProperties, FirstLoad:
     const dockbar = getDockBar();
     if (!dockbar) return;
 
-   // 如果之前 initDockBar() 时 DOM 尚未就绪（queryDomElements 返回 null），
-   // 此时尝试重新初始化。DockBar.vue 的 onMounted 也会调用 ensureInitialized，
-   // 这里作为额外保障，确保 WE 推送属性时 dockbar 可用。
+    // 如果之前 initDockBar() 时 DOM 尚未就绪（queryDomElements 返回 null），
+    // 此时尝试重新初始化。DockBar.vue 的 onMounted 也会调用 ensureInitialized，
+    // 这里作为额外保障，确保 WE 推送属性时 dockbar 可用。
     dockbar.ensureInitialized();
 
     // 启用/禁用
@@ -56,7 +56,7 @@ export function useDockBarProperties(properties: WallpaperProperties, FirstLoad:
         dockbar.updateConfig({ spacing: properties.dockbar_spacing.value });
     }
 
-   // 亚克力效果启用
+    // 亚克力效果启用
     if (properties.dockbar_yakeli_show) {
         dockbar.updateConfig({ yakeliEnabled: properties.dockbar_yakeli_show.value });
         applyGlass('dockbar', { yakeliEnabled: properties.dockbar_yakeli_show.value });
@@ -104,12 +104,12 @@ export function useDockBarProperties(properties: WallpaperProperties, FirstLoad:
         });
     }
 
-   // X轴位置
+    // X轴位置
     if (properties.dockbar_x !== undefined) {
         dockbar.updateConfig({ positionX: properties.dockbar_x.value });
     }
 
-   // Y轴位置
+    // Y轴位置
     if (properties.dockbar_y !== undefined) {
         dockbar.updateConfig({ positionY: properties.dockbar_y.value });
     }

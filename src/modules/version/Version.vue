@@ -64,11 +64,9 @@
                                     <div class="version-item-header">
                                         <div class="version-item-left">
                                             <span class="version-number">v{{ item.version }}</span>
-                                            <span
-                                                v-if="item.isCurrent"
-                                                class="current-indicator"
-                                                >{{ currentBadgeText }}</span
-                                            >
+                                            <span v-if="item.isCurrent" class="current-indicator">{{
+                                                currentBadgeText
+                                            }}</span>
                                         </div>
                                         <div class="version-item-right">
                                             <span class="version-date">{{ item.date }}</span>
@@ -84,7 +82,9 @@
                         <div class="version-detail-header">
                             <h3 id="detail-version-title">{{ versionUiState.detailTitle }}</h3>
                             <div class="version-detail-meta" id="detail-version-meta">
-                                <span class="detail-version">v{{ versionUiState.detailVersion }}</span>
+                                <span class="detail-version"
+                                    >v{{ versionUiState.detailVersion }}</span
+                                >
                                 <span class="detail-date">{{ versionUiState.detailDate }}</span>
                                 <!-- current-badge: 原 updateVersionDetail meta innerHTML 分支 -->
                                 <span
@@ -147,11 +147,7 @@
 
             <div class="modal-footer">
                 <div class="footer-left" v-if="!versionUiState.isFallback">
-                    <button
-                        class="action-btn secondary-btn"
-                        id="dont-show-btn"
-                        @click="onDontShow"
-                    >
+                    <button class="action-btn secondary-btn" id="dont-show-btn" @click="onDontShow">
                         {{ dontShowText }}
                     </button>
                 </div>

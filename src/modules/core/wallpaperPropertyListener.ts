@@ -131,31 +131,16 @@ export function createWallpaperPropertyListener(
     safeHandle(useWeatherProperties, properties, FirstLoad, 'useWeatherProperties');
     safeHandle(useHitokotoProperties, properties, FirstLoad, 'useHitokotoProperties');
     safeHandle(useCountdownProperties, properties, FirstLoad, 'useCountdownProperties');
-    safeHandle(
-        usePlayerControlProperties,
-        properties,
-        FirstLoad,
-        'usePlayerControlProperties'
-    );
+    safeHandle(usePlayerControlProperties, properties, FirstLoad, 'usePlayerControlProperties');
     safeHandle(useRGBProperties, properties, FirstLoad, 'useRGBProperties');
     safeHandle(useParticleProperties, properties, FirstLoad, 'useParticleProperties');
     safeHandle(useAudioVisualProperties, properties, FirstLoad, 'useAudioVisualProperties');
     safeHandle(useSakuraProperties, properties, FirstLoad, 'useSakuraProperties');
     safeHandle(useFluidEffectProperties, properties, FirstLoad, 'useFluidEffectProperties');
     safeHandle(useLyricsProperties, properties, FirstLoad, 'useLyricsProperties');
-    safeHandle(
-        useSystemMonitorProperties,
-        properties,
-        FirstLoad,
-        'useSystemMonitorProperties'
-    );
+    safeHandle(useSystemMonitorProperties, properties, FirstLoad, 'useSystemMonitorProperties');
     safeHandle(useDockBarProperties, properties, FirstLoad, 'useDockBarProperties');
-    safeHandle(
-        useLoadingOverlayProperties,
-        properties,
-        FirstLoad,
-        'useLoadingOverlayProperties'
-    );
+    safeHandle(useLoadingOverlayProperties, properties, FirstLoad, 'useLoadingOverlayProperties');
     // 全局亚克力覆盖需在各组件 yakeli 写入后生效，确保覆盖
     safeHandle(useGlobalYakeliProperties, properties, FirstLoad, 'useGlobalYakeliProperties');
 

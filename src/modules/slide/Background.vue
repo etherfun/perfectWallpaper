@@ -7,7 +7,7 @@
             id="background-layer1"
             class="background-layer"
             :style="layer1Style"
-            style="background-image: url('./src/source/imgs/1.jpg');"
+            style="background-image: url('./src/source/imgs/1.jpg')"
         ></div>
         <div id="background-layer2" class="background-layer"></div>
     </div>
@@ -38,7 +38,9 @@ onMounted(() => {
         const layer1 = document.querySelector('#background-layer1') as HTMLElement | null;
         const hasBg = Boolean(layer1?.style.backgroundImage);
         if (!hasBg && layer1) {
-            const fallback = cfg.custom ? `file:///${cfg.custom}` : (cfg.background_route ?? FALLBACK_IMAGE);
+            const fallback = cfg.custom
+                ? `file:///${cfg.custom}`
+                : (cfg.background_route ?? FALLBACK_IMAGE);
             layer1.style.backgroundImage = `url('${fallback}')`;
             layer1.style.opacity = '1';
             const container = document.querySelector('#background-container') as HTMLElement | null;
@@ -46,7 +48,9 @@ onMounted(() => {
         }
     });
     if (cfg.wallpaper_mode == null) {
-        setTimeout(() => { if (cfg.wallpaper_mode == null) changeBackground(); }, 200);
+        setTimeout(() => {
+            if (cfg.wallpaper_mode == null) changeBackground();
+        }, 200);
     }
 });
 </script>

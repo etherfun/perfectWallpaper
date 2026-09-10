@@ -148,17 +148,9 @@ export function pc_aubar(): void {
         for (let i = 0; i < AUDIO_BAR_COUNT; ++i) {
             // 变化幅度/增益已在全局 DSP 链（audioVisualizer）应用，直接画目标高度
             const bar = ((audioLeft[i] ?? 0) + (audioRight[i] ?? 0)) / 2;
-            const actualHeight = Math.min(
-                aubar.height * Math.min(bar, 1),
-                aubar.height
-            );
+            const actualHeight = Math.min(aubar.height * Math.min(bar, 1), aubar.height);
 
-            rgbbg.fillRect(
-                barWidth * i,
-                aubar.height - actualHeight,
-                barWidth,
-                actualHeight
-            );
+            rgbbg.fillRect(barWidth * i, aubar.height - actualHeight, barWidth, actualHeight);
         }
 
         if (shouldContinueDrawing()) {
@@ -185,8 +177,7 @@ export function pc_aubar(): void {
         for (let i = 0; i < AUDIO_BAR_COUNT; ++i) {
             // 变化幅度/增益已在全局 DSP 链应用，直接取目标高度
             const amplitude = ((audioLeft[i] ?? 0) + (audioRight[i] ?? 0)) / 2;
-            const targetHeight =
-                aubar.height - aubar.height * Math.min(amplitude, 1);
+            const targetHeight = aubar.height - aubar.height * Math.min(amplitude, 1);
             heights.push(Math.max(0, Math.min(targetHeight, aubar.height)));
         }
 

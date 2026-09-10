@@ -70,13 +70,16 @@ function writeBoxShadow(prefix: string, value: string | null): void {
 /** 把令牌对象写为 body 上的 CSS 变量 */
 function writeGlassVars(prefix: string, g: GlassTokens): void {
     const body = document.body.style;
-    if (g.yakeliEnabled !== undefined) body.setProperty(`--${prefix}-yakeli-enabled`, g.yakeliEnabled ? '1' : '0');
+    if (g.yakeliEnabled !== undefined)
+        body.setProperty(`--${prefix}-yakeli-enabled`, g.yakeliEnabled ? '1' : '0');
     if (g.yakeliColor) body.setProperty(`--${prefix}-yakeli-color`, g.yakeliColor.join(','));
     if (g.yakeli !== undefined) body.setProperty(`--${prefix}-yakeli`, String(g.yakeli));
     if (g.blurYakeli !== undefined) body.setProperty(`--${prefix}-blur-yakeli`, g.blurYakeli);
-    if (g.blurEnabled !== undefined) body.setProperty(`--${prefix}-blur-enabled`, g.blurEnabled ? '1' : '0');
+    if (g.blurEnabled !== undefined)
+        body.setProperty(`--${prefix}-blur-enabled`, g.blurEnabled ? '1' : '0');
     if (g.blurColor) body.setProperty(`--${prefix}-blur-color`, g.blurColor.join(','));
-    if (g.roundedCorners !== undefined) body.setProperty(`--${prefix}-roundedcorners`, String(g.roundedCorners));
+    if (g.roundedCorners !== undefined)
+        body.setProperty(`--${prefix}-roundedcorners`, String(g.roundedCorners));
     if (g.height !== undefined) body.setProperty(`--${prefix}-height`, g.height);
     if (g.boxShadow !== undefined) writeBoxShadow(prefix, g.boxShadow);
 }
@@ -91,10 +94,7 @@ export function registerGlassReplay(fn: () => void): void {
 }
 
 /** 应用全局亚克力覆盖：enabled=true 时 overrides 写入 --global-* 并同步覆盖所有组件前缀 */
-export function applyGlobalGlassOverride(
-    enabled: boolean,
-    tokens: GlassTokens
-): void {
+export function applyGlobalGlassOverride(enabled: boolean, tokens: GlassTokens): void {
     const body = document.body.style;
     if (!enabled) {
         globalOverride = null;
@@ -171,5 +171,3 @@ export function applyPictureInfoTokens(tokens: Partial<GlassTokens> & { visible?
     }
     applyGlass('picture-info', tokens);
 }
-
-

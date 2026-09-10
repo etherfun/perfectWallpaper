@@ -86,7 +86,12 @@
                             debugModalState.searchCountText
                         }}</span>
                     </div>
-                    <button class="debug-console-btn" id="debug-btn-copy" title="复制所有日志" @click="onCopy">
+                    <button
+                        class="debug-console-btn"
+                        id="debug-btn-copy"
+                        title="复制所有日志"
+                        @click="onCopy"
+                    >
                         复制
                     </button>
                     <button
@@ -122,11 +127,9 @@
                         <div class="debug-log-row" @click="onToggleDetails(log.id)">
                             <span class="debug-log-line">{{ idx + 1 }}</span>
                             <span class="debug-log-time">{{ timeText(log) }}</span>
-                            <span
-                                class="debug-log-level"
-                                :style="levelStyle(log.level)"
-                                >{{ levelLabel(log.level) }}</span
-                            >
+                            <span class="debug-log-level" :style="levelStyle(log.level)">{{
+                                levelLabel(log.level)
+                            }}</span>
                             <span class="debug-log-message">{{ log.message }}</span>
                             <span class="debug-log-expand">{{
                                 hasExtra(log) ? (isExpanded(log.id) ? '▼' : '▶') : ''

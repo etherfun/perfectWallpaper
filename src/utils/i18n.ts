@@ -20,7 +20,7 @@ export { useI18n };
  */
 export function globalT(key: string, ...args: unknown[]): string {
     // vue-i18n 类型未导出 Composer.t 的多参数重载，用 any 绕过
-     
+
     return (i18n.global as any).t(key, ...args);
 }
 
@@ -307,10 +307,12 @@ const FALLBACK_MESSAGES = {
         weather_tip_windy_strong: 'Strong wind conditions, be cautious when going out.',
         weather_tip_air_quality_poor: 'Poor air quality, suggest reducing outdoor activities.',
         weather_tip_uv_high: 'High UV radiation, please use sun protection.',
-        weather_tip_uv_moderate: 'Moderate UV radiation, apply appropriate protection when going out.',
+        weather_tip_uv_moderate:
+            'Moderate UV radiation, apply appropriate protection when going out.',
         weather_tip_hot_extreme: 'Extreme heat weather, pay attention to heat prevention.',
         weather_tip_cold_extreme: 'Extreme cold weather, keep warm and protect from cold.',
-        weather_tip_feels_hotter: 'Feels hotter than actual temperature, pay attention to heat prevention.',
+        weather_tip_feels_hotter:
+            'Feels hotter than actual temperature, pay attention to heat prevention.',
         weather_tip_feels_colder: 'Feels colder than actual temperature, keep warm.',
         weather_tip_humidity_high: 'High humidity, ensure ventilation and moisture prevention.',
         weather_tip_humidity_low: 'Dry air, stay hydrated and moisturize.',
@@ -382,7 +384,7 @@ const FALLBACK_MESSAGES = {
         version_fallback_title: 'Version v',
         version_fallback_title_with_version: 'Version',
         already_copy: 'Link copied',
-        already_copy_tip: 'Please paste it into your browser\'s address bar to visit',
+        already_copy_tip: "Please paste it into your browser's address bar to visit",
     },
 };
 
@@ -406,7 +408,7 @@ export async function loadI18n(lang?: string): Promise<void> {
         const res = await fetch(`source/i18n/${target}.json`);
         if (res.ok) {
             const messages = await res.json();
-             
+
             (i18n as any).global.setLocaleMessage(target, messages);
             i18n.global.locale.value = target as 'zh-CN' | 'en-US';
         }

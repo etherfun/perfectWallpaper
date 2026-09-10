@@ -44,7 +44,11 @@ const hasValidTarget = computed(() => {
 
 const countdownText = computed(() => {
     if (!hasValidTarget.value) return '';
-    const examDate = new Date(config.countdown_year, config.countdown_month - 1, config.countdown_day);
+    const examDate = new Date(
+        config.countdown_year,
+        config.countdown_month - 1,
+        config.countdown_day
+    );
     const distance = examDate.getTime() - now.value.getTime();
     const days = Math.ceil(distance / (1000 * 60 * 60 * 24));
     const hours = Math.ceil((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));

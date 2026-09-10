@@ -61,7 +61,9 @@ export function migrateUsageDataOnce(): void {
         try {
             localStorage.removeItem('UsageData');
             localStorage.setItem('UsageDataMigrated', '1');
-        } catch { /* ignore */ }
+        } catch {
+            /* ignore */
+        }
     }
 }
 

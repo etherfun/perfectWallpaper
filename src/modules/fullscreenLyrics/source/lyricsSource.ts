@@ -68,7 +68,9 @@ export function connectLyricsSource(onUpdate: (data: LyricsData) => void): Lyric
         try {
             ws = new WebSocket(LYRICS_API_URL);
         } catch (e) {
-            debugLogger.error('[FullscreenLyrics] Failed to connect to lyrics server', { error: e });
+            debugLogger.error('[FullscreenLyrics] Failed to connect to lyrics server', {
+                error: e,
+            });
             ws = null;
             startHTTPPolling();
             scheduleReconnect();

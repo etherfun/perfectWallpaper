@@ -400,7 +400,10 @@ export function renderRow(
                 // First time or mode switch from bar/text → curve
                 clearViz(row);
                 const created = drawCurveInto(viz, history);
-                vizStates.set(viz, created ? { kind: 'curve', canvas: created } : { kind: 'empty' });
+                vizStates.set(
+                    viz,
+                    created ? { kind: 'curve', canvas: created } : { kind: 'empty' }
+                );
             }
         }
     }

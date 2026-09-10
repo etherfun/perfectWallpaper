@@ -22,7 +22,28 @@ import { add0 } from '@/utils/tool';
 const config = useConfigStore();
 const now = ref(new Date());
 
+/** 目标日期合理性守卫：默认配置可能是占位值（如 114514/1919/180），
+ *  不设防会渲染出"41143701:20:15:48"级别的天文数字并遮挡其他组件。
+ *  未配置有效目标时显示为空。 */
+const hasValidTarget = computed(() => {
+    const y = Number(config.countdown_year);
+    const m = Number(config.countdown_month);
+    const d = Number(config.countdown_day);
+    return (
+        Number.isFinite(y) &&
+        Number.isFinite(m) &&
+        Number.isFinite(d) &&
+        y >= 1970 &&
+        y <= 9999 &&
+        m >= 1 &&
+        m <= 12 &&
+        d >= 1 &&
+        d <= 31
+    );
+});
+
 const countdownText = computed(() => {
+    if (!hasValidTarget.value) return '';
     const examDate = new Date(config.countdown_year, config.countdown_month - 1, config.countdown_day);
     const distance = examDate.getTime() - now.value.getTime();
     const days = Math.ceil(distance / (1000 * 60 * 60 * 24));

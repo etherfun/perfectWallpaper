@@ -76,6 +76,28 @@ describe('Countdown.vue', () => {
         expect(Number(m![2])).toBeGreaterThan(300);
         expect(() => wrapper.unmount()).not.toThrow();
     });
+
+    test('renders empty text for placeholder target dates (no garbage countdown)', () => {
+        // project.json 的梗默认值（114514/1919/180）：未配置有效目标时
+        // 必须渲染为空，而不是"41143701:20:15:48"级别的天文数字
+        const config = useConfigStore();
+        config.countdown_year = '114514';
+        config.countdown_month = '1919';
+        config.countdown_day = '180';
+        const wrapper = mount(Countdown, { attachTo: document.body });
+        expect(wrapper.find('.text').text()).toBe('');
+        expect(() => wrapper.unmount()).not.toThrow();
+    });
+
+    test('renders empty text for fully unset target (year 0)', () => {
+        const config = useConfigStore();
+        config.countdown_year = '0';
+        config.countdown_month = '0';
+        config.countdown_day = '0';
+        const wrapper = mount(Countdown, { attachTo: document.body });
+        expect(wrapper.find('.text').text()).toBe('');
+        expect(() => wrapper.unmount()).not.toThrow();
+    });
 });
 
 describe('Hitokoto.vue', () => {

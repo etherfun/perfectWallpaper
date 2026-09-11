@@ -53,6 +53,12 @@
   判读：左边<b>明显比右边亮</b> → 该条件不影响 HDR；两边<b>一样</b> → 该条件把 HDR 钳制回了 SDR。
   前提：本页顶部那张 Rec2020 ICC 探针图必须可见绘制（下面第一行应该亮起来）。
 </p>
+<p class="hint">
+  已实测结论：<b>只有把元素提升为「合成器层」的属性才阻断</b>——
+  <code>backdrop-filter</code>、<code>translateZ(0)</code>、<code>backface-visibility: hidden</code>、
+  <code>will-change: transform</code>。绘制期表面（<code>opacity</code>、<code>filter</code>、
+  <code>clip-path</code>、<code>mask</code>、2D <code>transform</code>）与父层共用同一 backing，不阻断。
+</p>
 
 <div class="probe-row">
   <img src="probe-white.png" alt="Rec2020 ICC 探针">
@@ -80,12 +86,14 @@ const CONDITIONS = [
   { css: 'backdrop-filter: blur(0px)', note: 'yakeli mixin 恒写入，开关关掉也是 blur(0px) 而非 none', key: true },
   { css: 'backdrop-filter: blur(8px)', note: '毛玻璃真正开启时', key: true },
   { css: 'filter: blur(0px)', note: '非 none 的 filter 一律建表面', key: true },
+  { css: 'filter: blur(8px)', note: '真实滤镜（非恒等）——绘制期 saveLayer，预期不阻断', key: true },
   { css: 'opacity: 0.999', note: '只要小于 1 就建透明图层' },
   { css: 'transform: translate(0, 0)', note: '恒等 2D 变换（有 transform 值但不位移）' },
   { css: 'transform: translate(0.5px, 0.5px)', note: '非恒等 2D 变换，位移肉眼不可见 ← 组件居中同款' },
-  { css: 'transform: translateZ(0)', note: '强制合成层' },
-  { css: 'backface-visibility: hidden', note: '强制合成层（背景层用了这条）' },
-  { css: 'will-change: transform', note: '强制合成层' },
+  { css: 'transform: translateZ(0)', note: '强制合成层', key: true },
+  { css: 'backface-visibility: hidden', note: '强制合成层（背景层用了这条）', key: true },
+  { css: 'will-change: transform', note: '强制合成层', key: true },
+  { css: 'will-change: opacity', note: '强制合成层' },
   { css: 'contain: paint', note: '绘制包含' },
   { css: 'isolation: isolate', note: '独立混合组' },
   { css: 'overflow: hidden; border-radius: 12px', note: '圆角裁剪（组件普遍存在）' },

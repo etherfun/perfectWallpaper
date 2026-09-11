@@ -236,14 +236,18 @@
                 <section class="hdr-debug-section">
                     <h3>合成阻断扫描（{{ dbg.blockers.length }}）</h3>
                     <p class="hdr-debug-note">
-                        Chrome 在页面存在 Rec2020 ICC 图时会把整页合成为 Rec2020；下列祖先属性会把子树
-                        提升为独立渲染表面，超范围 color() 在表面内被钳制回 SDR。
-                        「已清除」= 效果应用期间 dom 层已临时清零；「未处理」= 需人工判断
-                        （组件居中用的 <code>translate(-50%,-50%)</code> 也在此列）。
+                        实测判据：只有把元素提升为<b>合成器层</b>的属性才阻断 HDR
+                        （<code>backdrop-filter</code>、3D 变换、<code
+                            >backface-visibility: hidden</code
+                        >、 <code>will-change: transform</code>）——它们自带
+                        texture，合成时丢色彩空间。
+                        绘制期表面（<code>opacity</code>、<code>filter</code>、<code>clip-path</code>、
+                        <code>mask</code>、2D <code>transform</code>）与父层共用
+                        backing，实测不阻断。
                     </p>
                     <div v-if="dbg.blockers.length === 0" class="hdr-debug-empty">
-                        未发现阻断属性 —— 祖先链干净。若仍不发光，问题在渲染环境
-                        （系统 HDR 开关 / 该窗口所在显示器 / 合成器），不在 CSS。
+                        链上无任何可疑属性 —— 若仍不发光，问题在渲染环境 （系统 HDR 开关 /
+                        该窗口所在显示器 / 合成器），不在 CSS。
                     </div>
                     <table v-else class="hdr-debug-table">
                         <thead>
@@ -252,7 +256,7 @@
                                 <th>属性</th>
                                 <th>值</th>
                                 <th>说明</th>
-                                <th>状态</th>
+                                <th>判定</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -264,9 +268,21 @@
                                 <td>
                                     <span
                                         class="hdr-debug-badge"
-                                        :class="b.handled ? 'on' : 'warn'"
+                                        :class="
+                                            b.verdict === 'cleared'
+                                                ? 'on'
+                                                : b.verdict === 'unhandled'
+                                                  ? 'warn'
+                                                  : 'off'
+                                        "
                                     >
-                                        {{ b.handled ? '已清除' : '未处理' }}
+                                        {{
+                                            b.verdict === 'cleared'
+                                                ? '阻断·已清除'
+                                                : b.verdict === 'unhandled'
+                                                  ? '阻断·未处理'
+                                                  : '非阻断'
+                                        }}
                                     </span>
                                 </td>
                             </tr>

@@ -13,8 +13,9 @@
  * - MutationObserver 跟踪容器的 style/class/子树变化
  *   （时钟/日期的 color_rhythm 会逐帧改容器颜色），rAF 去抖后重算；
  *   刷新期间短暂断开 observer，避免自身 inline 写入回环触发；
- * - 应用时清除祖先链上的「合成隔离」属性（opacity<1 / backdrop-filter / filter），
- *   否则子树被单独栅格化回 SDR，超范围颜色被钳制——详见下方 suppressIsolators。
+ * - 应用时清零祖先链上会把元素提升为**合成器层**的属性（backdrop-filter / will-change），
+ *   只有这类才阻断；绘制期表面（opacity / filter / clip-path / mask）不阻断，
+ *   动了反而造成观感回归——判据与实测见下方 suppressCompositorLayers。
  */
 
 const HDR_TARGET_SELECTORS = [
@@ -107,23 +108,29 @@ function clearInlineHDR(el: HTMLElement): void {
 }
 
 /**
- * HDR 应用期间被临时清零的「合成隔离」属性。
+ * HDR 应用期间被临时清零的「合成器层级」属性。
  *
- * 原理（教程 + hdr-test 实测）：Chrome 在页面存在 Rec2020 ICC 图时会把**整页**
- * 合成为 Rec2020 并保留超范围背景色；但一旦某个元素被提升为独立渲染表面，
- * 它会在 sRGB 下单独栅格化、再混合回父层，超范围值就在这一步被钳制回 SDR。
- * 这就是「调试器色样条发光、组件文字不发光」的根因——色样条是裸元素，
- * 组件文字却层层套着会建表面的属性：
+ * 原理（教程 + hdr-test/matrix.html 逐条实测）：Chrome 在页面存在 Rec2020 ICC 图时
+ * 会把**整页**合成为 Rec2020 并保留超范围背景色。关键区别是表面建在哪一层：
  *
- * - `opacity < 1`：组件根的 `opacity: var(--*-opacity)`（_base.scss 默认 0.8，
- *   用户在设置里能改）→ 透明图层；
- * - `backdrop-filter`：yakeli mixin 恒写入 `blur(calc(...))`，即使毛玻璃开关
- *   为 0，计算的也是 `blur(0px)` 而非 `none`，照样建表面；
- * - `filter`：同上，任何非 none 值都建表面。
+ * - **绘制期表面**（saveLayer，与父层同一个 backing）→ 不阻断，实测通过：
+ *   `opacity < 1`（0.8 / 0.999 都通过）、`filter`、`clip-path`、`mask-image`、
+ *   `contain: paint`、`isolation: isolate`、2D `transform`、`mix-blend-mode: normal`；
+ * - **合成器层级提升**（自带 texture，合成时已丢色彩空间）→ 阻断，实测不发光：
+ *   `backdrop-filter`、`translateZ(0)`、`backface-visibility: hidden`、
+ *   `will-change: transform`。
  *
- * 应用期间临时清零，移除效果时按原值恢复。透明度不是白丢的：清零时把原始 α
- * 记下来连乘，作为颜色整体系数乘回增强色（见 refresh），于是 100% 强度下的
- * 观感与原透明度一致，100% 以上的部分才是真正新增的 HDR 亮度。
+ * 所以判据不是「是否建表面」，而是「是否被提升为合成层」。
+ * 本项目实际命中的只有 `backdrop-filter`：yakeli mixin 恒写入
+ * `blur(calc(...))`，毛玻璃开关为 0 时算出来是 `blur(0px)` 而非 `none`，
+ * 组件文字因此被整片压回 SDR——这就是「色样条发光、组件文字不发光」的根因。
+ *
+ * 可安全清零的只有纯渲染属性（清了不改变观感）：`backdrop-filter` 与 `will-change`
+ * （后者只是性能提示）。3D transform / backface-visibility 一旦出现在链上只能上报，
+ * 不能改写——会破坏布局。
+ *
+ * `opacity` 与 `filter` **刻意不动**：它们不阻断，清掉反而让组件的毛玻璃底色与
+ * 文字阴影变成全不透明（观感回归）。
  */
 interface OverrideEntry {
     /** 覆盖前的 inline 值（null = 原本没有 inline，恢复时 removeProperty） */
@@ -133,11 +140,6 @@ interface OverrideEntry {
 }
 /** node → (被清除的属性 → 原始值记录) */
 const overrides = new Map<HTMLElement, Map<string, OverrideEntry>>();
-/** node → 清除前的 computed opacity（每轮 refresh 重建，反映最新透明度配置） */
-const originalOpacity = new Map<HTMLElement, number>();
-
-/** 会把子树压回 SDR 的滤镜类属性 */
-const SUPPRESSED_PROPS = ['backdrop-filter', 'filter'] as const;
 
 function setOverride(node: HTMLElement, prop: string, value: string, original: string): void {
     let record = overrides.get(node);
@@ -151,35 +153,24 @@ function setOverride(node: HTMLElement, prop: string, value: string, original: s
     node.style.setProperty(prop, value);
 }
 
-/**
- * 沿祖先链（含自身）清除合成隔离属性，返回被清除的透明度乘积 α。
- * 必须在写入增强色**之前**调用：α 只在 computed opacity 还没被清除时读得到。
- */
-function suppressIsolators(el: HTMLElement): number {
-    let alpha = 1;
+/** will-change 里出现这些关键字就会把元素提升为合成层 */
+const WILL_CHANGE_BLOCKING = /transform|opacity|filter/;
+
+/** 沿祖先链（含自身）清零会阻断 HDR 的合成器层级属性 */
+function suppressCompositorLayers(el: HTMLElement): void {
     let node: HTMLElement | null = el;
     while (node && node !== document.body) {
         const cs = getComputedStyle(node);
-        let orig = originalOpacity.get(node);
-        if (orig === undefined) {
-            const parsed = parseFloat(cs.opacity);
-            orig = Number.isFinite(parsed) ? parsed : 1;
-            originalOpacity.set(node, orig);
+        const backdrop = cs.getPropertyValue('backdrop-filter');
+        if (backdrop && backdrop !== 'none') {
+            setOverride(node, 'backdrop-filter', 'none', backdrop);
         }
-        if (orig < 1) {
-            alpha *= orig;
-            setOverride(node, 'opacity', '1', String(orig));
-        }
-        for (const prop of SUPPRESSED_PROPS) {
-            const value = cs.getPropertyValue(prop);
-            if (value && value !== 'none') {
-                setOverride(node, prop, 'none', value);
-                break; // 每个节点清一种即可
-            }
+        const willChange = cs.getPropertyValue('will-change');
+        if (willChange && WILL_CHANGE_BLOCKING.test(willChange)) {
+            setOverride(node, 'will-change', 'auto', willChange);
         }
         node = node.parentElement;
     }
-    return alpha;
 }
 
 /** 还原所有被临时清除的属性（移除效果 / 每轮 refresh 开头调用） */
@@ -191,7 +182,6 @@ function restoreOverrides(): void {
         }
     }
     overrides.clear();
-    originalOpacity.clear();
 }
 
 /** 刷新所有目标：先摘除旧 inline（还原底色）再按当前 computed color 重算 */
@@ -199,8 +189,8 @@ function refresh(multiplier: number): void {
     setObserverEnabled(false);
     try {
         // 每轮先整体还原再按需重算：目标可能从合格变为不合格（用户改色 / 明暗
-        // 节奏逐帧变色），若只加不减，祖先 opacity 会永远停在 1——透明设置失效。
-        // 还原与重新应用都在同一帧内同步完成，不会闪。
+        // 节奏逐帧变色），若只加不减，祖先的 backdrop-filter 会永远停在 none
+        // （毛玻璃失效）。还原与重新应用都在同一帧内同步完成，不会闪。
         restoreOverrides();
         for (const { el } of collectTargets()) {
             if (applied.has(el)) clearInlineHDR(el);
@@ -213,11 +203,10 @@ function refresh(multiplier: number): void {
             }
             if (eligible && rgb) {
                 const [r, g, b] = rgb;
-                // 先消除祖先合成隔离并取回原始 α，再按 α 折算增强色：
-                // 100% 强度 ≈ 原透明度下的观感，超出部分才是 HDR 增量
-                const alpha = suppressIsolators(el);
+                // 先清零祖先的合成器层级（否则超范围色在合成时被钳制回 SDR）
+                suppressCompositorLayers(el);
                 const f = (v: number): string =>
-                    String(Math.round((v / 255) * multiplier * alpha * 1000) / 1000);
+                    String(Math.round((v / 255) * multiplier * 1000) / 1000);
                 el.style.setProperty(
                     'background-color',
                     `color(display-p3 ${f(r)} ${f(g)} ${f(b)})`
@@ -342,66 +331,128 @@ export function inspectHDRTargets(): HDRTargetInfo[] {
 }
 
 /**
- * 会阻断 HDR 的祖先属性清单。
+ * 祖先属性扫描规则。
  *
- * 判据：是否把元素提升为独立渲染表面（或独立混合组）。一旦如此，超范围
- * color() 会在该表面内被钳制回 SDR。`handled` 表示 dom 层是否已在应用期间
- * 自动临时清零；未处理的项由调试器原样列出，交给人工判断。
+ * 分三态而不是「命中即告警」，因为实测只有**合成器层级提升**才阻断：
+ * 绘制期的表面（opacity / filter / clip-path / mask / contain / isolation /
+ * 2D transform）与父层共用 backing，超范围值不受影响，列出它们只是为了让
+ * 「链上没有隐藏的合成触发因素」这件事可验证。
  */
+export type HDRBlockerVerdict = 'cleared' | 'unhandled' | 'harmless';
+
 interface BlockerRule {
     prop: string;
     note: string;
+    /** 实测是否阻断 HDR */
+    blocking: boolean;
+    /** dom 层是否已在应用期间自动清零 */
     handled: boolean;
     isBlocker: (value: string) => boolean;
 }
+
+/** 3D 变换强制合成层；2D 变换不会 */
+const TRANSFORM_3D = /matrix3d|translate3d|translateZ|rotateX|rotateY|rotate3d|perspective/i;
+
 const BLOCKER_RULES: BlockerRule[] = [
-    { prop: 'opacity', note: '透明图层（<1 即建表面）', handled: true, isBlocker: v => parseFloat(v) < 1 },
-    { prop: 'backdrop-filter', note: '背景滤镜', handled: true, isBlocker: v => v !== 'none' },
-    { prop: 'filter', note: '滤镜', handled: true, isBlocker: v => v !== 'none' },
+    {
+        prop: 'backdrop-filter',
+        note: '背景滤镜 → 合成层，已自动清零',
+        blocking: true,
+        handled: true,
+        isBlocker: v => v !== 'none',
+    },
+    {
+        prop: 'will-change',
+        note: '预设合成层（transform/opacity/filter），已自动清零',
+        blocking: true,
+        handled: true,
+        isBlocker: v => WILL_CHANGE_BLOCKING.test(v),
+    },
+    {
+        prop: 'transform',
+        note: '3D 变换强制合成层；不能清零（会破坏布局）',
+        blocking: true,
+        handled: false,
+        isBlocker: v => TRANSFORM_3D.test(v),
+    },
+    {
+        prop: 'backface-visibility',
+        note: 'hidden 强制合成层；不能清零（旋转元素会露出背面）',
+        blocking: true,
+        handled: false,
+        isBlocker: v => v === 'hidden',
+    },
     {
         prop: 'mix-blend-mode',
-        note: '混合模式（非 normal 会建独立混合组）',
+        note: '非 normal 需独立混合组，未实测；本项目组件未使用',
+        blocking: true,
         handled: false,
         isBlocker: v => v !== 'normal',
     },
-    { prop: 'isolation', note: '独立混合组', handled: false, isBlocker: v => v === 'isolate' },
+    // ↓ 以下为绘制期表面：实测不阻断，仅用于确认链上没有隐藏的合成触发因素
     {
-        prop: 'will-change',
-        note: '预设合成层',
+        prop: 'opacity',
+        note: '绘制期透明组（组件根 --*-opacity 默认 0.8），实测不阻断',
+        blocking: false,
         handled: false,
-        isBlocker: v => /transform|opacity|filter/.test(v),
+        isBlocker: v => parseFloat(v) < 1,
     },
     {
-        prop: 'contain',
-        note: '绘制包含',
-        handled: false,
-        isBlocker: v => /paint|strict|content/.test(v),
-    },
-    { prop: 'clip-path', note: '裁剪层', handled: false, isBlocker: v => v !== 'none' },
-    { prop: 'mask-image', note: '遮罩层', handled: false, isBlocker: v => v !== 'none' },
-    {
-        prop: 'transform',
-        note: '变换层（组件居中用的 translate(-50%,-50%) 也在此列）',
+        prop: 'filter',
+        note: '绘制期滤镜，实测不阻断',
+        blocking: false,
         handled: false,
         isBlocker: v => v !== 'none',
     },
     {
-        prop: 'backface-visibility',
-        note: '强制合成层',
+        prop: 'transform',
+        note: '2D 变换（组件居中用的 translate 也在此列），实测不阻断',
+        blocking: false,
         handled: false,
-        isBlocker: v => v === 'hidden',
+        isBlocker: v => v !== 'none',
+    },
+    {
+        prop: 'clip-path',
+        note: '绘制期裁剪，实测不阻断',
+        blocking: false,
+        handled: false,
+        isBlocker: v => v !== 'none',
+    },
+    {
+        prop: 'mask-image',
+        note: '绘制期遮罩，实测不阻断',
+        blocking: false,
+        handled: false,
+        isBlocker: v => v !== 'none',
+    },
+    {
+        prop: 'contain',
+        note: '绘制包含，实测不阻断',
+        blocking: false,
+        handled: false,
+        isBlocker: v => /paint|strict|content/.test(v),
+    },
+    {
+        prop: 'isolation',
+        note: '独立混合组，实测不阻断',
+        blocking: false,
+        handled: false,
+        isBlocker: v => v === 'isolate',
     },
 ];
 
-/** 单个阻断项（同一节点同一属性跨目标合并） */
+/** 单个扫描项（同一节点同一属性跨目标合并） */
 export interface HDRBlockerInfo {
     node: string;
     prop: string;
     note: string;
     /** 清除前的 computed 值（效果激活时也能看到「真凶」原值） */
     value: string;
+    /** 实测是否阻断 HDR */
+    blocking: boolean;
     /** 是否已在应用期间被自动清零 */
     handled: boolean;
+    verdict: HDRBlockerVerdict;
     /** 受影响的 HDR 目标选择器 */
     selectors: string[];
 }
@@ -416,9 +467,16 @@ function describeNode(node: HTMLElement): string {
     return `${tag}${id}${cls}`;
 }
 
+/** 排序权重：未处理的阻断项最需要被看到 */
+const VERDICT_ORDER: Record<HDRBlockerVerdict, number> = {
+    unhandled: 0,
+    cleared: 1,
+    harmless: 2,
+};
+
 /**
- * 扫描所有目标到 body 的祖先链，列出会阻断 HDR 的属性。
- * 这是「不知道哪条 CSS 影响了效果」的答案来源：面板直接显示节点 + 属性 + 原值。
+ * 扫描所有目标到 body 的祖先链，列出可疑属性及其实际影响。
+ * 这是「不知道哪条 CSS 影响了效果」的答案来源：面板直接显示节点 + 属性 + 原值 + 判定。
  */
 export function inspectCompositingBlockers(): HDRBlockerInfo[] {
     const grouped = new Map<string, HDRBlockerInfo>();
@@ -437,7 +495,8 @@ export function inspectCompositingBlockers(): HDRBlockerInfo[] {
                 nodeIds.set(node, nodeId);
             }
             for (const rule of BLOCKER_RULES) {
-                const props = rule.prop === 'mask-image' ? ['mask-image', '-webkit-mask-image'] : [rule.prop];
+                const props =
+                    rule.prop === 'mask-image' ? ['mask-image', '-webkit-mask-image'] : [rule.prop];
                 let value = '';
                 for (const p of props) {
                     const raw = record?.get(p)?.original ?? cs.getPropertyValue(p);
@@ -447,18 +506,25 @@ export function inspectCompositingBlockers(): HDRBlockerInfo[] {
                     }
                 }
                 if (!value || !rule.isBlocker(value)) continue;
-                const nodeName = describeNode(node);
+                // 同一属性可能有多条规则（transform 的 3D / 2D 两态），
+                // 先匹配到的胜出——规则表已把阻断的 3D 排在 2D 之前
                 const key = `${nodeId}|${rule.prop}`;
                 const existing = grouped.get(key);
                 if (existing) {
                     if (!existing.selectors.includes(selector)) existing.selectors.push(selector);
                 } else {
                     grouped.set(key, {
-                        node: nodeName,
+                        node: describeNode(node),
                         prop: rule.prop,
                         note: rule.note,
                         value,
+                        blocking: rule.blocking,
                         handled: rule.handled,
+                        verdict: rule.handled
+                            ? 'cleared'
+                            : rule.blocking
+                              ? 'unhandled'
+                              : 'harmless',
                         selectors: [selector],
                     });
                 }
@@ -466,5 +532,7 @@ export function inspectCompositingBlockers(): HDRBlockerInfo[] {
             node = node.parentElement;
         }
     }
-    return Array.from(grouped.values());
+    return Array.from(grouped.values()).sort(
+        (a, b) => VERDICT_ORDER[a.verdict] - VERDICT_ORDER[b.verdict]
+    );
 }

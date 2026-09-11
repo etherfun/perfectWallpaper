@@ -1,19 +1,25 @@
 // @vitest-environment jsdom
 /**
- * Tests for src/modules/hdr/dom.ts — 合成隔离属性的清除与恢复。
+ * Tests for src/modules/hdr/dom.ts — 合成器层级的清零与恢复。
  *
- * 背景：Chrome 在页面存在 Rec2020 ICC 图时把整页合成为 Rec2020 并保留超范围
- * 背景色；一旦元素被提升为独立渲染表面（透明图层 / 滤镜 / 背景滤镜），超范围
- * 值会在栅格化时被钳制回 SDR。组件根默认带 opacity: 0.8、yakeli mixin 恒写入
- * backdrop-filter，是「色样条发光、文字不发光」的根因。
+ * 实测结论（hdr-test/matrix.html 逐条对照）：只有把元素提升为**合成器层**的属性
+ * 才阻断 HDR —— backdrop-filter / 3D 变换 / backface-visibility:hidden /
+ * will-change:transform。绘制期表面（opacity / filter / clip-path / mask /
+ * contain / isolation / 2D transform）与父层共用同一 backing，不阻断，
+ * 因此**不能**清零：清了会让毛玻璃底色与文字阴影变成全不透明（观感回归）。
  *
- * 本测试用 inline 的 opacity + filter 覆盖两条路径
- * （jsdom 不支持 backdrop-filter，该属性得靠 hdr-test/matrix.html 目视验证）。
+ * jsdom(cssstyle) 丢弃 backdrop-filter（唯一的关键阻断项），
+ * 故用 `data-css="prop: value"` 声明「浏览器算出来的值」并经 getComputedStyle stub 注入。
  */
 
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
-import { applyHDREffect, inspectCompositingBlockers, inspectHDRTargets, removeHDREffect } from '@/modules/hdr/dom';
+import {
+    applyHDREffect,
+    inspectCompositingBlockers,
+    inspectHDRTargets,
+    removeHDREffect,
+} from '@/modules/hdr/dom';
 
 interface Fixture {
     root: HTMLElement;
@@ -21,12 +27,54 @@ interface Fixture {
     min: HTMLElement;
 }
 
-/** 复刻真实组件结构：#clock(opacity) > .clock-block(filter) > .min(文字) */
-function buildClock(textColor = 'rgb(255, 255, 255)', rootOpacity = '0.8'): Fixture {
+/** 在打补丁之前抓住真实的 getComputedStyle */
+const REAL_GCS = window.getComputedStyle.bind(window);
+
+let restoreWindowGcs: (() => void) | undefined;
+
+/**
+ * jsdom 不存 backdrop-filter / clip-path / contain / isolation 的 computed 值，
+ * 用 data-css 声明浏览器里会算出来的值，供被测代码读取。
+ */
+function installComputedStub(): void {
+    // 不写 CSSStyleDeclaration 注解：tests 的 eslint 环境没有 DOM 全局类型
+    const stub = (el: Element) => {
+        const cs = REAL_GCS(el);
+        const declared = new Map<string, string>();
+        const raw = el instanceof HTMLElement ? el.dataset.css : undefined;
+        if (raw) {
+            for (const part of raw.split(';')) {
+                const idx = part.indexOf(':');
+                if (idx > 0) declared.set(part.slice(0, idx).trim(), part.slice(idx + 1).trim());
+            }
+        }
+        return new Proxy(cs, {
+            get(target, prop, receiver) {
+                if (prop === 'getPropertyValue') {
+                    return (name: string) => declared.get(name) ?? target.getPropertyValue(name);
+                }
+                return Reflect.get(target, prop, receiver);
+            },
+        });
+    };
+    vi.stubGlobal('getComputedStyle', stub);
+    // vitest 的 jsdom 环境里 window 与 globalThis 未必是同一对象，
+    // 被测代码既可能走裸标识符也可能走 window.xxx，两侧都补上
+    if (typeof window !== 'undefined' && window.getComputedStyle !== stub) {
+        const original = window.getComputedStyle;
+        window.getComputedStyle = stub as typeof window.getComputedStyle;
+        restoreWindowGcs = () => {
+            window.getComputedStyle = original;
+        };
+    }
+}
+
+/** 复刻真实组件结构：#clock(opacity 0.8) > .clock-block(backdrop-filter) > .min(文字) */
+function buildClock(color = 'rgb(255, 255, 255)'): Fixture {
     document.body.innerHTML = `
-        <div id="clock" style="opacity: ${rootOpacity}">
-            <div class="clock-block" style="filter: blur(0px)">
-                <div class="min" style="color: ${textColor}">12</div>
+        <div id="clock" style="opacity: 0.8">
+            <div class="clock-block" data-css="backdrop-filter: blur(3px)">
+                <div class="min" style="color: ${color}">12</div>
             </div>
         </div>`;
     return {
@@ -36,60 +84,80 @@ function buildClock(textColor = 'rgb(255, 255, 255)', rootOpacity = '0.8'): Fixt
     };
 }
 
+beforeEach(() => {
+    installComputedStub();
+});
+
 afterEach(() => {
     removeHDREffect();
     document.body.innerHTML = '';
+    vi.unstubAllGlobals();
+    restoreWindowGcs?.();
+    restoreWindowGcs = undefined;
 });
 
-describe('applyHDREffect — 合成隔离清除', () => {
-    test('清除祖先 opacity<1 与 filter，并把原始 α 折算进增强色', () => {
+describe('applyHDREffect — 合成器层清零', () => {
+    test('清零祖先 backdrop-filter，但不动 opacity（不阻断，清了会造成观感回归）', () => {
         const { root, block, min } = buildClock();
+        // jsdom 连 backdrop-filter 的 inline 值都不存，用 setProperty 调用作证据
+        const setProp = vi.spyOn(block.style, 'setProperty');
         applyHDREffect(1.5);
 
-        // opacity 0.8 → 1（透明图层消失），filter blur(0px) → none（不再是表面）
-        expect(root.style.getPropertyValue('opacity')).toBe('1');
-        expect(block.style.getPropertyValue('filter')).toBe('none');
+        expect(setProp).toHaveBeenCalledWith('backdrop-filter', 'none');
+        // opacity 原样保留：实测 0.8 / 0.999 都不阻断
+        expect(root.style.getPropertyValue('opacity')).toBe('0.8');
 
-        // 1.0（白） × 1.5（强度） × 0.8（原 α） = 1.2，超范围 → HDR
-        expect(min.style.getPropertyValue('background-color')).toBe('color(display-p3 1.2 1.2 1.2)');
+        // 强度不按 α 折算：白 1.0 × 1.5 = 1.5
+        expect(min.style.getPropertyValue('background-color')).toBe(
+            'color(display-p3 1.5 1.5 1.5)'
+        );
         // 注：jsdom(cssstyle) 不存带前缀的 -webkit-background-clip，只断言无前缀项
         expect(min.style.getPropertyValue('background-clip')).toBe('text');
         expect(min.style.getPropertyValue('-webkit-text-fill-color')).toBe('transparent');
         expect(min.getAttribute('data-hdr-text')).toBe('1');
     });
 
-    test('100% 强度下观感与原始透明度一致（α 折算而非丢失）', () => {
-        const { min } = buildClock();
-        applyHDREffect(1);
-        expect(min.style.getPropertyValue('background-color')).toBe('color(display-p3 0.8 0.8 0.8)');
-    });
-
-    test('多层 opacity 连乘', () => {
-        const { block, min } = buildClock();
-        block.style.setProperty('opacity', '0.5');
+    test('清零 will-change（仅当含 transform/opacity/filter）', () => {
+        const { root } = buildClock();
+        root.style.setProperty('will-change', 'transform, opacity');
         applyHDREffect(1.5);
-        // 0.8 × 0.5 = 0.4 → 1 × 1.5 × 0.4 = 0.6
-        expect(min.style.getPropertyValue('background-color')).toBe('color(display-p3 0.6 0.6 0.6)');
+        expect(root.style.getPropertyValue('will-change')).toBe('auto');
     });
 
-    test('深色文字不增强，祖先合成属性原样不动', () => {
-        const { root, block, min } = buildClock('rgb(20, 20, 20)');
+    test('纯粹的性能提示 will-change: scroll-position 不被动', () => {
+        const { root } = buildClock();
+        root.style.setProperty('will-change', 'scroll-position');
+        applyHDREffect(1.5);
+        expect(root.style.getPropertyValue('will-change')).toBe('scroll-position');
+    });
+
+    test('不动 filter（绘制期滤镜，实测不阻断）', () => {
+        const { root } = buildClock();
+        root.style.setProperty('filter', 'blur(8px)');
+        applyHDREffect(1.5);
+        expect(root.style.getPropertyValue('filter')).toBe('blur(8px)');
+    });
+
+    test('深色文字不增强，祖先合成器层原样不动', () => {
+        const { block, min } = buildClock('rgb(20, 20, 20)');
+        const setProp = vi.spyOn(block.style, 'setProperty');
         applyHDREffect(1.5);
 
         expect(min.style.getPropertyValue('background-color')).toBe('');
         expect(min.hasAttribute('data-hdr-text')).toBe(false);
-        expect(root.style.getPropertyValue('opacity')).toBe('0.8');
-        expect(block.style.getPropertyValue('filter')).toBe('blur(0px)');
+        expect(setProp).not.toHaveBeenCalledWith('backdrop-filter', expect.anything());
     });
 
-    test('目标由合格变不合格时，上一轮的清除被还原（不残留 opacity:1）', () => {
+    test('目标由合格变不合格时，上一轮的清零被还原', () => {
         const { root, min } = buildClock();
+        // will-change 是 jsdom 能存 inline 值的阻断项，用它验证还原路径
+        root.style.setProperty('will-change', 'transform');
         applyHDREffect(1.5);
-        expect(root.style.getPropertyValue('opacity')).toBe('1');
+        expect(root.style.getPropertyValue('will-change')).toBe('auto');
 
         min.style.setProperty('color', 'rgb(20, 20, 20)');
         applyHDREffect(1.5);
-        expect(root.style.getPropertyValue('opacity')).toBe('0.8');
+        expect(root.style.getPropertyValue('will-change')).toBe('transform');
         expect(min.style.getPropertyValue('background-color')).toBe('');
     });
 
@@ -97,22 +165,36 @@ describe('applyHDREffect — 合成隔离清除', () => {
         const { min } = buildClock();
         applyHDREffect(1.5);
         applyHDREffect(2);
-        expect(min.style.getPropertyValue('background-color')).toBe('color(display-p3 1.6 1.6 1.6)');
+        expect(min.style.getPropertyValue('background-color')).toBe('color(display-p3 2 2 2)');
     });
 });
 
 describe('removeHDREffect — 精确恢复', () => {
-    test('还原被清除的 opacity/filter 与增强 inline，无残留', () => {
+    test('还原被清零的属性与增强 inline，无残留', () => {
         const { root, block, min } = buildClock();
+        root.style.setProperty('will-change', 'opacity');
         applyHDREffect(1.5);
+
+        const removeProp = vi.spyOn(block.style, 'removeProperty');
         removeHDREffect();
 
+        // backdrop-filter 原本没有 inline → 走 removeProperty（jsdom 存不下 inline 值）
+        expect(removeProp).toHaveBeenCalledWith('backdrop-filter');
+        expect(root.style.getPropertyValue('will-change')).toBe('opacity');
         expect(root.style.getPropertyValue('opacity')).toBe('0.8');
-        expect(block.style.getPropertyValue('filter')).toBe('blur(0px)');
         expect(min.style.getPropertyValue('background-color')).toBe('');
         expect(min.style.getPropertyValue('background-clip')).toBe('');
         expect(min.style.getPropertyValue('-webkit-text-fill-color')).toBe('');
         expect(min.hasAttribute('data-hdr-text')).toBe(false);
+    });
+
+    test('原本就有 inline 的 will-change 精确还原原值', () => {
+        const { root } = buildClock();
+        root.style.setProperty('will-change', 'transform');
+        applyHDREffect(1.5);
+        expect(root.style.getPropertyValue('will-change')).toBe('auto');
+        removeHDREffect();
+        expect(root.style.getPropertyValue('will-change')).toBe('transform');
     });
 });
 
@@ -130,40 +212,40 @@ describe('inspectHDRTargets', () => {
 });
 
 describe('inspectCompositingBlockers', () => {
-    const byProp = (prop: string) => inspectCompositingBlockers().filter(b => b.prop === prop);
+    const find = (prop: string) => inspectCompositingBlockers().find(b => b.prop === prop);
 
-    test('列出会阻断 HDR 的祖先属性并标注是否已自动清除', () => {
-        buildClock();
-
-        // opacity 0.8 与 filter blur(0px) 都是阻断项，且 dom 层会自动清零
-        const opacity = byProp('opacity')[0];
-        expect(opacity?.handled).toBe(true);
-        expect(opacity?.value).toBe('0.8');
-        expect(opacity?.node).toBe('div#clock');
-        expect(opacity?.selectors).toContain('#clock .min');
-        expect(byProp('filter')[0]?.handled).toBe(true);
-    });
-
-    test('未处理的阻断项（transform）也会被列出', () => {
-        const { root } = buildClock();
-        root.style.setProperty('transform', 'translate(-50%, -50%)');
-
-        const transform = byProp('transform')[0];
-        expect(transform?.handled).toBe(false);
-        expect(transform?.node).toBe('div#clock');
-    });
-
-    test('效果激活时报告的是清除前的原值，而非被清零后的样子', () => {
+    test('backdrop-filter 判为「阻断·已清除」，原值可读', () => {
         buildClock();
         applyHDREffect(1.5);
 
-        // 激活后 computed opacity 已是 1、filter 已是 none，但扫描应还原真相
-        expect(byProp('opacity')[0]?.value).toBe('0.8');
-        expect(byProp('filter')[0]?.value).toBe('blur(0px)');
+        const backdrop = find('backdrop-filter');
+        expect(backdrop?.verdict).toBe('cleared');
+        expect(backdrop?.value).toBe('blur(3px)');
+        expect(backdrop?.node).toBe('div.clock-block');
+        expect(backdrop?.selectors).toContain('#clock .min');
+    });
+
+    test('opacity 与 2D transform 判为「非阻断」', () => {
+        const { root } = buildClock();
+        root.style.setProperty('transform', 'translate(-50%, -50%)');
+
+        expect(find('opacity')?.verdict).toBe('harmless');
+        expect(find('transform')?.verdict).toBe('harmless');
+    });
+
+    test('3D 变换判为「阻断·未处理」并排在最前', () => {
+        const { root } = buildClock();
+        root.style.setProperty('transform', 'matrix3d(1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1)');
+
+        const blockers = inspectCompositingBlockers();
+        expect(blockers[0].verdict).toBe('unhandled');
+        expect(blockers[0].prop).toBe('transform');
+        expect(blockers[0].value).toContain('matrix3d');
     });
 
     test('祖先链干净时返回空数组', () => {
-        document.body.innerHTML = '<div id="clock"><div class="min" style="color:#fff">12</div></div>';
+        document.body.innerHTML =
+            '<div id="clock"><div class="min" style="color:#fff">12</div></div>';
         expect(inspectCompositingBlockers()).toEqual([]);
     });
 });

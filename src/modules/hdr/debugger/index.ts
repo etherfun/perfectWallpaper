@@ -108,12 +108,12 @@ export function buildHDRDiagnostics(): string {
         );
     }
     if (state.blockers.length === 0) {
-        lines.push('合成阻断属性: 无（祖先链干净，若仍不发光则问题在渲染环境）');
+        lines.push('合成阻断扫描: 链上无可疑属性（若仍不发光则问题在渲染环境）');
     } else {
         for (const b of state.blockers) {
             lines.push(
-                `阻断 [${b.node}] ${b.prop}=${b.value} (${b.note}) ` +
-                    `handled=${b.handled} 影响: ${b.selectors.join(', ')}`
+                `[${b.verdict}] ${b.node} ${b.prop}=${b.value} (${b.note}) ` +
+                    `影响: ${b.selectors.join(', ')}`
             );
         }
     }

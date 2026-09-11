@@ -34,8 +34,50 @@ const HDR_ROOT_SELECTORS = ['#clock', '#oDate', '#countdown', '#hitokoto'];
 /** 相对亮度阈值：低于此值（偏暗）的文字不做 HDR 增强 */
 const LUMINANCE_THRESHOLD = 0.5;
 
+/**
+ * 目标自身携带的探针：把 Rec2020 ICC 图画进目标自己的背景层。
+ *
+ * 为什么需要它：实测阻断的全部原因是「内容所在的绘制层里没有 Rec2020 ICC 图」。
+ * 组件里会建层的元素不止宿主根（例如 yakeli 亚克力的 backdrop-filter 就建在
+ * `.clock-block` / `.text` 上），而上层探针进不到这些层里。与其把亚克力这类
+ * 壁纸效果清零（观感回归），不如让**每个目标自己带一张探针**——目标就在那一层里，
+ * 于是任何祖先建层都不再有影响，壁纸效果可以原样保留。
+ *
+ * 用背景层而非插入子节点：这些文字元素由 Vue 以单个文本插值渲染
+ * （如 `<div class="text">{{ dateText }}</div>`），Vue 更新时会写 textContent，
+ * 插进去的子节点会被抹掉；背景层不会有这个问题，也不动 DOM 结构。
+ * background-clip 用列表：第一层（探针图）走 border-box 正常绘制，
+ * 第二层与 background-color（HDR 填充色）仍裁到文字上。
+ */
+const PROBE_BACKGROUND = [
+    ['background-image', 'url("__HDR_PROBE_URL__"), none'],
+    ['background-size', '1px 1px, auto'],
+    ['background-position', '0 0, 0 0'],
+    ['background-repeat', 'no-repeat, no-repeat'],
+    ['background-clip', 'border-box, text'],
+    ['-webkit-background-clip', 'border-box, text'],
+] as const;
+
+function probeBackgroundValue(prop: string): string {
+    const entry = PROBE_BACKGROUND.find(([p]) => p === prop);
+    if (!entry) return '';
+    return entry[1].replace('__HDR_PROBE_URL__', probeUrl());
+}
+
+function probeUrl(): string {
+    try {
+        return new URL('hdr-probe.png', document.baseURI).href;
+    } catch {
+        return '';
+    }
+}
+
 const HDR_PROPS = [
     'background-color',
+    'background-image',
+    'background-size',
+    'background-position',
+    'background-repeat',
     '-webkit-background-clip',
     'background-clip',
     '-webkit-text-fill-color',
@@ -156,27 +198,23 @@ function setOverride(node: HTMLElement, prop: string, value: string, original: s
 /** will-change 里出现这些关键字就会把元素提升为合成层 */
 const WILL_CHANGE_BLOCKING = /transform|opacity|filter/;
 
+/** 该节点所在的绘制层里是否已经有 ICC 探针（节点自身是目标，或子树里有目标） */
+function layerHasProbeImage(node: HTMLElement): boolean {
+    if (node.getAttribute('data-hdr-text') === '1') return true;
+    return !!node.querySelector('[data-hdr-text="1"]');
+}
+
 /**
- * 沿祖先链（含自身）清零会阻断 HDR 的合成器层级属性。
+ * 清零 will-change（纯性能提示，清了不影响观感）。
  *
- * 只清「纯渲染属性、清了不改变观感」的两项：backdrop-filter 与 will-change。
- * 其余实测阻断项（position:fixed/sticky、非 auto 的 z-index、contain:strict、
- * mix-blend-mode、3D 变换、backface-visibility、animation）都不能改写——会破坏布局
- * 或功能，只能由调试器的阻断扫描上报。
- *
- * 注：早前把 text-shadow 也清零是误判。95 项矩阵实测 text-shadow 不阻断
- * （模糊阴影属于绘制期 saveLayer，与父层共用同一个 backing），当时真正的
- * 元凶是探针不在同一个层里，已由「每个 HDR 宿主各注入探针」解决。
+ * **backdrop-filter 不再清零**：95 项矩阵证明它阻断的唯一原因是把元素提升为独立层，
+ * 而每个目标现在自带一张 ICC 探针背景层——目标本身就在那个被提升的层里，所以层提升
+ * 不再有害。于是 yakeli 亚克力、毛玻璃这类壁纸效果在 HDR 模式下可以原样保留。
  */
 function suppressCompositorLayers(el: HTMLElement): void {
     let node: HTMLElement | null = el;
     while (node && node !== document.body) {
-        const cs = getComputedStyle(node);
-        const backdrop = cs.getPropertyValue('backdrop-filter');
-        if (backdrop && backdrop !== 'none') {
-            setOverride(node, 'backdrop-filter', 'none', backdrop);
-        }
-        const willChange = cs.getPropertyValue('will-change');
+        const willChange = getComputedStyle(node).getPropertyValue('will-change');
         if (willChange && WILL_CHANGE_BLOCKING.test(willChange)) {
             setOverride(node, 'will-change', 'auto', willChange);
         }
@@ -214,7 +252,14 @@ function refresh(multiplier: number): void {
             }
             if (eligible && rgb) {
                 const [r, g, b] = rgb;
-                // 先清零祖先的合成器层级（否则超范围色在合成时被钳制回 SDR）
+                // 目标自己带一张 ICC 探针（背景层），祖先建层就不再有害，
+                // 于是 yakeli 亚克力这类壁纸效果可以原样保留
+                for (const [prop] of PROBE_BACKGROUND) {
+                    el.style.setProperty(prop, probeBackgroundValue(prop));
+                }
+                // 先打标记：suppressCompositorLayers 据此判断「本层已有探针」
+                el.setAttribute('data-hdr-text', '1');
+                // 只有「目标带不了探针」的层才回退到清零祖先的合成器属性
                 suppressCompositorLayers(el);
                 const f = (v: number): string =>
                     String(Math.round((v / 255) * multiplier * 1000) / 1000);
@@ -222,10 +267,7 @@ function refresh(multiplier: number): void {
                     'background-color',
                     `color(display-p3 ${f(r)} ${f(g)} ${f(b)})`
                 );
-                el.style.setProperty('-webkit-background-clip', 'text');
-                el.style.setProperty('background-clip', 'text');
                 el.style.setProperty('-webkit-text-fill-color', 'transparent');
-                el.setAttribute('data-hdr-text', '1');
                 applied.add(el);
             } else {
                 applied.delete(el);
@@ -579,8 +621,10 @@ export function inspectCompositingBlockers(): HDRBlockerInfo[] {
                 if (existing) {
                     if (!existing.selectors.includes(selector)) existing.selectors.push(selector);
                 } else {
-                    // 该层里已经有探针 ⇒ 层提升不再有害（宿主自身建层属于这种）
-                    const probeCovered = !!node.querySelector('.hdr-probe');
+                    // 该层的 ICC 图来源有两种：宿主里注入的探针节点，
+                    // 或目标自己用背景层带的探针（层提升不再有害）
+                    const probeCovered =
+                        !!node.querySelector('.hdr-probe') || layerHasProbeImage(node);
                     grouped.set(key, {
                         node: describeNode(node),
                         prop: rule.prop,

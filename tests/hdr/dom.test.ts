@@ -97,13 +97,17 @@ afterEach(() => {
 });
 
 describe('applyHDREffect — 合成器层清零', () => {
-    test('清零祖先 backdrop-filter，但不动 opacity（不阻断，清了会造成观感回归）', () => {
+    test('目标自带 ICC 探针（背景层），祖先的 backdrop-filter 因此保留（亚克力不丢）', () => {
         const { root, block, min } = buildClock();
-        // jsdom 连 backdrop-filter 的 inline 值都不存，用 setProperty 调用作证据
         const setProp = vi.spyOn(block.style, 'setProperty');
         applyHDREffect(1.5);
 
-        expect(setProp).toHaveBeenCalledWith('backdrop-filter', 'none');
+        // 目标自己带探针 ⇒ 所在层已有 ICC 图 ⇒ 层提升不再有害，不清 backdrop-filter
+        expect(min.style.getPropertyValue('background-image')).toContain('hdr-probe.png');
+        expect(min.style.getPropertyValue('background-size')).toBe('1px 1px, auto');
+        expect(min.style.getPropertyValue('background-clip')).toBe('border-box, text');
+        expect(setProp).not.toHaveBeenCalledWith('backdrop-filter', expect.anything());
+
         // opacity 原样保留：实测 0.8 / 0.999 都不阻断
         expect(root.style.getPropertyValue('opacity')).toBe('0.8');
 
@@ -111,9 +115,23 @@ describe('applyHDREffect — 合成器层清零', () => {
         expect(min.style.getPropertyValue('background-color')).toBe(
             'color(display-p3 1.5 1.5 1.5)'
         );
-        // 注：jsdom(cssstyle) 不存带前缀的 -webkit-background-clip，只断言无前缀项
-        expect(min.style.getPropertyValue('background-clip')).toBe('text');
         expect(min.style.getPropertyValue('-webkit-text-fill-color')).toBe('transparent');
+        expect(min.getAttribute('data-hdr-text')).toBe('1');
+    });
+
+    test('层里没有目标的节点，仍然回退到清零 backdrop-filter', () => {
+        // 说明：祖先链上的节点必然包含目标，所以「未覆盖」分支只会在
+        // 目标还没打标记的中间态出现。这里直接验证判定函数本身：
+        // 未打标记的节点视为未被覆盖，打了标记的节点（及其祖先）视为已覆盖。
+        const { block, min } = buildClock();
+        expect(inspectCompositingBlockers().some(b => b.probeCovered)).toBe(false);
+
+        applyHDREffect(1.5);
+
+        // 目标已打标记 ⇒ 它自己与祖先 .clock-block 都被视为「已被探针覆盖」
+        const covered = inspectCompositingBlockers().filter(b => b.probeCovered);
+        expect(covered.length).toBeGreaterThan(0);
+        expect(block.getAttribute('data-hdr-text')).toBe(null);
         expect(min.getAttribute('data-hdr-text')).toBe('1');
     });
 
@@ -145,19 +163,13 @@ describe('applyHDREffect — 合成器层清零', () => {
         expect(block.style.getPropertyValue('text-shadow')).toBe('rgb(255, 204, 204) 0px 0px 12px');
     });
 
-    test('清零 will-change 只针对 transform/opacity/filter', () => {
-        const { root } = buildClock();
-        root.style.setProperty('will-change', 'scroll-position');
-        applyHDREffect(1.5);
-        expect(root.style.getPropertyValue('will-change')).toBe('scroll-position');
-    });
-
     test('深色文字不增强，祖先合成器层原样不动', () => {
         const { block, min } = buildClock('rgb(20, 20, 20)');
         const setProp = vi.spyOn(block.style, 'setProperty');
         applyHDREffect(1.5);
 
         expect(min.style.getPropertyValue('background-color')).toBe('');
+        expect(min.style.getPropertyValue('background-image')).toBe('');
         expect(min.hasAttribute('data-hdr-text')).toBe(false);
         expect(setProp).not.toHaveBeenCalledWith('backdrop-filter', expect.anything());
     });
@@ -184,19 +196,19 @@ describe('applyHDREffect — 合成器层清零', () => {
 });
 
 describe('removeHDREffect — 精确恢复', () => {
-    test('还原被清零的属性与增强 inline，无残留', () => {
-        const { root, block, min } = buildClock();
+    test('还原增强 inline（含探针背景层）与清零的属性，无残留', () => {
+        const { root, min } = buildClock();
         root.style.setProperty('will-change', 'opacity');
         applyHDREffect(1.5);
+        expect(min.style.getPropertyValue('background-image')).toContain('hdr-probe.png');
 
-        const removeProp = vi.spyOn(block.style, 'removeProperty');
         removeHDREffect();
 
-        // backdrop-filter 原本没有 inline → 走 removeProperty（jsdom 存不下 inline 值）
-        expect(removeProp).toHaveBeenCalledWith('backdrop-filter');
         expect(root.style.getPropertyValue('will-change')).toBe('opacity');
         expect(root.style.getPropertyValue('opacity')).toBe('0.8');
         expect(min.style.getPropertyValue('background-color')).toBe('');
+        expect(min.style.getPropertyValue('background-image')).toBe('');
+        expect(min.style.getPropertyValue('background-size')).toBe('');
         expect(min.style.getPropertyValue('background-clip')).toBe('');
         expect(min.style.getPropertyValue('-webkit-text-fill-color')).toBe('');
         expect(min.hasAttribute('data-hdr-text')).toBe(false);

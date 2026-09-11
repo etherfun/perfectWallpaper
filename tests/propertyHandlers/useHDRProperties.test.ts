@@ -67,7 +67,10 @@ describe('useHDRProperties', () => {
         );
         // 注：jsdom(cssstyle) 不支持存储带前缀的 -webkit-background-clip，
         // 这里只断言标准属性；浏览器端 dom.ts 会同时写入 -webkit- 前缀写法。
-        expect(min?.style.getPropertyValue('background-clip')).toBe('text');
+        // 列表形式：第一层是目标自带的 ICC 探针图（border-box 正常绘制），
+        // 第二层与 background-color（HDR 填充色）仍裁到文字上。
+        expect(min?.style.getPropertyValue('background-clip')).toBe('border-box, text');
+        expect(min?.style.getPropertyValue('background-image')).toContain('hdr-probe.png');
         expect(min?.style.getPropertyValue('-webkit-text-fill-color')).toBe('transparent');
     });
 

@@ -33,13 +33,22 @@ function ensureProbe(): void {
     img.className = 'hdr-probe';
     img.alt = '';
     img.setAttribute('aria-hidden', 'true');
-    img.src = `data:image/png;base64,${HDR_PROBE_PNG_BASE64}`;
+    // 优先加载真实 PNG 资源（与 data URI 走不同资源路径）；
+    // 加载失败（如仅拷贝了 bundle.js）时回退内嵌 base64
+    img.onerror = () => {
+        img.onerror = null;
+        img.src = `data:image/png;base64,${HDR_PROBE_PNG_BASE64}`;
+        img.decode?.().catch(() => {
+            // 解码失败不影响页面，仅失去 HDR 意图标记
+        });
+    };
+    img.src = new URL('hdr-probe.png', document.baseURI).href;
     document.body.appendChild(img);
     probeInjected = true;
     // Chrome 对图片惰性解码，而"页面含 Rec2020 ICC 图 → 保留超范围背景色"
     // 的判定发生在解码/色彩管理阶段：显式强制解码，确保判定尽早发生
     img.decode?.().catch(() => {
-        // 解码失败不影响页面，仅失去 HDR 意图标记
+        // 主源失败时 onerror 会切到 base64 并再次 decode
     });
 }
 

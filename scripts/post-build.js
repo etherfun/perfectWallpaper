@@ -31,6 +31,8 @@ const copyFiles = [
     { src: 'source/i18n/', dest: 'source/i18n/', force: true },
     { src: 'source/imgs/', dest: 'source/imgs/' },
     { src: 'source/map/', dest: 'source/map/' },
+    // HDR 探针图：真实 PNG 资源（而非 base64 data URI）供 src/modules/hdr 加载
+    { src: 'scripts/rec2020-pq-probe.png', dest: 'hdr-probe.png', force: true },
     // update/ 不复制：dist/update/ 手动维护发布用压缩版（<150KB JPG），
     // 主目录 update/ 是交错化原图（推送到 GitHub 供更新日志加载）
     { src: 'preview.jpg', dest: 'preview.jpg' },
@@ -115,7 +117,7 @@ async function processHtml() {
     // (player_control.ts uses it for streaming) — just visually hidden.
     content = content.replaceAll(
         '<audio id="myAudio" autoplay loop></audio>',
-        '<audio id="myAudio" autoplay loop style="display:none"></audio>',
+        '<audio id="myAudio" autoplay loop style="display:none"></audio>'
     );
     fs.writeFileSync(destHtml, content);
     console.log(`  Processed: index.html`);
@@ -175,10 +177,13 @@ async function generateThirdPartyLicenses() {
     }
     const licensesPath = path.join(destLicense, 'DEPENDENCIES.md');
     try {
-        execSync(`npx license-checker-rseidelsohn --markdown --out "${licensesPath}" --production`, {
-            cwd: srcDir,
-            stdio: 'inherit',
-        });
+        execSync(
+            `npx license-checker-rseidelsohn --markdown --out "${licensesPath}" --production`,
+            {
+                cwd: srcDir,
+                stdio: 'inherit',
+            }
+        );
         console.log('  Generated DEPENDENCIES.md');
     } catch (err) {
         console.warn(`  Warning: license-checker failed (${err.message || err})`);
@@ -230,7 +235,7 @@ async function main() {
     console.log('Post-build complete.');
 }
 
-main().catch((err) => {
+main().catch(err => {
     console.error(err);
     process.exit(1);
 });

@@ -236,6 +236,39 @@
                     </table>
                 </section>
 
+                <!-- 现场排查（逐个开关找变量） -->
+                <section class="hdr-debug-section">
+                    <h3>现场排查（{{ appliedBisectCount }} 项已开启）</h3>
+                    <p class="hdr-debug-note">
+                        页面级 HDR 判定没有对外可读的信号，只能靠试。逐个打开下面的开关，
+                        每次看<b>时钟文字是否发光</b>——让文字亮起来的那一项就是变量所在。
+                        也可先用「只留 #app-root」确认这个页面到底能不能出 HDR。 开关只改临时 inline
+                        样式，随时可全部还原。
+                    </p>
+                    <div class="hdr-debug-control-row">
+                        <button class="hdr-debugger-btn" @click="onResetBisect">全部还原</button>
+                        <button class="hdr-debugger-btn" @click="onCopyBisectResult">
+                            复制排查结论
+                        </button>
+                    </div>
+                    <div class="hdr-debug-bisect">
+                        <label
+                            v-for="b in dbg.bisect"
+                            :key="b.id"
+                            class="hdr-debug-checkbox hdr-debug-bisect-item"
+                            :class="{ on: b.applied }"
+                        >
+                            <input
+                                type="checkbox"
+                                :checked="b.applied"
+                                @change="onBisectChange(b.id, $event)"
+                            />
+                            <span class="hdr-debug-bisect-label">{{ b.label }}</span>
+                            <span class="hdr-debug-bisect-hint">{{ b.hint }}</span>
+                        </label>
+                    </div>
+                </section>
+
                 <!-- 合成阻断扫描 -->
                 <section class="hdr-debug-section">
                     <h3>合成阻断扫描（{{ dbg.blockers.length }}）</h3>
@@ -317,8 +350,10 @@ import {
     reapplyHDREffect,
     refreshHDRDebugger,
     removeHDREffectTemporarily,
+    resetHDRBisect,
     setHDRIntensity,
     toggleForce,
+    toggleHDRBisect,
 } from './index';
 import {
     hdrGradientCssText,
@@ -392,6 +427,34 @@ watch(autoRefresh, enabled => {
         refreshTimer = setInterval(refreshHDRDebugger, 1000);
     }
 });
+
+/** 已开启的排查开关数（标题用） */
+const appliedBisectCount = computed(() => dbg.bisect.filter(b => b.applied).length);
+
+function onBisectChange(id: string, event: Event): void {
+    toggleHDRBisect(id, (event.target as HTMLInputElement).checked);
+}
+
+function onResetBisect(): void {
+    resetHDRBisect();
+}
+
+/** 复制「当前开着哪些开关」——排查结论全靠它回传 */
+function onCopyBisectResult(): void {
+    const on = dbg.bisect.filter(b => b.applied).map(b => b.label);
+    const text =
+        `=== HDR 现场排查 ===\n` +
+        `已开启 (${on.length}): ${on.length ? on.join(' / ') : '(无)'}\n` +
+        `未开启: ${
+            dbg.bisect
+                .filter(b => !b.applied)
+                .map(b => b.label)
+                .join(' / ') || '(无)'
+        }\n` +
+        `探针可见绘制: ${dbg.info?.probePainted ?? '?'}\n` +
+        `效果激活: ${dbg.info?.active ?? '?'}`;
+    copyText(text, '排查结论已复制');
+}
 
 function onClose(): void {
     closeHDRDebugger();

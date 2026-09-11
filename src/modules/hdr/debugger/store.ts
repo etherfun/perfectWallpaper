@@ -12,6 +12,12 @@ import { computed, reactive, toRefs } from 'vue';
 import type { HDRDetectionInfo } from '../detect';
 import type { HDRBlockerInfo, HDRTargetInfo } from '../dom';
 import type { HDRStateInfo } from '../index';
+import type { HDRBisectItem } from './bisect';
+
+/** 现场排查开关的展示项（含当前是否已应用） */
+export interface HDRBisectView extends HDRBisectItem {
+    applied: boolean;
+}
 
 export const useHDRDebuggerStore = defineStore('hdrDebugger', () => {
     const state = reactive({
@@ -25,6 +31,8 @@ export const useHDRDebuggerStore = defineStore('hdrDebugger', () => {
         targets: [] as HDRTargetInfo[],
         /** 祖先链上的合成阻断属性扫描 */
         blockers: [] as HDRBlockerInfo[],
+        /** 现场排查开关（候选变量逐个试） */
+        bisect: [] as HDRBisectView[],
         /** 状态栏临时提示（如"已复制"）；null 时回退派生文案 */
         statusOverride: null as string | null,
     });

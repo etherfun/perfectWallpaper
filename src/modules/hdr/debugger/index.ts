@@ -17,19 +17,28 @@ import { debugLogger } from '@/utils/logger';
 import { getHDRDetectionInfo } from '../detect';
 import { inspectCompositingBlockers, inspectHDRTargets } from '../dom';
 import { clearHDREffectNow, getHDRDebugState, setHDRForceSupported, syncHDREffect } from '../index';
+import {
+    appliedBisectIds,
+    applyBisect,
+    HDR_BISECT_ITEMS,
+    revertAllBisect,
+    revertBisect,
+} from './bisect';
 import { useHDRDebuggerStore } from './store';
 
 function getState() {
     return useHDRDebuggerStore();
 }
 
-/** 采集检测明细 + 运行状态 + 目标元素快照写入 store */
+/** 采集检测明细 + 运行状态 + 目标元素快照 + 阻断扫描 + 排查开关写入 store */
 export function refreshHDRDebugger(): void {
     const state = getState();
     state.detection = getHDRDetectionInfo();
     state.info = getHDRDebugState();
     state.targets = inspectHDRTargets();
     state.blockers = inspectCompositingBlockers();
+    const applied = new Set(appliedBisectIds());
+    state.bisect = HDR_BISECT_ITEMS.map(item => ({ ...item, applied: applied.has(item.id) }));
 }
 
 /** 打开面板并刷新快照 */
@@ -73,6 +82,26 @@ export function removeHDREffectTemporarily(): void {
     flashStatus('已临时移除（属性推送后恢复）');
 }
 
+/**
+ * 现场排查开关切换。
+ * 切换后重新同步效果：探针位置变化或元素隐藏都会改变 MutationObserver 的世界，
+ * 重跑一遍能立刻反映到画面，用户可直接观察文字是否发光。
+ */
+export function toggleHDRBisect(id: string, on: boolean): void {
+    if (on) applyBisect(id);
+    else revertBisect(id);
+    syncHDREffect();
+    refreshHDRDebugger();
+}
+
+/** 还原全部现场排查开关 */
+export function resetHDRBisect(): void {
+    revertAllBisect();
+    syncHDREffect();
+    refreshHDRDebugger();
+    flashStatus('排查开关已全部还原');
+}
+
 /** 调试器内直接调强度（写 store + 重同步，不必打开 WE 设置） */
 export function setHDRIntensity(intensity: number): void {
     const store = useConfigStore();
@@ -108,6 +137,8 @@ export function buildHDRDiagnostics(): string {
             `探针可见绘制: ${state.info.probePainted}`
         );
     }
+    const bisectOn = state.bisect.filter(b => b.applied).map(b => b.label);
+    lines.push(`现场排查开关已开启 (${bisectOn.length}): ${bisectOn.join(' / ') || '(无)'}`);
     if (state.blockers.length === 0) {
         lines.push('合成阻断扫描: 链上无可疑属性（若仍不发光则问题在渲染环境）');
     } else {

@@ -263,6 +263,45 @@
         }
     }
 
+    .hdr-debug-bisect {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-top: 8px;
+    }
+
+    .hdr-debug-bisect-item {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        grid-template-rows: auto auto;
+        column-gap: 8px;
+        align-items: center;
+        padding: 6px 8px;
+        border: 1px solid #2a2a2a;
+        border-radius: 4px;
+        cursor: pointer;
+
+        &.on {
+            border-color: #0078d4;
+            background: rgba(0, 120, 212, 0.08);
+        }
+
+        input {
+            grid-row: 1 / span 2;
+        }
+    }
+
+    .hdr-debug-bisect-label {
+        font-size: 12px;
+        color: #d4d4d4;
+    }
+
+    .hdr-debug-bisect-hint {
+        font-size: 11px;
+        color: #808080;
+        line-height: 1.5;
+    }
+
     .hdr-debugger-status {
         display: flex;
         align-items: center;

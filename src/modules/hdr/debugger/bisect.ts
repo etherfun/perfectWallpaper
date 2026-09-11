@@ -69,14 +69,108 @@ export const HDR_BISECT_ITEMS: HDRBisectItem[] = [
         label: '只留 #app-root（隐藏其余一切）',
         hint: 'video + canvas + audio + 背景层一起隐藏，最干净的最小页面',
     },
+    {
+        id: 'strip-text-decor',
+        label: '剥离文字装饰（阴影/滤镜）',
+        hint: '目标及祖先的 text-shadow / box-shadow / filter / backdrop-filter / will-change 全部清零',
+    },
+    {
+        id: 'strip-box-decor',
+        label: '剥离盒子装饰（背景/边框/圆角/内边距）',
+        hint: 'background-color / background-image / border / border-radius / padding / overflow',
+    },
+    {
+        id: 'strip-layer-css',
+        label: '剥离图层类 CSS（透明度/过渡/动画/混合/遮罩/裁剪）',
+        hint: 'opacity / transition / animation / mix-blend-mode / isolation / contain / mask / clip-path',
+    },
+    {
+        id: 'strip-all',
+        label: '移除全部与布局无关的 CSS',
+        hint: '上面三组一起剥离，目标与祖先只留布局属性——用于确认是否还有装饰性 CSS 在钳制',
+    },
+    {
+        id: 'clone-at-clock',
+        label: '在时钟位置插入 HDR 文字克隆',
+        hint: '在 #app-root 内、时钟坐标处放一段同样的 HDR 裁剪文字：若它亮而时钟不亮，问题在组件自身 CSS；若它也不亮，问题在 #app-root 的上下文/图层',
+    },
 ];
 
 /** 首次改动前的 inline 快照 */
 const savedStyles = new Map<HTMLElement, string>();
 let savedProbeHome: { parent: Node; next: Node | null } | null = null;
+/** 开关自己创建的节点（还原时要删掉） */
+const createdNodes: HTMLElement[] = [];
 
 /** 已应用的开关（保持开启顺序） */
 const applied = new Set<string>();
+
+/** 需要保留的布局/文字外观属性之外，其余一律可剥离 */
+const STRIP_GROUPS: Record<string, [string, string][]> = {
+    'strip-text-decor': [
+        ['text-shadow', 'none'],
+        ['box-shadow', 'none'],
+        ['filter', 'none'],
+        ['backdrop-filter', 'none'],
+        ['will-change', 'auto'],
+    ],
+    'strip-box-decor': [
+        ['background-color', 'transparent'],
+        ['background-image', 'none'],
+        ['border', 'none'],
+        ['border-radius', '0'],
+        ['padding', '0'],
+        ['overflow', 'visible'],
+    ],
+    'strip-layer-css': [
+        ['opacity', '1'],
+        ['transition', 'none'],
+        ['animation', 'none'],
+        ['mix-blend-mode', 'normal'],
+        ['isolation', 'auto'],
+        ['contain', 'none'],
+        ['mask-image', 'none'],
+        ['-webkit-mask-image', 'none'],
+        ['clip-path', 'none'],
+    ],
+};
+
+/** 需要遍历的 HDR 目标（与 dom.ts 的选择器一致） */
+const TARGET_SELECTORS = [
+    '#clock .min',
+    '#clock .sec',
+    '#oDate .text',
+    '#countdown .text',
+    '#hitokoto .text',
+    '#hitokoto .text1',
+    '#hitokoto .text2',
+];
+
+function eachTargetChain(visit: (node: HTMLElement) => void): void {
+    const seen = new Set<HTMLElement>();
+    for (const selector of TARGET_SELECTORS) {
+        for (const el of Array.from(document.querySelectorAll<HTMLElement>(selector))) {
+            let node: HTMLElement | null = el;
+            while (node && node !== document.body) {
+                if (!seen.has(node)) {
+                    seen.add(node);
+                    visit(node);
+                }
+                node = node.parentElement;
+            }
+        }
+    }
+}
+
+/** 按组剥离装饰性 CSS（不影响布局：position/top/left/transform/display/尺寸/字号不变） */
+function stripGroup(group: string): void {
+    const props = STRIP_GROUPS[group];
+    if (!props) return;
+    eachTargetChain(node => {
+        remember(node);
+        for (const [prop, value] of props) node.style.setProperty(prop, value);
+    });
+}
 
 function probe(): HTMLElement | null {
     return document.querySelector<HTMLElement>('.hdr-probe');
@@ -171,6 +265,46 @@ const ACTIONS: Record<string, () => void> = {
         hideAll('audio');
         hideOne('#background-container');
     },
+    'strip-text-decor': () => stripGroup('strip-text-decor'),
+    'strip-box-decor': () => stripGroup('strip-box-decor'),
+    'strip-layer-css': () => stripGroup('strip-layer-css'),
+    'strip-all': () => {
+        stripGroup('strip-text-decor');
+        stripGroup('strip-box-decor');
+        stripGroup('strip-layer-css');
+    },
+    'clone-at-clock': () => {
+        const clock = document.getElementById('clock');
+        const appRoot = document.getElementById('app-root');
+        if (!clock || !appRoot) return;
+        const cr = clock.getBoundingClientRect();
+        const ar = appRoot.getBoundingClientRect();
+        const base =
+            'position:absolute;z-index:2147483000;pointer-events:none;' +
+            'white-space:nowrap;padding:4px;font:700 52px/1.1 system-ui,sans-serif;' +
+            'background-color:color(display-p3 3 3 3);' +
+            '-webkit-background-clip:text;background-clip:text;' +
+            '-webkit-text-fill-color:transparent;';
+
+        // A：放在 #app-root 里、时钟上方——祖先链里没有 #clock 的 transform
+        const a = document.createElement('div');
+        a.id = 'hdr-clone-a';
+        a.textContent = 'A 克隆（仅 #app-root 内）';
+        a.style.cssText =
+            base +
+            `left:${Math.round(cr.left - ar.left)}px;` +
+            `top:${Math.round(cr.top - ar.top - 96)}px;`;
+        appRoot.appendChild(a);
+        createdNodes.push(a);
+
+        // B：放进 #clock 内部——与组件文字共享同一 transform/堆叠上下文
+        const b = document.createElement('div');
+        b.id = 'hdr-clone-b';
+        b.textContent = 'B 克隆（#clock 内）';
+        b.style.cssText = base + `left:0;top:${Math.round(cr.height + 8)}px;font-size:40px;`;
+        clock.appendChild(b);
+        createdNodes.push(b);
+    },
 };
 
 /** 当前已应用的开关 id */
@@ -186,6 +320,8 @@ function applyOne(id: string): void {
 function restoreSnapshot(): void {
     for (const [node, cssText] of savedStyles) node.style.cssText = cssText;
     savedStyles.clear();
+    for (const node of createdNodes) node.remove();
+    createdNodes.length = 0;
     const el = probe();
     if (el && savedProbeHome) {
         savedProbeHome.parent.insertBefore(el, savedProbeHome.next);

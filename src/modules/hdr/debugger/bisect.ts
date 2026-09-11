@@ -92,7 +92,12 @@ export const HDR_BISECT_ITEMS: HDRBisectItem[] = [
     {
         id: 'clone-at-clock',
         label: '在时钟位置插入 HDR 文字克隆',
-        hint: '在 #app-root 内、时钟坐标处放一段同样的 HDR 裁剪文字：若它亮而时钟不亮，问题在组件自身 CSS；若它也不亮，问题在 #app-root 的上下文/图层',
+        hint: 'A 放在 #app-root 内、时钟上方（祖先链无 transform）；B 放进 #clock 内（共享 transform）。用来区分「组件 CSS」与「#app-root 上下文」',
+    },
+    {
+        id: 'clock-no-transform',
+        label: '组件根去掉居中 transform（改等效负 margin）',
+        hint: '组件居中写的是 transform: translate(-50%,-50%)。用负 margin 把位置保持得一模一样、只去掉 transform，验证「2D 变换把子树提升为独立图层」——祖先链上最后一个可疑属性',
     },
 ];
 
@@ -304,6 +309,21 @@ const ACTIONS: Record<string, () => void> = {
         b.style.cssText = base + `left:0;top:${Math.round(cr.height + 8)}px;font-size:40px;`;
         clock.appendChild(b);
         createdNodes.push(b);
+    },
+    'clock-no-transform': () => {
+        // component-position mixin 用 transform: translate(-50%,-50%) 居中。
+        // 用负 margin 复现同样的位置（offsetWidth/Height 是不含变换的布局尺寸），
+        // 位置应当完全不变，只是不再有 transform。
+        for (const id of ['clock', 'oDate', 'countdown', 'hitokoto']) {
+            const el = document.getElementById(id);
+            if (!el) continue;
+            remember(el);
+            const w = el.offsetWidth;
+            const h = el.offsetHeight;
+            el.style.transform = 'none';
+            el.style.marginLeft = `${-w / 2}px`;
+            el.style.marginTop = `${-h / 2}px`;
+        }
     },
 };
 

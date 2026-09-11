@@ -81,6 +81,10 @@ export function syncHDREffect(): void {
 export function initHDR(): void {
     if (initialized) return;
     initialized = true;
+    // 探针无条件常驻：它是 color() 超范围值生效的前提（页面须含 Rec2020 ICC 图），
+    // 若仅在效果开启时注入，重载后（hdr_enabled 默认关）调试器色阶条会退回 SDR，
+    // 视觉验证就失去了意义。4px 不透明小方块常驻角落，无副作用。
+    ensureProbe();
     watchHDRSupport(() => syncHDREffect());
     syncHDREffect();
 }

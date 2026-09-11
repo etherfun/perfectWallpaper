@@ -104,21 +104,24 @@ export function ensureHDRProbes(): void {
 export function syncHDREffect(): void {
     let enabled = false;
     let intensity = DEFAULT_INTENSITY;
+    let compat = false;
     try {
         const store = useConfigStore();
         enabled = store.hdr_enabled === true;
         if (typeof store.hdr_intensity === 'number') intensity = store.hdr_intensity;
+        compat = store.hdr_compat_mode === true;
     } catch {
         // pinia 未就绪（极端时序）→ 按关闭处理，首帧属性推送会再触发
     }
 
     const active = enabled && (forceSupported || detectHDRSupport());
     document.body.classList.toggle('hdr-active', active);
+    document.body.classList.toggle('hdr-compat', compat);
     if (active) {
         const multiplier = Math.min(MAX_MULTIPLIER, Math.max(1, intensity / 100));
         ensureProbe();
         document.body.style.setProperty('--hdr-level', multiplier.toFixed(2));
-        applyHDREffect(multiplier);
+        applyHDREffect(multiplier, compat);
     } else {
         document.body.style.removeProperty('--hdr-level');
         removeHDREffect();
@@ -171,6 +174,8 @@ export interface HDRStateInfo {
     probeInjected: boolean;
     /** 已放入探针的 HDR 宿主数量（组件根 + 调试器面板） */
     probeHosts: number;
+    /** 兼容模式（保守回退：清零 backdrop-filter、探针留在组件内） */
+    compatMode: boolean;
     /**
      * 是否至少有一张探针被绘制在视口内。
      * 这是 HDR 的静默前提：文档里有图但没被绘制（例如落在视口外被
@@ -219,10 +224,12 @@ export function getHDRDebugState(): HDRStateInfo {
     const detected = detectHDRSupport();
     let enabled = false;
     let intensity = DEFAULT_INTENSITY;
+    let compat = false;
     try {
         const store = useConfigStore();
         enabled = store.hdr_enabled === true;
         if (typeof store.hdr_intensity === 'number') intensity = store.hdr_intensity;
+        compat = store.hdr_compat_mode === true;
     } catch {
         // pinia 未就绪 → 与 syncHDREffect 同样按默认关闭处理
     }
@@ -236,11 +243,23 @@ export function getHDRDebugState(): HDRStateInfo {
         intensity,
         multiplier,
         active: enabled && (detected || forceSupported),
+        compatMode: compat,
         cssLevel: document.body?.style.getPropertyValue('--hdr-level') ?? '',
         probeInjected: probe.injected,
         probeHosts: probe.hosts,
         probePainted: probe.painted,
     };
+}
+
+/** 调试器/WE 设置共用的兼容模式切换（写 store + 重同步） */
+export function setHDRCompatMode(on: boolean): void {
+    try {
+        const store = useConfigStore();
+        store.$patch({ hdr_compat_mode: on });
+    } catch {
+        debugLogger.warn('[HDR] 兼容模式写入 store 失败，仅同步效果');
+    }
+    syncHDREffect();
 }
 
 /** 调试器强制覆盖检测结果（关闭传 false） */

@@ -206,6 +206,10 @@
                         <span class="v" :class="dbg.info.probeHosts > 0 ? 'ok' : 'bad'">
                             {{ dbg.info.probeHosts }} 个层（需与内容同层才生效）
                         </span>
+                        <span class="k">兼容模式</span>
+                        <span class="v" :class="dbg.info.compatMode ? 'warn-soft' : ''">
+                            {{ dbg.info.compatMode ? '开（保守回退）' : '关' }}
+                        </span>
                     </div>
                 </section>
 
@@ -220,6 +224,17 @@
                                 @change="onForceChange"
                             />
                             强制视为 HDR 支持（忽略检测；SDR 下超范围值被钳制为白，无害）
+                        </label>
+                    </div>
+                    <div class="hdr-debug-control-row">
+                        <label class="hdr-debug-checkbox">
+                            <input
+                                type="checkbox"
+                                :checked="dbg.info?.compatMode ?? false"
+                                @change="onCompatChange"
+                            />
+                            兼容模式（保守回退：清零亚克力 backdrop-filter、探针留在组件内； WE
+                            里新机制失效时开这个）
                         </label>
                     </div>
                     <div class="hdr-debug-control-row">
@@ -410,6 +425,7 @@ import {
     setHDRIntensity,
     toggleForce,
     toggleHDRBisect,
+    toggleHDRCompatMode,
 } from './index';
 import {
     hdrGradientCssText,
@@ -545,6 +561,10 @@ function onClose(): void {
 
 function onForceChange(event: Event): void {
     toggleForce((event.target as HTMLInputElement).checked);
+}
+
+function onCompatChange(event: Event): void {
+    toggleHDRCompatMode((event.target as HTMLInputElement).checked);
 }
 
 function onIntensityInput(event: Event): void {

@@ -174,6 +174,7 @@ const BUILTIN_DEFAULTS: ConfigStoreState = {
     weather_fx_mist: 30,
     hdr_enabled: false,
     hdr_intensity: 150,
+    hdr_compat_mode: false,
 
     custom: '',
     customdirectory: '',

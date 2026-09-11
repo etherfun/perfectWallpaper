@@ -18,6 +18,7 @@ export function useHDRProperties(properties: WallpaperProperties, FirstLoad: boo
     const hasHDRKeys =
         properties.hdr_enabled !== undefined ||
         properties.hdr_intensity !== undefined ||
+        properties.hdr_compat_mode !== undefined ||
         properties.hdr_debug !== undefined;
     if (!hasHDRKeys) return;
 
@@ -29,6 +30,9 @@ export function useHDRProperties(properties: WallpaperProperties, FirstLoad: boo
     if (properties.hdr_intensity !== undefined) {
         const v = properties.hdr_intensity.value;
         if (typeof v === 'number' && Number.isFinite(v)) patch.hdr_intensity = v;
+    }
+    if (properties.hdr_compat_mode !== undefined) {
+        patch.hdr_compat_mode = properties.hdr_compat_mode.value === true;
     }
     if (Object.keys(patch).length > 0) store.$patch(patch);
 

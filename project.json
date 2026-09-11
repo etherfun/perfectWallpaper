@@ -409,6 +409,7 @@
                 "ui_hdr_enabled": "HDR Text Boost (Experimental, HDR displays only)",
                 "ui_hdr_intensity": "HDR Boost Intensity (100% = Standard SDR White)",
                 "ui_hdr_debug": "Open HDR Debugger Panel",
+                "ui_hdr_compat_mode": "HDR Compatibility Mode (fallback: disables acrylic preservation, probe stays inside components)",
                 "ui_music_MuiscVolume": "Volume",
                 "ui_music_directory": "Music Folder (Playlist)",
                 "ui_music_directory_text": "<small>★ Selecting a folder containing audio files as a playlist—this feature currently has a bug that may cause wallpaper initialization to crash. The cause of the crash is under investigation.</small>",
@@ -977,6 +978,7 @@
                 "ui_hdr_enabled": "HDR 文字增亮（实验性，仅 HDR 屏幕生效）",
                 "ui_hdr_intensity": "HDR 增强强度（100% = 标准 SDR 白）",
                 "ui_hdr_debug": "打开 HDR 调试器面板",
+                "ui_hdr_compat_mode": "HDR 兼容模式（回退：不再保留亚克力，探针留在组件内）",
                 "ui_music_MuiscVolume": "音量",
                 "ui_music_directory": "音乐文件夹（播放列表）",
                 "ui_music_directory_text": "<small>★ 选择包含音频文件的文件夹作为播放列表, 该功能目前存在Bug可能会导致壁纸初始化加载崩溃, 崩溃原因正在调查中</small>",
@@ -2013,14 +2015,7 @@
             },
             "musicdirectory": {
                 "condition": "server_mode.value == true",
-                "filter": [
-                    "mp3",
-                    "ogg",
-                    "wav",
-                    "flac",
-                    "m4a",
-                    "aac"
-                ],
+                "filter": ["mp3", "ogg", "wav", "flac", "m4a", "aac"],
                 "index": 81,
                 "mode": "fetchall",
                 "order": 181,
@@ -6431,6 +6426,14 @@
                 "text": "ui_hdr_debug",
                 "type": "bool",
                 "value": false
+            },
+            "hdr_compat_mode": {
+                "condition": "(hdr_enabled.value == true)",
+                "index": 518,
+                "order": 618,
+                "text": "ui_hdr_compat_mode",
+                "type": "bool",
+                "value": false
             }
         },
         "supportsaudioprocessing": true
@@ -6438,9 +6441,7 @@
     "preview": "preview.jpg",
     "ratingsex": "none",
     "ratingviolence": "none",
-    "tags": [
-        "Relaxing"
-    ],
+    "tags": ["Relaxing"],
     "title": "Perfect Wallpaper-完美壁纸 天气完美修复版 | 多API更自由的天气格式 多彩一言 每日壁纸 RGB设备支持",
     "type": "web",
     "version": 28,

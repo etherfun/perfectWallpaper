@@ -79,4 +79,6 @@ export interface WallpaperPropertiesExtra {
     hdr_intensity?: { value: number };
     /** 按钮型 bool：打开 HDR 调试器面板 */
     hdr_debug?: { value: boolean };
+    /** 兼容模式：回退到保守机制（清零 backdrop-filter、探针留在组件内），用于 WE 的 CEF 表现与浏览器不一致时自救 */
+    hdr_compat_mode?: { value: boolean };
 }

@@ -278,6 +278,8 @@ export interface ConfigStoreState {
     // HDR 文字增亮（实验性）
     hdr_enabled?: boolean;
     hdr_intensity?: number;
+    /** 兼容模式：回退到保守机制（清零 backdrop-filter、探针留在组件内） */
+    hdr_compat_mode?: boolean;
 
     // PlayerControl 补强
     color_pickup_method?: number;

@@ -20,6 +20,7 @@ import {
     clearHDREffectNow,
     ensureHDRProbes,
     getHDRDebugState,
+    setHDRCompatMode,
     setHDRForceSupported,
     syncHDREffect,
 } from '../index';
@@ -73,6 +74,12 @@ export function flashStatus(text: string): void {
 /** 强制视为 HDR 支持（忽略检测结果） */
 export function toggleForce(force: boolean): void {
     setHDRForceSupported(force);
+    refreshHDRDebugger();
+}
+
+/** 兼容模式切换（写 store + 重同步 + 刷新快照） */
+export function toggleHDRCompatMode(on: boolean): void {
+    setHDRCompatMode(on);
     refreshHDRDebugger();
 }
 
@@ -143,7 +150,8 @@ export function buildHDRDiagnostics(): string {
             `--hdr-level: ${state.info.cssLevel || '(未设置)'}`,
             `探针已注入: ${state.info.probeInjected}`,
             `探针宿主层数: ${state.info.probeHosts}`,
-            `探针可见绘制: ${state.info.probePainted}`
+            `探针可见绘制: ${state.info.probePainted}`,
+            `兼容模式: ${state.info.compatMode}`
         );
     }
     const bisectOn = state.bisect.filter(b => b.applied).map(b => b.label);

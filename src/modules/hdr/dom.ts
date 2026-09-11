@@ -88,6 +88,8 @@ const HDR_PROPS = [
 const applied = new Set<HTMLElement>();
 let observer: MutationObserver | undefined;
 let currentMultiplier = 1;
+/** 兼容模式（scheduleRefresh 的 rAF 重放也要沿用同一状态） */
+let currentCompatMode = false;
 let refreshQueued = false;
 
 /** 单个目标的匹配信息（调试器展示选择器用） */
@@ -207,16 +209,25 @@ function layerHasProbeImage(node: HTMLElement): boolean {
 }
 
 /**
- * 清零 will-change（纯性能提示，清了不影响观感）。
+ * 清零 will-change（纯性能提示，清了不影响观感）；兼容模式下连带清零
+ * backdrop-filter（回到已验证最稳的旧机制，代价是亚克力在 HDR 下失效）。
  *
- * **backdrop-filter 不再清零**：95 项矩阵证明它阻断的唯一原因是把元素提升为独立层，
- * 而每个目标现在自带一张 ICC 探针背景层——目标本身就在那个被提升的层里，所以层提升
- * 不再有害。于是 yakeli 亚克力、毛玻璃这类壁纸效果在 HDR 模式下可以原样保留。
+ * **默认（非兼容模式）backdrop-filter 不再清零**：95 项矩阵证明它阻断的唯一原因是
+ * 把元素提升为独立层，而每个目标现在自带一张 ICC 探针背景层——目标本身就在那个
+ * 被提升的层里，所以层提升不再有害。于是 yakeli 亚克力、毛玻璃这类壁纸效果在
+ * HDR 模式下可以原样保留。
  */
-function suppressCompositorLayers(el: HTMLElement): void {
+function suppressCompositorLayers(el: HTMLElement, compatMode: boolean): void {
     let node: HTMLElement | null = el;
     while (node && node !== document.body) {
-        const willChange = getComputedStyle(node).getPropertyValue('will-change');
+        const cs = getComputedStyle(node);
+        if (compatMode) {
+            const backdrop = cs.getPropertyValue('backdrop-filter');
+            if (backdrop && backdrop !== 'none') {
+                setOverride(node, 'backdrop-filter', 'none', backdrop);
+            }
+        }
+        const willChange = cs.getPropertyValue('will-change');
         if (willChange && WILL_CHANGE_BLOCKING.test(willChange)) {
             setOverride(node, 'will-change', 'auto', willChange);
         }
@@ -235,13 +246,16 @@ function restoreOverrides(): void {
     overrides.clear();
 }
 
-/** 刷新所有目标：先摘除旧 inline（还原底色）再按当前 computed color 重算 */
-function refresh(multiplier: number): void {
+/**
+ * 刷新所有目标：先摘除旧 inline（还原底色）再按当前 computed color 重算。
+ * compatMode = 兼容模式（清零祖先 backdrop-filter 的保守回退）。
+ */
+function refresh(multiplier: number, compatMode: boolean): void {
     setObserverEnabled(false);
     try {
         // 每轮先整体还原再按需重算：目标可能从合格变为不合格（用户改色 / 明暗
-        // 节奏逐帧变色），若只加不减，祖先的 backdrop-filter 会永远停在 none
-        // （毛玻璃失效）。还原与重新应用都在同一帧内同步完成，不会闪。
+        // 节奏逐帧变色），若只加不减，兼容模式下祖先的 backdrop-filter 会永远停在
+        // none（毛玻璃失效）。还原与重新应用都在同一帧内同步完成，不会闪。
         restoreOverrides();
         for (const { el } of collectTargets()) {
             if (applied.has(el)) clearInlineHDR(el);
@@ -261,8 +275,8 @@ function refresh(multiplier: number): void {
                 }
                 // 先打标记：suppressCompositorLayers 据此判断「本层已有探针」
                 el.setAttribute('data-hdr-text', '1');
-                // 只有「目标带不了探针」的层才回退到清零祖先的合成器属性
-                suppressCompositorLayers(el);
+                // 兼容模式下回退到清零祖先的合成器属性（保守机制）
+                suppressCompositorLayers(el, compatMode);
                 const f = (v: number): string =>
                     String(Math.round((v / 255) * multiplier * 1000) / 1000);
                 el.style.setProperty(
@@ -289,7 +303,7 @@ function scheduleRefresh(): void {
             : (cb: () => void): number => window.setTimeout(cb, 0) as unknown as number;
     raf(() => {
         refreshQueued = false;
-        refresh(currentMultiplier);
+        refresh(currentMultiplier, currentCompatMode);
     });
 }
 
@@ -313,10 +327,15 @@ function setObserverEnabled(enabled: boolean): void {
     }
 }
 
-/** 应用 HDR 增强（multiplier = 强度百分比 / 100，1.0 时视觉上等于 SDR 原色） */
-export function applyHDREffect(multiplier: number): void {
+/**
+ * 应用 HDR 增强。
+ * multiplier = 强度百分比 / 100（1.0 时视觉上等于 SDR 原色）；
+ * compatMode = 兼容模式（清零祖先 backdrop-filter 的保守回退）。
+ */
+export function applyHDREffect(multiplier: number, compatMode = false): void {
     currentMultiplier = multiplier;
-    refresh(multiplier);
+    currentCompatMode = compatMode;
+    refresh(multiplier, compatMode);
 }
 
 /** 移除全部 HDR inline 样式并停止观察，恢复组件原样 */

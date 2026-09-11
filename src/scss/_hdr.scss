@@ -33,6 +33,12 @@ body.hdr-active .hdr-probe {
     opacity: 1;
 }
 
+// 兼容模式（保守回退）：探针留在组件内不移出画面。此时祖先 backdrop-filter
+// 会被清零（亚克力在 HDR 下失效）——这正是兼容模式的取舍。
+body.hdr-compat .hdr-probe {
+    left: 0;
+}
+
 body.hdr-active {
     // 实际值由 hdr/index.ts 写入 body inline；此处仅兜底声明
     --hdr-level: 1;

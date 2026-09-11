@@ -15,3 +15,4 @@ import '../audio-visualizer/particles/PWParticles';
 import '../weather';
 import './WallpaperEffectController';
 import '../dockbar';
+import '../hdr';

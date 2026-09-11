@@ -1,0 +1,25 @@
+// ============================================
+// HDR 文字增亮（实验性，HDR 分支）
+// 原理见 src/modules/hdr/index.ts 头注释：Chrome 会把用作背景色的
+// 超范围 color() 分量直出 HDR 亮度，文字经 background-clip: text 渲染。
+// 增强用的 inline 样式由 src/modules/hdr/dom.ts 运行时写入，
+// 这里只放探针图与状态钩子样式。
+// ============================================
+
+// Rec2020 ICC 探针图：Chrome 开启 HDR 渲染管线的前提，
+// 需保持可渲染（opacity 不能为 0 / 不能 display:none，否则可能被跳过解码）
+.hdr-probe {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    opacity: 0.01;
+    pointer-events: none;
+    z-index: -1;
+}
+
+body.hdr-active {
+    // 实际值由 hdr/index.ts 写入 body inline；此处仅兜底声明
+    --hdr-level: 1;
+}

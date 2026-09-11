@@ -275,6 +275,10 @@ export interface ConfigStoreState {
     weather_fx_fullscreen?: boolean;
     weather_fx_mist?: number;
 
+    // HDR 文字增亮（实验性）
+    hdr_enabled?: boolean;
+    hdr_intensity?: number;
+
     // PlayerControl 补强
     color_pickup_method?: number;
     player_control_barline?: number;

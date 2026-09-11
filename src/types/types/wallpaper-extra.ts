@@ -73,4 +73,8 @@ export interface WallpaperPropertiesExtra {
     dockbar_x?: { value: number };
     dockbar_y?: { value: number };
     dockbar_show_add_btn?: { value: boolean };
+
+    // HDR 文字增亮（实验性，见 src/modules/hdr/）
+    hdr_enabled?: { value: boolean };
+    hdr_intensity?: { value: number };
 }

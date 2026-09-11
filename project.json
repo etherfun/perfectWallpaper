@@ -406,6 +406,8 @@
                 "ui_weather_fx_density": "Weather FX Particle Density",
                 "ui_weather_fx_fullscreen": "Display Weather FX Fullscreen",
                 "ui_weather_fx_mist": "Glass Water Mist (with slight distortion)",
+                "ui_hdr_enabled": "HDR Text Boost (Experimental, HDR displays only)",
+                "ui_hdr_intensity": "HDR Boost Intensity (100% = Standard SDR White)",
                 "ui_music_MuiscVolume": "Volume",
                 "ui_music_directory": "Music Folder (Playlist)",
                 "ui_music_directory_text": "<small>★ Selecting a folder containing audio files as a playlist—this feature currently has a bug that may cause wallpaper initialization to crash. The cause of the crash is under investigation.</small>",
@@ -971,6 +973,8 @@
                 "ui_weather_fx_density": "天气特效粒子密度",
                 "ui_weather_fx_fullscreen": "全屏显示天气特效",
                 "ui_weather_fx_mist": "玻璃水汽（轻微扭曲）",
+                "ui_hdr_enabled": "HDR 文字增亮（实验性，仅 HDR 屏幕生效）",
+                "ui_hdr_intensity": "HDR 增强强度（100% = 标准 SDR 白）",
                 "ui_music_MuiscVolume": "音量",
                 "ui_music_directory": "音乐文件夹（播放列表）",
                 "ui_music_directory_text": "<small>★ 选择包含音频文件的文件夹作为播放列表, 该功能目前存在Bug可能会导致壁纸初始化加载崩溃, 崩溃原因正在调查中</small>",
@@ -6394,6 +6398,30 @@
                 "text": "ui_weather_fx_mist",
                 "type": "slider",
                 "value": 30
+            },
+            "Text_HDR": {
+                "index": 514,
+                "order": 614,
+                "text": "● HDR 增强 HDR Boost",
+                "type": "group"
+            },
+            "hdr_enabled": {
+                "index": 515,
+                "order": 615,
+                "text": "ui_hdr_enabled",
+                "type": "bool",
+                "value": false
+            },
+            "hdr_intensity": {
+                "condition": "(hdr_enabled.value == true)",
+                "index": 516,
+                "order": 616,
+                "fraction": false,
+                "max": 300,
+                "min": 100,
+                "text": "ui_hdr_intensity",
+                "type": "slider",
+                "value": 150
             }
         },
         "supportsaudioprocessing": true

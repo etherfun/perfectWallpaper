@@ -14,6 +14,7 @@ import { useCountdownProperties } from '@/modules/countdown/useCountdownProperti
 import { useDateProperties } from '@/modules/date/useDateProperties';
 import { useDockBarProperties } from '@/modules/dockbar/useDockBarProperties';
 import { useFluidEffectProperties } from '@/modules/fluid/useFluidEffectProperties';
+import { useHDRProperties } from '@/modules/hdr/useHDRProperties';
 import { useLyricsProperties } from '@/modules/fullscreenLyrics/useLyricsProperties';
 import { useHitokotoProperties } from '@/modules/hitokoto/useHitokotoProperties';
 import { usePlayerControlProperties } from '@/modules/player_control/usePlayerControlProperties';
@@ -143,6 +144,8 @@ export function createWallpaperPropertyListener(
     safeHandle(useLoadingOverlayProperties, properties, FirstLoad, 'useLoadingOverlayProperties');
     // 全局亚克力覆盖需在各组件 yakeli 写入后生效，确保覆盖
     safeHandle(useGlobalYakeliProperties, properties, FirstLoad, 'useGlobalYakeliProperties');
+    // HDR 文字增强需在其他 handler 写入文字颜色后生效，置于最后
+    safeHandle(useHDRProperties, properties, FirstLoad, 'useHDRProperties');
 
     if (FirstLoad) {
         store.$patch({ first_load: false });

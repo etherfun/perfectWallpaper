@@ -109,6 +109,33 @@ export interface HDRStateInfo {
     cssLevel: string;
     /** 探针图是否已注入 */
     probeInjected: boolean;
+    /**
+     * 探针是否真的被绘制在视口内。
+     * 这是 HDR 的静默前提：文档里有图但没被绘制（例如落在视口外被
+     * overflow:hidden 裁掉）时，超范围 color() 会被全部钳制回 SDR，
+     * 而检测、inline 样式看起来都正常——排查成本极高，故单列一项。
+     */
+    probePainted: boolean;
+}
+
+/**
+ * 探针是否真的落在视口内并被绘制。
+ * 尺寸、透明度、位置任一不满足都会让 HDR 静默失效，四项都查。
+ */
+function isProbePainted(): boolean {
+    const probe = document.querySelector<HTMLElement>('.hdr-probe');
+    if (!probe) return false;
+    const cs = getComputedStyle(probe);
+    if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+    if (!(parseFloat(cs.opacity) > 0.01)) return false;
+    const rect = probe.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) return false;
+    return (
+        rect.bottom > 0 &&
+        rect.right > 0 &&
+        rect.top < (window.innerHeight || 0) &&
+        rect.left < (window.innerWidth || 0)
+    );
 }
 
 /** 采集 HDR 运行状态（调试器面板展示用） */
@@ -134,6 +161,7 @@ export function getHDRDebugState(): HDRStateInfo {
         active: enabled && (detected || forceSupported),
         cssLevel: document.body?.style.getPropertyValue('--hdr-level') ?? '',
         probeInjected,
+        probePainted: isProbePainted(),
     };
 }
 

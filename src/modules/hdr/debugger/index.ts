@@ -104,7 +104,8 @@ export function buildHDRDiagnostics(): string {
             `倍率: ${state.info.multiplier}`,
             `激活中: ${state.info.active}`,
             `--hdr-level: ${state.info.cssLevel || '(未设置)'}`,
-            `探针已注入: ${state.info.probeInjected}`
+            `探针已注入: ${state.info.probeInjected}`,
+            `探针可见绘制: ${state.info.probePainted}`
         );
     }
     if (state.blockers.length === 0) {

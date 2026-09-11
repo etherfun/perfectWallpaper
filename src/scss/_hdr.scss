@@ -7,20 +7,24 @@
 // ============================================
 
 // Rec2020 ICC 探针图（superbright.png，16×16 PQ 纯白 + cicp ICC）。
-// hdr-test/ 对照实验确认的机制：color() 超范围值生效的唯一条件是文档中
-// 存在已加载的 Rec2020 ICC 图（顺序/内容亮度/尺寸均无关）。
-// 效果开启时 4px 不透明保证可见绘制，关闭时 1px 待机
+// 生效条件不是「文档里有这张图」，而是「这张图被真实绘制在视口内」——
+// 之前写成 position: static 的 inline-block，元素被排到 body 内容流末尾
+// （#app-root 高 100%），落点 y == 视口高度，再被 body{overflow:hidden} 裁掉，
+// 等于从未绘制，于是超范围 color() 全被钳制回 SDR。
+// 改为 fixed 固定在左下角，保证在视口内被绘制；效果关闭时透明不显示，
+// 不给不用 HDR 的用户留白点。
 .hdr-probe {
-    display: inline-block;
-    width: 1px;
-    height: 1px;
-    opacity: 0.15;
+    position: fixed;
+    left: 0;
+    bottom: 0;
+    width: 4px;
+    height: 4px;
+    opacity: 0;
     pointer-events: none;
+    z-index: 2147483000;
 }
 
 body.hdr-active .hdr-probe {
-    width: 4px;
-    height: 4px;
     opacity: 1;
 }
 

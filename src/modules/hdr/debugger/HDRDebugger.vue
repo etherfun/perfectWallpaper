@@ -154,6 +154,10 @@
                         <span class="v" :class="dbg.info.probeInjected ? 'ok' : ''">
                             {{ dbg.info.probeInjected ? '已注入' : '未注入' }}
                         </span>
+                        <span class="k">探针可见绘制</span>
+                        <span class="v" :class="dbg.info.probePainted ? 'ok' : 'bad'">
+                            {{ dbg.info.probePainted ? '✓ 在视口内' : '✗ 未绘制（HDR 必然失效）' }}
+                        </span>
                     </div>
                 </section>
 

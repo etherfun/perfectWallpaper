@@ -31,6 +31,8 @@ vi.mock('@/modules/version/config', () => ({
         },
         VERSION_HISTORY: [],
         IMAGE_SETTINGS: { maxHeight: '200px' },
+        // showVersionInfo 的 rAF 回调会触发 applyImageSourceFallback，关闭以跳过图片兜底
+        GITHUB_IMAGE: { enabled: false, baseUrl: '', timeoutMs: 1000 },
     },
     getVersionHistoryPromise: mockGetVersionHistory,
 }));

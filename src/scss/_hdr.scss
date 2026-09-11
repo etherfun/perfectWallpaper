@@ -7,22 +7,17 @@
 // ============================================
 
 // Rec2020 ICC 探针图（superbright.png，16×16 PQ 纯白 + cicp ICC）。
-// 实测结论：ICC 图必须以可见状态与 color() 内容同时绘制，Chrome 才会
-// 保留超范围背景色——仅"存在于 DOM"不够（1px/被遮挡/未解码均失效）。
-// 因此效果开启时探针为 4px 不透明（保证每帧都有 HDR 像素在合成，
-// 面板关闭后文字增亮不消失）；关闭时缩回 1px 半透明待机。
+// 测试配置：固定渲染、不隐藏——始终以 16px 不透明方块置顶合成，
+// 用于验证「持续可见的 HDR 像素」是否是 color() 生效的稳定前提
 .hdr-probe {
-    display: inline-block;
-    width: 1px;
-    height: 1px;
-    opacity: 0.15;
-    pointer-events: none;
-}
-
-body.hdr-active .hdr-probe {
-    width: 4px;
-    height: 4px;
+    position: fixed;
+    right: 4px;
+    bottom: 4px;
+    width: 16px;
+    height: 16px;
     opacity: 1;
+    pointer-events: none;
+    z-index: 2147483000;
 }
 
 body.hdr-active {

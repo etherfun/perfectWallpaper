@@ -50,23 +50,17 @@
                     <div class="hdr-demo-block">
                         <span class="hdr-demo-tag">样例：Rec2020 ICC</span>
                         <div class="hdr-icc-compare">
-                            <div class="hdr-icc-cell">
-                                <img
-                                    class="hdr-icc-sample"
-                                    :src="iccSampleSrc"
-                                    alt="Rec2020 PQ ICC 样例"
-                                />
-                                <span class="cap">HDR（ICC）</span>
-                            </div>
-                            <div class="hdr-icc-cell">
-                                <div class="hdr-icc-sdr"></div>
-                                <span class="cap">SDR 白</span>
-                            </div>
+                            <!--
+                              这里原本内嵌一张教程原图并放大显示，作为「ICC 图可直出 HDR」的
+                              实样。但探针默认已移出画面（壁纸上不该出现白点），面板里再摆一张
+                              放大的探针图会让人误以为探针没挪走，故改为纯文字说明。
+                            -->
+                            <p class="hdr-demo-caption">
+                                当前效果用的是同一张 Rec2020 PQ ICC 图作为探针，已在效果开启时
+                                注入到各组件所在的绘制层，并统一移出画面（<code>left: -9999px</code
+                                >）， 壁纸上不会出现任何白点。是否直出 HDR 请看下面的 color() 色阶。
+                            </p>
                         </div>
-                        <p class="hdr-demo-caption">
-                            左块是内嵌的教程原图（Rec2020 PQ ICC）真实渲染；若左块明显亮于右块 SDR
-                            白，说明当前环境可直出 HDR 图片——这也是下方 color() 色阶生效的前提。
-                        </p>
                     </div>
 
                     <div class="hdr-demo-block">
@@ -423,13 +417,9 @@ import {
     WHITE_SCALE_VALUES,
     whiteSwatchCssText,
 } from './demo';
-import { HDR_PROBE_PNG_BASE64 } from '../probe';
 import { useHDRDebuggerStore } from './store';
 
 const dbg = useHDRDebuggerStore();
-
-/** ICC 样例（教程原图，内嵌 base64 直接渲染） */
-const iccSampleSrc = `data:image/png;base64,${HDR_PROBE_PNG_BASE64}`;
 
 /** 激活状态徽章（标题栏） */
 const activeBadge = computed(() => {

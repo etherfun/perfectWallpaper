@@ -46,16 +46,18 @@ const LUMINANCE_THRESHOLD = 0.5;
  * 用背景层而非插入子节点：这些文字元素由 Vue 以单个文本插值渲染
  * （如 `<div class="text">{{ dateText }}</div>`），Vue 更新时会写 textContent，
  * 插进去的子节点会被抹掉；背景层不会有这个问题，也不动 DOM 结构。
- * background-clip 用列表：第一层（探针图）走 border-box 正常绘制，
- * 第二层与 background-color（HDR 填充色）仍裁到文字上。
+ * background-clip 同样用 text：探针那 1 像素因此落在字形内部，与文字本身
+ * 混在一起看不出来；HDR 填充色本来也裁到文字上，两者一致。
+ * （背景图无法靠 background-position 挪出盒子——超出 clip 盒的背景不会被绘制，
+ * 所以「隐形」只能靠 1px + 与文字同域。）
  */
 const PROBE_BACKGROUND = [
     ['background-image', 'url("__HDR_PROBE_URL__"), none'],
     ['background-size', '1px 1px, auto'],
     ['background-position', '0 0, 0 0'],
     ['background-repeat', 'no-repeat, no-repeat'],
-    ['background-clip', 'border-box, text'],
-    ['-webkit-background-clip', 'border-box, text'],
+    ['background-clip', 'text'],
+    ['-webkit-background-clip', 'text'],
 ] as const;
 
 function probeBackgroundValue(prop: string): string {

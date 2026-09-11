@@ -428,36 +428,6 @@
         color: #4ec9b0;
     }
 
-    // —— Rec2020 ICC 实图样例（HDR 图片路径 + color() 色阶的对照基准） ——
-
-    .hdr-icc-compare {
-        display: flex;
-        gap: 16px;
-    }
-
-    .hdr-icc-cell {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 4px;
-
-        .cap {
-            font-size: 11px;
-            color: #808080;
-        }
-    }
-
-    .hdr-icc-sample {
-        width: 72px;
-        height: 72px;
-        border: 1px solid rgba(128, 128, 128, 0.3);
-        image-rendering: pixelated;
-    }
-
-    .hdr-icc-sdr {
-        width: 72px;
-        height: 72px;
-        background: #fff;
-        border: 1px solid rgba(128, 128, 128, 0.3);
-    }
+    // 注：原先这里有一组 .hdr-icc-* 样式，用于把教程原图放大成「ICC 样例」摆在面板里。
+    // 探针移出画面后，面板里再放一张放大的探针图会让人误以为探针没挪走，故已移除该区块。
 }

@@ -105,7 +105,7 @@ describe('applyHDREffect — 合成器层清零', () => {
         // 目标自己带探针 ⇒ 所在层已有 ICC 图 ⇒ 层提升不再有害，不清 backdrop-filter
         expect(min.style.getPropertyValue('background-image')).toContain('hdr-probe.png');
         expect(min.style.getPropertyValue('background-size')).toBe('1px 1px, auto');
-        expect(min.style.getPropertyValue('background-clip')).toBe('border-box, text');
+        expect(min.style.getPropertyValue('background-clip')).toBe('text');
         expect(setProp).not.toHaveBeenCalledWith('backdrop-filter', expect.anything());
 
         // opacity 原样保留：实测 0.8 / 0.999 都不阻断

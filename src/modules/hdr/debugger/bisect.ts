@@ -99,6 +99,11 @@ export const HDR_BISECT_ITEMS: HDRBisectItem[] = [
         label: '组件根去掉居中 transform（改等效负 margin）',
         hint: '组件居中写的是 transform: translate(-50%,-50%)。用负 margin 把位置保持得一模一样、只去掉 transform，验证「2D 变换把子树提升为独立图层」——祖先链上最后一个可疑属性',
     },
+    {
+        id: 'probe-invisible',
+        label: '探针完全透明（opacity: 0）',
+        hint: '探针默认已缩到 1×1。这一项把它设为完全透明，用来验证「完全不显示时是否仍能生效」——若时钟仍发光，就把默认值改成完全透明，壁纸上彻底看不到',
+    },
 ];
 
 /** 首次改动前的 inline 快照 */
@@ -323,6 +328,14 @@ const ACTIONS: Record<string, () => void> = {
             el.style.transform = 'none';
             el.style.marginLeft = `${-w / 2}px`;
             el.style.marginTop = `${-h / 2}px`;
+        }
+    },
+    'probe-invisible': () => {
+        // opacity: 0 仍属「被绘制」，但是否仍能标记层的色彩空间未知——
+        // 这一项就是用来实测这个边界的。
+        for (const probe of Array.from(document.querySelectorAll<HTMLElement>('.hdr-probe'))) {
+            remember(probe);
+            probe.style.opacity = '0';
         }
     },
 };

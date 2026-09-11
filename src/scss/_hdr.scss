@@ -16,13 +16,15 @@
 // （#clock/#oDate/#countdown/#hitokoto/调试器面板）各注入一张探针。
 //
 // 定位用 absolute 而非 fixed：fixed 会被提升为独立合成层，反而不在宿主的层里。
-// 4px 贴在宿主左上角，效果关闭时透明不显示，不给不用 HDR 的用户留白点。
+// 尺寸压到 1×1 贴宿主左上角——探针**必须被真实绘制在宿主所在的层里**才有效，
+// 所以不能 display:none 或移除；1 像素是「仍然被绘制」前提下的最小可见足迹，
+// 落在文字盒内基本看不出来。效果关闭时透明不显示，不给不用 HDR 的用户留点。
 .hdr-probe {
     position: absolute;
     left: 0;
     top: 0;
-    width: 4px;
-    height: 4px;
+    width: 1px;
+    height: 1px;
     opacity: 0;
     pointer-events: none;
 }

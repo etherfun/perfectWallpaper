@@ -15,7 +15,7 @@ import { useConfigStore } from '@/stores/config';
 import { debugLogger } from '@/utils/logger';
 
 import { getHDRDetectionInfo } from '../detect';
-import { inspectHDRTargets } from '../dom';
+import { inspectCompositingBlockers, inspectHDRTargets } from '../dom';
 import { clearHDREffectNow, getHDRDebugState, setHDRForceSupported, syncHDREffect } from '../index';
 import { useHDRDebuggerStore } from './store';
 
@@ -29,6 +29,7 @@ export function refreshHDRDebugger(): void {
     state.detection = getHDRDetectionInfo();
     state.info = getHDRDebugState();
     state.targets = inspectHDRTargets();
+    state.blockers = inspectCompositingBlockers();
 }
 
 /** 打开面板并刷新快照 */
@@ -105,6 +106,16 @@ export function buildHDRDiagnostics(): string {
             `--hdr-level: ${state.info.cssLevel || '(未设置)'}`,
             `探针已注入: ${state.info.probeInjected}`
         );
+    }
+    if (state.blockers.length === 0) {
+        lines.push('合成阻断属性: 无（祖先链干净，若仍不发光则问题在渲染环境）');
+    } else {
+        for (const b of state.blockers) {
+            lines.push(
+                `阻断 [${b.node}] ${b.prop}=${b.value} (${b.note}) ` +
+                    `handled=${b.handled} 影响: ${b.selectors.join(', ')}`
+            );
+        }
     }
     for (const t of state.targets) {
         lines.push(

@@ -202,6 +202,11 @@
             background: rgba(128, 128, 128, 0.15);
             color: #808080;
         }
+
+        &.warn {
+            background: rgba(215, 186, 125, 0.18);
+            color: #d7ba7d;
+        }
     }
 
     .hdr-debug-table {
@@ -244,6 +249,18 @@
         font-size: 12px;
         color: #808080;
         padding: 8px 0;
+    }
+
+    .hdr-debug-note {
+        font-size: 11px;
+        line-height: 1.7;
+        color: #808080;
+        margin: 0 0 8px;
+
+        code {
+            font-family: $font-family-mono;
+            color: #ce9178;
+        }
     }
 
     .hdr-debugger-status {

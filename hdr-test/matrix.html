@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>HDR 阻断属性矩阵 — 哪条 CSS 杀死了 color()</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    background: #0e0e0e; color: #ddd; margin: 0; padding: 16px 18px 60px;
+    font: 13px/1.6 Consolas, Monaco, monospace;
+  }
+  h1 { font-size: 17px; color: #fff; margin: 0 0 6px; }
+  h2 { font-size: 14px; color: #9cdcfe; margin: 22px 0 8px; }
+  p.hint { color: #4ec9b0; font-size: 12px; margin: 0 0 6px; }
+  p.warn { color: #d7ba7d; font-size: 12px; margin: 0 0 14px; }
+  code { color: #ce9178; }
+
+  /* 探针：必须「可见绘制」，这是 color() 超范围值生效的前提 */
+  .probe-row { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; }
+  .probe-row img {
+    width: 32px; height: 32px; display: block;
+    border: 1px solid #444; image-rendering: pixelated;
+  }
+  .probe-row span { font-size: 11px; color: #808080; }
+
+  .row {
+    display: grid; grid-template-columns: 260px 1fr; gap: 12px;
+    align-items: center; padding: 7px 0; border-bottom: 1px solid #1e1e1e;
+  }
+  .row .cond { font-size: 12px; color: #ccc; }
+  .row .cond b { color: #fff; }
+  .row .cond em { display: block; color: #7a7a7a; font-style: normal; font-size: 11px; }
+  .stage { padding: 6px 8px; background: repeating-linear-gradient(45deg, #131313 0 6px, #171717 6px 12px); }
+  .pair { display: flex; gap: 10px; align-items: center; }
+  .sw {
+    width: 108px; height: 44px; display: flex; align-items: center; justify-content: center;
+    font-size: 10px; color: #111; border: 1px solid #555;
+  }
+  .sw.hdr { background: color(display-p3 2.4 2.4 2.4); }
+  .sw.sdr { background: #fff; }
+  .verdict { font-size: 11px; color: #808080; margin-left: 4px; }
+  .key { font-size: 11px; color: #d7ba7d; }
+</style>
+</head>
+<body>
+<h1>HDR 阻断属性矩阵</h1>
+<p class="hint">
+  每行左边是 <code>background: color(display-p3 2.4 2.4 2.4)</code>（超范围 HDR 白），
+  右边是 <code>#fff</code>（SDR 白基准）。<b>两者在同一个条件容器内</b>，
+  所以条件本身带来的变暗/变淡对两边同时生效、可相互抵消。
+</p>
+<p class="warn">
+  判读：左边<b>明显比右边亮</b> → 该条件不影响 HDR；两边<b>一样</b> → 该条件把 HDR 钳制回了 SDR。
+  前提：本页顶部那张 Rec2020 ICC 探针图必须可见绘制（下面第一行应该亮起来）。
+</p>
+
+<div class="probe-row">
+  <img src="probe-white.png" alt="Rec2020 ICC 探针">
+  <span>Rec2020 ICC 探针（PQ 纯白 16×16）— 必须可见绘制，否则整页都是 SDR</span>
+</div>
+
+<h2>矩阵</h2>
+<div id="rows"></div>
+
+<h2>文字形态（真正用在时钟上的写法）</h2>
+<p class="hint">
+  <code>background-color: color(display-p3 …)</code> + <code>-webkit-background-clip: text</code>
+  + <code>-webkit-text-fill-color: transparent</code>。看字形本身是否比下方 SDR 白字更亮。
+</p>
+<div id="text-rows"></div>
+
+<script>
+/**
+ * 每行：把同一对色样放进一个施加了某条 CSS 的容器里。
+ * 只有容器本身不同，色样完全相同 —— 差异只可能来自这条 CSS。
+ */
+const CONDITIONS = [
+  { css: '', note: '对照组，应发光', key: true },
+  { css: 'opacity: 0.8', note: '组件根默认 --*-opacity: 0.8 ← 首要嫌疑', key: true },
+  { css: 'backdrop-filter: blur(0px)', note: 'yakeli mixin 恒写入，开关关掉也是 blur(0px) 而非 none', key: true },
+  { css: 'backdrop-filter: blur(8px)', note: '毛玻璃真正开启时', key: true },
+  { css: 'filter: blur(0px)', note: '非 none 的 filter 一律建表面', key: true },
+  { css: 'opacity: 0.999', note: '只要小于 1 就建透明图层' },
+  { css: 'transform: translate(0, 0)', note: '恒等 2D 变换（有 transform 值但不位移）' },
+  { css: 'transform: translate(0.5px, 0.5px)', note: '非恒等 2D 变换，位移肉眼不可见 ← 组件居中同款' },
+  { css: 'transform: translateZ(0)', note: '强制合成层' },
+  { css: 'backface-visibility: hidden', note: '强制合成层（背景层用了这条）' },
+  { css: 'will-change: transform', note: '强制合成层' },
+  { css: 'contain: paint', note: '绘制包含' },
+  { css: 'isolation: isolate', note: '独立混合组' },
+  { css: 'overflow: hidden; border-radius: 12px', note: '圆角裁剪（组件普遍存在）' },
+  { css: 'clip-path: inset(0)', note: '裁剪层' },
+  { css: '-webkit-mask-image: linear-gradient(#000,#000)', note: '遮罩层' },
+  { css: 'mix-blend-mode: normal', note: 'normal 是空操作——不应有影响' },
+];
+
+const TEXT_CONDITIONS = [
+  { css: '', note: '对照' },
+  { css: 'opacity: 0.8', note: '祖先透明图层' },
+  { css: 'backdrop-filter: blur(0px)', note: '祖先背景滤镜' },
+  { css: 'filter: blur(0px)', note: '祖先滤镜' },
+];
+
+function swatchPair() {
+  return '<div class="pair">' +
+    '<div class="sw hdr">HDR 2.4</div>' +
+    '<div class="sw sdr">#fff</div>' +
+    '</div>';
+}
+
+function renderRows(host, conditions, buildInner) {
+  host.innerHTML = conditions.map((c) => {
+    const stage = buildInner();
+    const style = c.css ? ` style="${c.css}"` : '';
+    return '<div class="row">' +
+      '<div class="cond">' +
+        `<b>${c.css ? c.css.replace(/; /g, ';<br>') : '（无额外 CSS）'}</b>` +
+        `<em>${c.note}</em>` +
+      '</div>' +
+      `<div class="stage"><div${style}>${stage}</div></div>` +
+      '</div>';
+  }).join('');
+}
+
+renderRows(document.getElementById('rows'), CONDITIONS, swatchPair);
+
+// 文字形态：自身带 background-clip:text 的 HDR 字形 vs SDR 白字形
+renderRows(document.getElementById('text-rows'), TEXT_CONDITIONS, () => {
+  const common = 'font: 700 30px/1.2 system-ui, sans-serif; padding: 0 6px;';
+  return '<div class="pair">' +
+    `<span style="${common} background-color: color(display-p3 2.4 2.4 2.4);` +
+    ' -webkit-background-clip: text; background-clip: text;' +
+    ' -webkit-text-fill-color: transparent;">HDR 文字</span>' +
+    `<span style="${common} color: #fff;">SDR 文字</span>` +
+    '</div>';
+});
+
+// 关键行（疑似真凶 + 对照组）高亮，方便一眼定位
+document.querySelectorAll('#rows .row').forEach((row, i) => {
+  if (CONDITIONS[i] && CONDITIONS[i].key) {
+    row.querySelector('.cond b').style.color = '#ffd479';
+  }
+});
+</script>
+</body>
+</html>

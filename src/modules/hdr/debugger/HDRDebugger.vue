@@ -231,6 +231,48 @@
                         </tbody>
                     </table>
                 </section>
+
+                <!-- 合成阻断扫描 -->
+                <section class="hdr-debug-section">
+                    <h3>合成阻断扫描（{{ dbg.blockers.length }}）</h3>
+                    <p class="hdr-debug-note">
+                        Chrome 在页面存在 Rec2020 ICC 图时会把整页合成为 Rec2020；下列祖先属性会把子树
+                        提升为独立渲染表面，超范围 color() 在表面内被钳制回 SDR。
+                        「已清除」= 效果应用期间 dom 层已临时清零；「未处理」= 需人工判断
+                        （组件居中用的 <code>translate(-50%,-50%)</code> 也在此列）。
+                    </p>
+                    <div v-if="dbg.blockers.length === 0" class="hdr-debug-empty">
+                        未发现阻断属性 —— 祖先链干净。若仍不发光，问题在渲染环境
+                        （系统 HDR 开关 / 该窗口所在显示器 / 合成器），不在 CSS。
+                    </div>
+                    <table v-else class="hdr-debug-table">
+                        <thead>
+                            <tr>
+                                <th>节点</th>
+                                <th>属性</th>
+                                <th>值</th>
+                                <th>说明</th>
+                                <th>状态</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="(b, i) in dbg.blockers" :key="b.node + b.prop + i">
+                                <td class="mono">{{ b.node }}</td>
+                                <td class="mono">{{ b.prop }}</td>
+                                <td class="mono" :title="b.value">{{ b.value }}</td>
+                                <td :title="b.selectors.join(', ')">{{ b.note }}</td>
+                                <td>
+                                    <span
+                                        class="hdr-debug-badge"
+                                        :class="b.handled ? 'on' : 'warn'"
+                                    >
+                                        {{ b.handled ? '已清除' : '未处理' }}
+                                    </span>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </section>
             </div>
 
             <!-- 状态栏 -->

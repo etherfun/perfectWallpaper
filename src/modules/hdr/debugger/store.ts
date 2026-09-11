@@ -10,7 +10,7 @@ import { defineStore } from 'pinia';
 import { computed, reactive, toRefs } from 'vue';
 
 import type { HDRDetectionInfo } from '../detect';
-import type { HDRTargetInfo } from '../dom';
+import type { HDRBlockerInfo, HDRTargetInfo } from '../dom';
 import type { HDRStateInfo } from '../index';
 
 export const useHDRDebuggerStore = defineStore('hdrDebugger', () => {
@@ -23,6 +23,8 @@ export const useHDRDebuggerStore = defineStore('hdrDebugger', () => {
         info: null as HDRStateInfo | null,
         /** 目标元素快照 */
         targets: [] as HDRTargetInfo[],
+        /** 祖先链上的合成阻断属性扫描 */
+        blockers: [] as HDRBlockerInfo[],
         /** 状态栏临时提示（如"已复制"）；null 时回退派生文案 */
         statusOverride: null as string | null,
     });

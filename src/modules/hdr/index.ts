@@ -36,6 +36,11 @@ function ensureProbe(): void {
     img.src = `data:image/png;base64,${HDR_PROBE_PNG_BASE64}`;
     document.body.appendChild(img);
     probeInjected = true;
+    // Chrome 对图片惰性解码，而"页面含 Rec2020 ICC 图 → 保留超范围背景色"
+    // 的判定发生在解码/色彩管理阶段：显式强制解码，确保判定尽早发生
+    img.decode?.().catch(() => {
+        // 解码失败不影响页面，仅失去 HDR 意图标记
+    });
 }
 
 /** 按 store 当前状态同步 HDR 效果（handler 与初始化共用） */

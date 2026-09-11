@@ -7,13 +7,14 @@
 // ============================================
 
 // Rec2020 ICC 探针图：Chrome 开启 HDR 渲染管线的前提，
-// 需保持可渲染（opacity 不能为 0 / 不能 display:none，否则可能被跳过解码）
+// 需保持可渲染（opacity 不能为 0 / 不能 display:none，否则可能被跳过解码）。
+// 8px 尺寸给解码器一个稳定的绘制目标；opacity 0.01 下肉眼不可见
 .hdr-probe {
     position: fixed;
     top: 0;
     left: 0;
-    width: 1px;
-    height: 1px;
+    width: 8px;
+    height: 8px;
     opacity: 0.01;
     pointer-events: none;
     z-index: -1;

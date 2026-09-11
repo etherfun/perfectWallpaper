@@ -104,6 +104,11 @@ export const HDR_BISECT_ITEMS: HDRBisectItem[] = [
         label: '探针完全透明（opacity: 0）',
         hint: '探针默认已缩到 1×1。这一项把它设为完全透明，用来验证「完全不显示时是否仍能生效」——若时钟仍发光，就把默认值改成完全透明，壁纸上彻底看不到',
     },
+    {
+        id: 'probe-offscreen',
+        label: '探针位移移出画面（left: -9999px）',
+        hint: '仍然留在宿主所在的层里，只是用位移挪到视口外。用来验证 Chrome 的色彩空间判定是看「层里的绘制记录」还是看「真正落盘的像素」——若时钟仍发光，就说明可以彻底挪出画面、壁纸上完全不存在',
+    },
 ];
 
 /** 首次改动前的 inline 快照 */
@@ -336,6 +341,15 @@ const ACTIONS: Record<string, () => void> = {
         for (const probe of Array.from(document.querySelectorAll<HTMLElement>('.hdr-probe'))) {
             remember(probe);
             probe.style.opacity = '0';
+        }
+    },
+    'probe-offscreen': () => {
+        // 仍在宿主所在的层里，只用位移挪到视口外（会被 body{overflow:hidden} 裁掉，
+        // 因此落盘像素为 0）。若仍生效，说明 Chrome 看的是层里的绘制记录，
+        // 那就可以把探针彻底挪出画面。
+        for (const probe of Array.from(document.querySelectorAll<HTMLElement>('.hdr-probe'))) {
+            remember(probe);
+            probe.style.left = '-9999px';
         }
     },
 };

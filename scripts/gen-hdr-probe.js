@@ -2,14 +2,17 @@
  * 生成 1×1 Rec2020 ICC 探针 PNG，输出 src/modules/hdr/probe.ts（base64 常量）。
  *
  * 背景：Chrome 只在"页面中存在含 Rec2020 ICC 的图片"时才保留用作背景色的
- * 超范围 color() 分量（HDR 渲染管线开关）。见 src/modules/hdr/index.ts 头注释
- * 与教程 https://flyhigher.top/develop/2693.html。
+ * 超范围 color() 分量（HDR 渲染管线开关）。实测自制 v2.4 gamma 矩阵剖面
+ * 不被认可——Chrome 需要 HDR 意图标记（cicp 标签 / PQ 传递函数）。
+ * 因此优先使用 scripts/rec2020-pq.icc：从教程页实测可用的测试图
+ * （flyhigher.top/develop/2693.html 的 superbright.png，ICC v4.4 + cicp +
+ * mAB PQ LUT）中原样提取的 9176 字节剖面。无该文件时退回自制剖面（仅占位）。
  *
  * 本脚本是一次性生成工具，产物 probe.ts 已提交仓库，不进构建流程；
  * 仅在需要更换探针（如改色彩空间/尺寸）时手动重跑：node scripts/gen-hdr-probe.js
  */
 import { deflateSync } from 'node:zlib';
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -199,7 +202,7 @@ function buildRec2020Icc() {
     return icc;
 }
 
-// ---------- PNG 组装（1×1 RGB 中灰 + iCCP） ----------
+// ---------- PNG 组装（1×1 RGB 中灰 + iCCP + cHRM） ----------
 
 function pngChunk(type, data) {
     const out = new Uint8Array(12 + data.length);
@@ -210,8 +213,20 @@ function pngChunk(type, data) {
     return out;
 }
 
+/** Rec2020 色度 + D65 白点（cHRM，辅助部分校验器） */
+function chrmChunkData() {
+    const c = new Uint8Array(32);
+    const values = [0.3127, 0.329, 0.708, 0.292, 0.17, 0.797, 0.131, 0.046];
+    values.forEach((v, k) => putU32(c, k * 4, s15Fixed16(v)));
+    return c;
+}
+
 function buildProbePng() {
-    const icc = buildRec2020Icc();
+    // 优先使用实测可用的真实 Rec2020 PQ ICC；无则退回自制剖面
+    const realIccPath = join(__dirname, 'rec2020-pq.icc');
+    const icc = existsSync(realIccPath)
+        ? new Uint8Array(readFileSync(realIccPath))
+        : buildRec2020Icc();
     const ihdr = new Uint8Array(13);
     putU32(ihdr, 0, 1); // width
     putU32(ihdr, 4, 1); // height
@@ -231,6 +246,7 @@ function buildProbePng() {
                 deflateSync(icc),
             ])
         ),
+        pngChunk('cHRM', chrmChunkData()),
         pngChunk('IDAT', deflateSync(raw)),
         pngChunk('IEND', new Uint8Array(0)),
     ]);

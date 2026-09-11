@@ -8,11 +8,17 @@
  *   - disabling removes inline styles and state hooks
  *   - unsupported environments (matchMedia reports standard range) keep everything SDR
  *   - unrelated pushes early-exit without touching store or DOM
+ *   - hdr_debug button opens the HDR debugger panel (FirstLoad guarded)
+ *   - debugger force override / inspectHDRTargets / intensity control
  */
 
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
+import { closeHDRDebugger, setHDRIntensity, showHDRDebugger } from '@/modules/hdr/debugger';
+import { useHDRDebuggerStore } from '@/modules/hdr/debugger/store';
+import { inspectHDRTargets } from '@/modules/hdr/dom';
+import { getHDRDebugState, setHDRForceSupported } from '@/modules/hdr/index';
 import { useHDRProperties } from '@/modules/hdr/useHDRProperties';
 import { useConfigStore } from '@/stores/config';
 
@@ -106,5 +112,79 @@ describe('useHDRProperties', () => {
         expect(store.hdr_enabled).toBe(false);
         expect(document.body.classList.contains('hdr-active')).toBe(false);
         expect(minEl()?.getAttribute('data-hdr-text')).toBeNull();
+    });
+});
+
+describe('HDR debugger wiring', () => {
+    test('hdr_debug push opens the panel with a fresh snapshot; FirstLoad does not', () => {
+        stubMatchMedia(true);
+        useHDRProperties({ hdr_debug: { value: true } } as never, true);
+        expect(useHDRDebuggerStore().visible).toBe(false);
+
+        useHDRProperties({ hdr_debug: { value: true } } as never, false);
+        expect(useHDRDebuggerStore().visible).toBe(true);
+        expect(useHDRDebuggerStore().info).not.toBeNull();
+        expect(useHDRDebuggerStore().detection).not.toBeNull();
+
+        closeHDRDebugger();
+        expect(useHDRDebuggerStore().visible).toBe(false);
+    });
+
+    test('unrelated pushes do not reopen the closed panel', () => {
+        stubMatchMedia(true);
+        showHDRDebugger();
+        closeHDRDebugger();
+        useHDRProperties({ tX: { value: 1 } } as never);
+        expect(useHDRDebuggerStore().visible).toBe(false);
+    });
+
+    test('force override enables the effect on unsupported environments', () => {
+        stubMatchMedia(false);
+        useHDRProperties({ hdr_enabled: { value: true } } as never);
+        expect(document.body.classList.contains('hdr-active')).toBe(false);
+
+        setHDRForceSupported(true);
+        expect(document.body.classList.contains('hdr-active')).toBe(true);
+        expect(getHDRDebugState()).toMatchObject({
+            detected: false,
+            forceEnabled: true,
+            supported: true,
+            active: true,
+        });
+
+        setHDRForceSupported(false);
+        expect(document.body.classList.contains('hdr-active')).toBe(false);
+    });
+
+    test('inspectHDRTargets reports selector/luminance/eligibility and preserves inline styles', () => {
+        stubMatchMedia(true);
+        useHDRProperties({ hdr_enabled: { value: true } } as never);
+
+        const infos = inspectHDRTargets();
+        const min = infos.find(t => t.selector === '#clock .min');
+        expect(min).toBeDefined();
+        expect(min?.eligible).toBe(true);
+        expect(min?.luminance).toBe(1);
+        expect(min?.applied).toBe(true);
+        expect(min?.inlineColor).toBe('color(display-p3 1.5 1.5 1.5)');
+
+        const author = infos.find(t => t.selector === '#hitokoto .text2');
+        expect(author?.eligible).toBe(false);
+        expect(author?.applied).toBe(false);
+
+        // inspector 不得破坏已应用的 inline（背景色须原样恢复）
+        expect(minEl()?.style.getPropertyValue('background-color')).toBe(
+            'color(display-p3 1.5 1.5 1.5)'
+        );
+        expect(minEl()?.getAttribute('data-hdr-text')).toBe('1');
+    });
+
+    test('debugger intensity slider patches the store and re-syncs', () => {
+        stubMatchMedia(true);
+        useHDRProperties({ hdr_enabled: { value: true } } as never);
+        setHDRIntensity(200);
+        const store = useConfigStore();
+        expect(store.hdr_intensity).toBe(200);
+        expect(document.body.style.getPropertyValue('--hdr-level')).toBe('2.00');
     });
 });

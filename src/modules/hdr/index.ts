@@ -14,6 +14,7 @@
  */
 import { useConfigStore } from '@/stores/config';
 import { debugLogger } from '@/utils/logger';
+
 import { detectHDRSupport, watchHDRSupport } from './detect';
 import { applyHDREffect, removeHDREffect } from './dom';
 import { HDR_PROBE_PNG_BASE64 } from './probe';
@@ -23,6 +24,8 @@ const MAX_MULTIPLIER = 4;
 
 let probeInjected = false;
 let initialized = false;
+/** 调试器强制视为支持（忽略 detect 结果；SDR 环境下超范围值只会被钳制到白，无害） */
+let forceSupported = false;
 
 function ensureProbe(): void {
     if (probeInjected || !document.body) return;
@@ -47,7 +50,7 @@ export function syncHDREffect(): void {
         // pinia 未就绪（极端时序）→ 按关闭处理，首帧属性推送会再触发
     }
 
-    const active = enabled && detectHDRSupport();
+    const active = enabled && (forceSupported || detectHDRSupport());
     document.body.classList.toggle('hdr-active', active);
     if (active) {
         const multiplier = Math.min(MAX_MULTIPLIER, Math.max(1, intensity / 100));
@@ -66,6 +69,68 @@ export function initHDR(): void {
     initialized = true;
     watchHDRSupport(() => syncHDREffect());
     syncHDREffect();
+}
+
+/** 调试器状态快照 */
+export interface HDRStateInfo {
+    /** 真实检测结果（不含强制覆盖） */
+    detected: boolean;
+    /** 调试器强制视为支持 */
+    forceEnabled: boolean;
+    /** effective 支持 = detected || force */
+    supported: boolean;
+    /** store.hdr_enabled */
+    enabled: boolean;
+    /** store.hdr_intensity（百分比） */
+    intensity: number;
+    /** 生效倍率（intensity/100 钳制到 1..4） */
+    multiplier: number;
+    /** 效果是否处于激活状态（body.hdr-active） */
+    active: boolean;
+    /** body 上的 --hdr-level 内联值（未激活为空串） */
+    cssLevel: string;
+    /** 探针图是否已注入 */
+    probeInjected: boolean;
+}
+
+/** 采集 HDR 运行状态（调试器面板展示用） */
+export function getHDRDebugState(): HDRStateInfo {
+    const detected = detectHDRSupport();
+    let enabled = false;
+    let intensity = DEFAULT_INTENSITY;
+    try {
+        const store = useConfigStore();
+        enabled = store.hdr_enabled === true;
+        if (typeof store.hdr_intensity === 'number') intensity = store.hdr_intensity;
+    } catch {
+        // pinia 未就绪 → 与 syncHDREffect 同样按默认关闭处理
+    }
+    const multiplier = Math.min(MAX_MULTIPLIER, Math.max(1, intensity / 100));
+    return {
+        detected,
+        forceEnabled: forceSupported,
+        supported: detected || forceSupported,
+        enabled,
+        intensity,
+        multiplier,
+        active: enabled && (detected || forceSupported),
+        cssLevel: document.body?.style.getPropertyValue('--hdr-level') ?? '',
+        probeInjected,
+    };
+}
+
+/** 调试器强制覆盖检测结果（关闭传 false） */
+export function setHDRForceSupported(force: boolean): void {
+    forceSupported = force;
+    debugLogger.info(`[HDR] 调试器强制视为支持: ${force}`);
+    syncHDREffect();
+}
+
+/** 临时移除效果（不清 store，下次属性推送/同步会恢复） */
+export function clearHDREffectNow(): void {
+    document.body.classList.remove('hdr-active');
+    document.body.style.removeProperty('--hdr-level');
+    removeHDREffect();
 }
 
 // 由 bundle.ts 以 side-effect import 引入（位于 piniaInit 之后）。

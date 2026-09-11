@@ -43,14 +43,20 @@ let observer: MutationObserver | undefined;
 let currentMultiplier = 1;
 let refreshQueued = false;
 
-function queryTargets(): HTMLElement[] {
-    const out: HTMLElement[] = [];
+/** 单个目标的匹配信息（调试器展示选择器用） */
+interface CollectedTarget {
+    el: HTMLElement;
+    selector: string;
+}
+
+function collectTargets(): CollectedTarget[] {
+    const out: CollectedTarget[] = [];
     const seen = new Set<HTMLElement>();
     for (const selector of HDR_TARGET_SELECTORS) {
         document.querySelectorAll<HTMLElement>(selector).forEach(el => {
             if (!seen.has(el)) {
                 seen.add(el);
-                out.push(el);
+                out.push({ el, selector });
             }
         });
     }
@@ -102,7 +108,7 @@ function clearInlineHDR(el: HTMLElement): void {
 function refresh(multiplier: number): void {
     setObserverEnabled(false);
     try {
-        for (const el of queryTargets()) {
+        for (const { el } of collectTargets()) {
             if (applied.has(el)) clearInlineHDR(el);
             const rgb = parseRgb(readColor(el));
             let eligible = false;
@@ -177,4 +183,62 @@ export function removeHDREffect(): void {
     setObserverEnabled(false);
     for (const el of Array.from(applied)) clearInlineHDR(el);
     applied.clear();
+}
+
+/** 调试器用的目标元素快照 */
+export interface HDRTargetInfo {
+    /** 命中的选择器 */
+    selector: string;
+    /** 文本内容摘要 */
+    text: string;
+    /** 当前 computed color（已应用时为摘除 inline 前的基础色） */
+    color: string;
+    /** 相对亮度 0..1 */
+    luminance: number;
+    /** 是否达到增强资格（亮度阈值） */
+    eligible: boolean;
+    /** 当前是否已应用 HDR inline */
+    applied: boolean;
+    /** 已应用的内联背景色（未应用为空串） */
+    inlineColor: string;
+}
+
+/** 只读枚举当前目标状态，不做任何修改（调试器面板展示用） */
+export function inspectHDRTargets(): HDRTargetInfo[] {
+    const result: HDRTargetInfo[] = [];
+    for (const { el, selector } of collectTargets()) {
+        // 已应用元素先摘除 inline 才能读到基础色；摘除前先记下原内联背景色，
+        // 读完原样恢复，避免 inspector 本身改变视觉
+        const wasApplied = applied.has(el);
+        const inlineColor = wasApplied ? el.style.getPropertyValue('background-color') : '';
+        if (wasApplied) clearInlineHDR(el);
+        const color = readColor(el);
+        const rgb = parseRgb(color);
+        let luminance = 0;
+        let eligible = false;
+        if (rgb) {
+            const [r, g, b] = rgb;
+            luminance =
+                Math.round((0.2126 * (r / 255) + 0.7152 * (g / 255) + 0.0722 * (b / 255)) * 1000) /
+                1000;
+            eligible = luminance >= LUMINANCE_THRESHOLD;
+        }
+        if (wasApplied) {
+            el.style.setProperty('background-color', inlineColor);
+            el.style.setProperty('-webkit-background-clip', 'text');
+            el.style.setProperty('background-clip', 'text');
+            el.style.setProperty('-webkit-text-fill-color', 'transparent');
+            el.setAttribute('data-hdr-text', '1');
+        }
+        result.push({
+            selector,
+            text: (el.textContent ?? '').trim().slice(0, 24),
+            color,
+            luminance,
+            eligible,
+            applied: wasApplied,
+            inlineColor: wasApplied ? inlineColor : '',
+        });
+    }
+    return result;
 }

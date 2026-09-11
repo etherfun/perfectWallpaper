@@ -25,6 +25,41 @@ export function detectHDRSupport(): boolean {
     }
 }
 
+/** 检测明细（HDR 调试器展示用） */
+export interface HDRDetectionInfo {
+    /** `(dynamic-range: high)` 媒体查询结果 */
+    mediaQueryMatches: boolean;
+    /** screen.colorDepth（Safari 判定用） */
+    colorDepth: number;
+    /** 是否 Safari 系 UA（需叠加 colorDepth 校验） */
+    safariLike: boolean;
+    userAgent: string;
+}
+
+/** 采集检测明细（调试器用；各字段独立取值，不影响 detectHDRSupport 判定） */
+export function getHDRDetectionInfo(): HDRDetectionInfo {
+    const info: HDRDetectionInfo = {
+        mediaQueryMatches: false,
+        colorDepth: 0,
+        safariLike: false,
+        userAgent: '',
+    };
+    if (typeof window === 'undefined') return info;
+    info.userAgent = navigator.userAgent ?? '';
+    info.safariLike =
+        /safari/i.test(info.userAgent) &&
+        !/chrome|chromium|crios|android|firefox|edg/i.test(info.userAgent);
+    info.colorDepth = window.screen?.colorDepth ?? 0;
+    try {
+        info.mediaQueryMatches =
+            typeof window.matchMedia === 'function' &&
+            window.matchMedia('(dynamic-range: high)').matches;
+    } catch {
+        info.mediaQueryMatches = false;
+    }
+    return info;
+}
+
 /**
  * 监听系统 HDR 开关切换（如 Windows HDR 模式热切换），变化时回调。
  * 返回解绑函数；环境不支持监听时返回 undefined。

@@ -77,4 +77,6 @@ export interface WallpaperPropertiesExtra {
     // HDR 文字增亮（实验性，见 src/modules/hdr/）
     hdr_enabled?: { value: boolean };
     hdr_intensity?: { value: number };
+    /** 按钮型 bool：打开 HDR 调试器面板 */
+    hdr_debug?: { value: boolean };
 }

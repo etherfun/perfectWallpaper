@@ -43,6 +43,7 @@
     <FluidEffect />
     <Version />
     <DebugModal />
+    <HDRDebugger />
     <FullscreenLyrics />
     <Background />
 </template>
@@ -56,6 +57,7 @@ import DebugModal from '../debug/DebugModal.vue';
 import DockBar from '../dockbar/DockBar.vue';
 import FluidEffect from '../fluid/FluidEffect.vue';
 import FullscreenLyrics from '../fullscreenLyrics/FullscreenLyrics.vue';
+import HDRDebugger from '../hdr/debugger/HDRDebugger.vue';
 import Hitokoto from '../hitokoto/Hitokoto.vue';
 import PWCircle from '../audio-visualizer/circle/PWCircle.vue';
 import PWLine from '../audio-visualizer/line/PWLine.vue';

@@ -1,0 +1,267 @@
+// ============================================
+// HDR 调试器面板（src/modules/hdr/debugger/HDRDebugger.vue）
+// 仿调试控制台（_modals.scss 的 .debug-console-*）的暗色风格；
+// 面板为开发调试工具，文案直接硬编码中文（同调试控制台惯例）。
+// ============================================
+@use 'config' as *;
+
+.hdr-debugger-modal {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 99999;
+    font-family: $font-family-mono;
+
+    .hdr-debugger-overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.7);
+    }
+
+    .hdr-debugger-container {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        width: 85%;
+        max-width: 860px;
+        max-height: 85%;
+        background: #1e1e1e;
+        border-radius: 8px;
+        display: flex;
+        flex-direction: column;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+        color: #d4d4d4;
+    }
+
+    .hdr-debugger-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 14px;
+        border-bottom: 1px solid #333;
+        flex-shrink: 0;
+    }
+
+    .hdr-debugger-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 14px;
+        font-weight: bold;
+        color: #fff;
+    }
+
+    .hdr-debugger-icon {
+        background: #0078d4;
+        color: #fff;
+        border-radius: 4px;
+        padding: 2px 6px;
+        font-size: 11px;
+        font-weight: bold;
+    }
+
+    .hdr-debugger-controls {
+        display: flex;
+        gap: 6px;
+    }
+
+    .hdr-debugger-btn {
+        background: #2d2d2d;
+        color: #d4d4d4;
+        border: 1px solid #444;
+        border-radius: 4px;
+        padding: 4px 10px;
+        font-size: 12px;
+        cursor: pointer;
+        font-family: inherit;
+
+        &:hover {
+            background: #3d3d3d;
+            color: #fff;
+        }
+    }
+
+    .hdr-btn-close {
+        font-size: 16px;
+        padding: 2px 10px;
+
+        &:hover {
+            background: #c42b1c;
+            border-color: #c42b1c;
+        }
+    }
+
+    .hdr-debugger-body {
+        flex: 1;
+        overflow-y: auto;
+        padding: 10px 14px;
+    }
+
+    .hdr-debug-section {
+        margin-bottom: 14px;
+
+        h3 {
+            margin: 0 0 8px;
+            font-size: 12px;
+            font-weight: bold;
+            color: #9cdcfe;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            border-bottom: 1px solid #333;
+            padding-bottom: 4px;
+        }
+    }
+
+    .hdr-debug-grid {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: 4px 16px;
+        font-size: 12px;
+
+        .k {
+            color: #808080;
+        }
+
+        .v {
+            color: #d4d4d4;
+            word-break: break-all;
+
+            &.ok {
+                color: #4ec9b0;
+            }
+
+            &.bad {
+                color: #f48771;
+            }
+        }
+    }
+
+    .hdr-debug-ua {
+        display: inline-block;
+        max-width: 480px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        vertical-align: bottom;
+    }
+
+    .hdr-debug-control-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 12px;
+        margin-bottom: 8px;
+
+        .k {
+            color: #808080;
+        }
+
+        .v {
+            min-width: 44px;
+            color: #d4d4d4;
+        }
+    }
+
+    .hdr-debug-checkbox {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: #d4d4d4;
+        cursor: pointer;
+    }
+
+    .hdr-debug-range {
+        flex: 1;
+        max-width: 320px;
+        accent-color: #0078d4;
+    }
+
+    .hdr-debug-actions {
+        gap: 8px;
+        margin-top: 4px;
+    }
+
+    .hdr-debug-badge {
+        display: inline-block;
+        border-radius: 4px;
+        padding: 1px 6px;
+        font-size: 11px;
+
+        &.on {
+            background: rgba(78, 201, 176, 0.15);
+            color: #4ec9b0;
+        }
+
+        &.off {
+            background: rgba(128, 128, 128, 0.15);
+            color: #808080;
+        }
+    }
+
+    .hdr-debug-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+
+        th,
+        td {
+            text-align: left;
+            padding: 4px 8px;
+            border-bottom: 1px solid #2a2a2a;
+        }
+
+        th {
+            color: #808080;
+            font-weight: normal;
+        }
+
+        td {
+            color: #d4d4d4;
+        }
+
+        .mono {
+            font-family: $font-family-mono;
+        }
+    }
+
+    .hdr-debug-swatch {
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        border-radius: 2px;
+        border: 1px solid #444;
+        vertical-align: middle;
+        margin-right: 4px;
+    }
+
+    .hdr-debug-empty {
+        font-size: 12px;
+        color: #808080;
+        padding: 8px 0;
+    }
+
+    .hdr-debugger-status {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 14px;
+        border-top: 1px solid #333;
+        font-size: 12px;
+        color: #808080;
+        flex-shrink: 0;
+    }
+
+    .hdr-debug-auto-refresh {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        cursor: pointer;
+        color: #808080;
+    }
+}

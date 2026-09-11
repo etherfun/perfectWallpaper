@@ -264,4 +264,82 @@
         cursor: pointer;
         color: #808080;
     }
+
+    // —— 视觉验证色样条（教程同款演示） ——
+
+    .hdr-demo-section .hdr-demo-block {
+        position: relative;
+        margin-bottom: 14px;
+        padding-top: 16px;
+
+        &:last-child {
+            margin-bottom: 4px;
+        }
+    }
+
+    .hdr-demo-tag {
+        position: absolute;
+        top: 0;
+        right: 0;
+        font-size: 10px;
+        color: #808080;
+        background: #2d2d2d;
+        border: 1px solid #444;
+        border-radius: 3px;
+        padding: 1px 6px;
+    }
+
+    .hdr-demo-strip {
+        display: flex;
+        height: 30px;
+        border: 1px solid #000;
+        border-radius: 3px;
+        overflow: hidden;
+        background: #000;
+    }
+
+    .hdr-demo-swatch {
+        flex: 1;
+        min-width: 0;
+        border: none;
+        border-right: 1px solid #000;
+        padding: 0;
+        cursor: pointer;
+
+        &:last-child {
+            border-right: none;
+        }
+
+        &:hover {
+            outline: 1px solid #0078d4;
+            outline-offset: -1px;
+        }
+
+        // SDR 白基准（值 = 1）：深色内环 + 青色描边，深浅底上都可见
+        &.sdr-ref {
+            box-shadow:
+                inset 0 0 0 2px #1e1e1e,
+                inset 0 0 0 3px #4ec9b0;
+        }
+    }
+
+    .hdr-demo-ticks {
+        display: flex;
+        margin-top: 2px;
+
+        .tick {
+            flex: 1;
+            min-width: 0;
+            text-align: center;
+            font-size: 10px;
+            color: #808080;
+        }
+    }
+
+    .hdr-demo-caption {
+        margin: 6px 0 0;
+        font-size: 12px;
+        line-height: 1.6;
+        color: #4ec9b0;
+    }
 }

@@ -115,9 +115,8 @@ export function buildHDRDiagnostics(): string {
     return lines.join('\n');
 }
 
-/** 复制诊断信息到剪贴板（clipboard API 不可用时 textarea 兜底） */
-export function copyHDRDiagnostics(): void {
-    const text = buildHDRDiagnostics();
+/** 复制文本到剪贴板（clipboard API 不可用时 textarea 兜底），状态栏给提示 */
+export function copyText(text: string, label = '已复制'): void {
     if (navigator.clipboard?.writeText) {
         void navigator.clipboard.writeText(text);
     } else {
@@ -134,5 +133,10 @@ export function copyHDRDiagnostics(): void {
         }
         document.body.removeChild(textarea);
     }
-    flashStatus('诊断信息已复制');
+    flashStatus(label);
+}
+
+/** 复制诊断信息到剪贴板 */
+export function copyHDRDiagnostics(): void {
+    copyText(buildHDRDiagnostics(), '诊断信息已复制');
 }

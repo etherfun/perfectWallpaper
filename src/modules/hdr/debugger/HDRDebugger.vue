@@ -5,6 +5,11 @@
   useHDRDebuggerStore().visible；快照数据由 ./index.ts 的
   refreshHDRDebugger 整体采集写入 store，模板只读渲染。
 
+  首屏为教程同款视觉验证色样条（./demo.ts 纯函数计算，
+  https://flyhigher.top/develop/2693.html）：亮白标尺（-1→4，
+  0-1 为 SDR 区间）+ 按当前倍率提亮的彩色标尺，肉眼即可判断
+  当前环境是否直出 HDR；点击格子复制其 color() CSS。
+
   打开途径：WE 设置面板 hdr_debug 按钮 → useHDRProperties →
   showHDRDebugger()；面板打开期间默认 1Hz 自动刷新快照
   （可关，方便对照 color_rhythm 变色或检查瞬时状态）。
@@ -38,6 +43,56 @@
 
             <!-- 主体 -->
             <div class="hdr-debugger-body">
+                <!-- 视觉验证（教程同款 HDR 色样条，首屏） -->
+                <section class="hdr-debug-section hdr-demo-section">
+                    <h3>视觉验证</h3>
+
+                    <div class="hdr-demo-block">
+                        <span class="hdr-demo-tag">示例: HDR 亮白</span>
+                        <div class="hdr-demo-strip">
+                            <button
+                                v-for="v in WHITE_SCALE_VALUES"
+                                :key="v"
+                                type="button"
+                                class="hdr-demo-swatch"
+                                :class="{ 'sdr-ref': v === SDR_WHITE_VALUE }"
+                                :style="{ background: whiteSwatchCssText(v) }"
+                                :title="`${v} → ${whiteSwatchCssText(v)}（点击复制 CSS）`"
+                                @click="onCopySwatch(whiteSwatchCssText(v))"
+                            ></button>
+                        </div>
+                        <div class="hdr-demo-ticks">
+                            <span v-for="v in WHITE_SCALE_VALUES" :key="v" class="tick">
+                                {{ WHITE_TICK_VALUES.includes(v) ? v : '' }}
+                            </span>
+                        </div>
+                        <p class="hdr-demo-caption">
+                            SDR 范围为 0-1 区间（绿框 = SDR 白基准，值为 1）；其右侧 ≥1
+                            的格子应明显更亮，若与 SDR 白无法区分，说明当前环境未直出
+                            HDR。点击任意格子复制其 CSS。
+                        </p>
+                    </div>
+
+                    <div class="hdr-demo-block">
+                        <span class="hdr-demo-tag">示例: HDR 颜色 ×{{ multiplier }}</span>
+                        <div class="hdr-demo-strip">
+                            <button
+                                v-for="s in colorSwatches"
+                                :key="s.hue"
+                                type="button"
+                                class="hdr-demo-swatch"
+                                :style="{ background: s.css }"
+                                :title="`色相 ${s.hue}° ×${multiplier} → ${s.css}（点击复制 CSS）`"
+                                @click="onCopySwatch(s.css)"
+                            ></button>
+                        </div>
+                        <p class="hdr-demo-caption">
+                            色相环按当前倍率 ×{{ multiplier }} 做 HDR
+                            提亮（随下方强度滑条实时变化），HDR 屏上应比 SDR 同色更亮更通透。
+                        </p>
+                    </div>
+                </section>
+
                 <!-- 支持检测 -->
                 <section class="hdr-debug-section">
                     <h3>支持检测</h3>
@@ -182,12 +237,21 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import {
     closeHDRDebugger,
     copyHDRDiagnostics,
+    copyText,
     reapplyHDREffect,
     refreshHDRDebugger,
     removeHDREffectTemporarily,
     setHDRIntensity,
     toggleForce,
 } from './index';
+import {
+    COLOR_SWATCH_COUNT,
+    hueSwatchCssText,
+    SDR_WHITE_VALUE,
+    WHITE_SCALE_VALUES,
+    WHITE_TICK_VALUES,
+    whiteSwatchCssText,
+} from './demo';
 import { useHDRDebuggerStore } from './store';
 
 const dbg = useHDRDebuggerStore();
@@ -198,6 +262,23 @@ const activeBadge = computed(() => {
     if (dbg.info?.supported) return { text: '支持但未启用', class: 'off' };
     return { text: '环境不支持 HDR', class: 'off' };
 });
+
+/** 当前倍率（彩色标尺提亮系数，随强度滑条实时变化） */
+const multiplier = computed(() => dbg.info?.multiplier ?? 1.5);
+
+/** 彩色标尺格子（色相环均分 × 当前倍率） */
+const colorSwatches = computed(() => {
+    const m = multiplier.value;
+    return Array.from({ length: COLOR_SWATCH_COUNT }, (_, i) => {
+        const hue = Math.round((i * 360) / COLOR_SWATCH_COUNT);
+        return { hue, css: hueSwatchCssText(hue, m) };
+    });
+});
+
+/** 点击色样格子复制其 color() CSS */
+function onCopySwatch(cssText: string): void {
+    copyText(cssText, '颜色 CSS 已复制');
+}
 
 /** 自动刷新开关（面板打开期间 1Hz 采集快照） */
 const autoRefresh = ref(true);

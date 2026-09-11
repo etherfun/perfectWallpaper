@@ -7,21 +7,24 @@
 // ============================================
 
 // Rec2020 ICC 探针图（superbright.png，16×16 PQ 纯白 + cicp ICC）。
-// 生效条件不是「文档里有这张图」，而是「这张图被真实绘制在视口内」——
-// 之前写成 position: static 的 inline-block，元素被排到 body 内容流末尾
-// （#app-root 高 100%），落点 y == 视口高度，再被 body{overflow:hidden} 裁掉，
-// 等于从未绘制，于是超范围 color() 全被钳制回 SDR。
-// 改为 fixed 固定在左下角，保证在视口内被绘制；效果关闭时透明不显示，
-// 不给不用 HDR 的用户留白点。
+//
+// 生效条件不是「文档里有这张图」，而是「这张图被真实绘制，且与 HDR 内容处在
+// 同一个绘制层里」。实测（逐项开关验证）：
+// - 只在 body 放探针时组件文字仍被钳制，把探针移进 #clock 后立刻发光；
+// - 独立测试页之所以一直正常，是因为探针与内容同在 body 这一个层里。
+// 组件根带 transform/opacity 会自成一层，所以由 index.ts 给每个 HDR 宿主
+// （#clock/#oDate/#countdown/#hitokoto/调试器面板）各注入一张探针。
+//
+// 定位用 absolute 而非 fixed：fixed 会被提升为独立合成层，反而不在宿主的层里。
+// 4px 贴在宿主左上角，效果关闭时透明不显示，不给不用 HDR 的用户留白点。
 .hdr-probe {
-    position: fixed;
+    position: absolute;
     left: 0;
-    bottom: 0;
+    top: 0;
     width: 4px;
     height: 4px;
     opacity: 0;
     pointer-events: none;
-    z-index: 2147483000;
 }
 
 body.hdr-active .hdr-probe {

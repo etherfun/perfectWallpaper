@@ -22,13 +22,33 @@ import { HDR_PROBE_PNG_BASE64 } from './probe';
 const DEFAULT_INTENSITY = 150;
 const MAX_MULTIPLIER = 4;
 
-let probeInjected = false;
+/**
+ * 需要各自放入一张探针图的宿主。
+ *
+ * 实测（用户逐项开关验证）：**Chrome 的「保留超范围背景色」是按绘制层生效的**，
+ * Rec2020 ICC 图必须与 HDR 内容处在同一个层里。组件根带 transform/opacity，
+ * 自成一层，所以只在 body 放探针时组件文字仍被钳制；把探针放进 #clock 后立刻发光。
+ * 这也解释了为何独立测试页（探针与内容同在 body 层）一直正常。
+ *
+ * 组件根都可能晚于初始化挂载，故每次同步效果都重新检查一遍。
+ */
+const HDR_PROBE_HOST_SELECTORS = [
+    '#clock',
+    '#oDate',
+    '#countdown',
+    '#hitokoto',
+    // 调试器面板是 position: fixed，同样自成一层；放一张探针让面板里的
+    // 视觉验证样本可信（否则面板「亮」而页面「不亮」会误导判断）
+    '.hdr-debugger-modal',
+];
+
+/** 已放入探针的宿主（WeakSet 便于宿主被移除后自然回收） */
+const probeHosts = new WeakSet<HTMLElement>();
 let initialized = false;
 /** 调试器强制视为支持（忽略 detect 结果；SDR 环境下超范围值只会被钳制到白，无害） */
 let forceSupported = false;
 
-function ensureProbe(): void {
-    if (probeInjected || !document.body) return;
+function createProbe(): HTMLImageElement {
     const img = document.createElement('img');
     img.className = 'hdr-probe';
     img.alt = '';
@@ -43,13 +63,41 @@ function ensureProbe(): void {
         });
     };
     img.src = new URL('hdr-probe.png', document.baseURI).href;
-    document.body.appendChild(img);
-    probeInjected = true;
-    // Chrome 对图片惰性解码，而"页面含 Rec2020 ICC 图 → 保留超范围背景色"
-    // 的判定发生在解码/色彩管理阶段：显式强制解码，确保判定尽早发生
+    // Chrome 对图片惰性解码，而层色彩空间的判定发生在解码/色彩管理阶段：
+    // 显式强制解码，确保判定尽早发生
     img.decode?.().catch(() => {
         // 主源失败时 onerror 会切到 base64 并再次 decode
     });
+    return img;
+}
+
+/** 给某个宿主补一张探针（已有则跳过） */
+function ensureProbeIn(host: HTMLElement): void {
+    if (probeHosts.has(host)) return;
+    if (host.querySelector(':scope > .hdr-probe')) {
+        probeHosts.add(host);
+        return;
+    }
+    host.appendChild(createProbe());
+    probeHosts.add(host);
+}
+
+/** 给 body 与所有 HDR 宿主各补一张探针（幂等；宿主晚挂载也能补上） */
+function ensureProbe(): void {
+    if (!document.body) return;
+    ensureProbeIn(document.body);
+    for (const selector of HDR_PROBE_HOST_SELECTORS) {
+        document.querySelectorAll<HTMLElement>(selector).forEach(ensureProbeIn);
+    }
+}
+
+/**
+ * 对外暴露的探针补注入口。
+ * 调试器面板自身是 position: fixed（自成一层），其「视觉验证」样本只有在
+ * 面板这一层里也有探针时才可信；面板每次刷新快照时调用一次。
+ */
+export function ensureHDRProbes(): void {
+    ensureProbe();
 }
 
 /** 按 store 当前状态同步 HDR 效果（handler 与初始化共用） */
@@ -81,12 +129,24 @@ export function syncHDREffect(): void {
 export function initHDR(): void {
     if (initialized) return;
     initialized = true;
-    // 探针无条件常驻：它是 color() 超范围值生效的前提（页面须含 Rec2020 ICC 图），
-    // 若仅在效果开启时注入，重载后（hdr_enabled 默认关）调试器色阶条会退回 SDR，
-    // 视觉验证就失去了意义。4px 不透明小方块常驻角落，无副作用。
+    // 探针在 body 与各 HDR 宿主各放一张：Chrome 保留超范围背景色是按绘制层
+    // 生效的，探针必须与内容同层（见 HDR_PROBE_HOST_SELECTORS 注释）。
     ensureProbe();
     watchHDRSupport(() => syncHDREffect());
     syncHDREffect();
+    // 组件（#clock 等）晚于本模块挂载，挂载后再补一次探针并重同步
+    const raf =
+        typeof window.requestAnimationFrame === 'function'
+            ? window.requestAnimationFrame.bind(window)
+            : (cb: () => void): number => window.setTimeout(cb, 0) as unknown as number;
+    raf(() => {
+        try {
+            ensureProbe();
+            syncHDREffect();
+        } catch {
+            // 时序环境异常不影响已有状态
+        }
+    });
 }
 
 /** 调试器状态快照 */
@@ -107,10 +167,12 @@ export interface HDRStateInfo {
     active: boolean;
     /** body 上的 --hdr-level 内联值（未激活为空串） */
     cssLevel: string;
-    /** 探针图是否已注入 */
+    /** 探针图是否已注入（任意一张） */
     probeInjected: boolean;
+    /** 已放入探针的 HDR 宿主数量（组件根 + 调试器面板） */
+    probeHosts: number;
     /**
-     * 探针是否真的被绘制在视口内。
+     * 是否至少有一张探针被绘制在视口内。
      * 这是 HDR 的静默前提：文档里有图但没被绘制（例如落在视口外被
      * overflow:hidden 裁掉）时，超范围 color() 会被全部钳制回 SDR，
      * 而检测、inline 样式看起来都正常——排查成本极高，故单列一项。
@@ -122,9 +184,7 @@ export interface HDRStateInfo {
  * 探针是否真的落在视口内并被绘制。
  * 尺寸、透明度、位置任一不满足都会让 HDR 静默失效，四项都查。
  */
-function isProbePainted(): boolean {
-    const probe = document.querySelector<HTMLElement>('.hdr-probe');
-    if (!probe) return false;
+function isPainted(probe: HTMLElement): boolean {
     const cs = getComputedStyle(probe);
     if (cs.display === 'none' || cs.visibility === 'hidden') return false;
     if (!(parseFloat(cs.opacity) > 0.01)) return false;
@@ -136,6 +196,22 @@ function isProbePainted(): boolean {
         rect.top < (window.innerHeight || 0) &&
         rect.left < (window.innerWidth || 0)
     );
+}
+
+/** 采集探针状态：总数、宿主数、是否有可见绘制的 */
+function probeStatus(): { injected: boolean; hosts: number; painted: boolean } {
+    const all = Array.from(document.querySelectorAll<HTMLElement>('.hdr-probe'));
+    let hosts = 0;
+    for (const selector of HDR_PROBE_HOST_SELECTORS) {
+        for (const host of Array.from(document.querySelectorAll<HTMLElement>(selector))) {
+            if (host.querySelector(':scope > .hdr-probe')) hosts++;
+        }
+    }
+    return {
+        injected: all.length > 0,
+        hosts,
+        painted: all.some(isPainted),
+    };
 }
 
 /** 采集 HDR 运行状态（调试器面板展示用） */
@@ -151,6 +227,7 @@ export function getHDRDebugState(): HDRStateInfo {
         // pinia 未就绪 → 与 syncHDREffect 同样按默认关闭处理
     }
     const multiplier = Math.min(MAX_MULTIPLIER, Math.max(1, intensity / 100));
+    const probe = probeStatus();
     return {
         detected,
         forceEnabled: forceSupported,
@@ -160,8 +237,9 @@ export function getHDRDebugState(): HDRStateInfo {
         multiplier,
         active: enabled && (detected || forceSupported),
         cssLevel: document.body?.style.getPropertyValue('--hdr-level') ?? '',
-        probeInjected,
-        probePainted: isProbePainted(),
+        probeInjected: probe.injected,
+        probeHosts: probe.hosts,
+        probePainted: probe.painted,
     };
 }
 

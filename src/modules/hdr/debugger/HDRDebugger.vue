@@ -208,6 +208,10 @@
                         <span class="v" :class="dbg.info.probePainted ? 'ok' : 'bad'">
                             {{ dbg.info.probePainted ? '✓ 在视口内' : '✗ 未绘制（HDR 必然失效）' }}
                         </span>
+                        <span class="k">探针所在宿主</span>
+                        <span class="v" :class="dbg.info.probeHosts > 0 ? 'ok' : 'bad'">
+                            {{ dbg.info.probeHosts }} 个层（需与内容同层才生效）
+                        </span>
                     </div>
                 </section>
 

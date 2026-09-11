@@ -16,7 +16,13 @@ import { debugLogger } from '@/utils/logger';
 
 import { getHDRDetectionInfo } from '../detect';
 import { inspectCompositingBlockers, inspectHDRTargets } from '../dom';
-import { clearHDREffectNow, getHDRDebugState, setHDRForceSupported, syncHDREffect } from '../index';
+import {
+    clearHDREffectNow,
+    ensureHDRProbes,
+    getHDRDebugState,
+    setHDRForceSupported,
+    syncHDREffect,
+} from '../index';
 import {
     appliedBisectIds,
     applyBisect,
@@ -33,6 +39,8 @@ function getState() {
 /** 采集检测明细 + 运行状态 + 目标元素快照 + 阻断扫描 + 排查开关写入 store */
 export function refreshHDRDebugger(): void {
     const state = getState();
+    // 面板是独立层，先确保这一层里有探针，面板内的视觉验证样本才可信
+    ensureHDRProbes();
     state.detection = getHDRDetectionInfo();
     state.info = getHDRDebugState();
     state.targets = inspectHDRTargets();
@@ -134,6 +142,7 @@ export function buildHDRDiagnostics(): string {
             `激活中: ${state.info.active}`,
             `--hdr-level: ${state.info.cssLevel || '(未设置)'}`,
             `探针已注入: ${state.info.probeInjected}`,
+            `探针宿主层数: ${state.info.probeHosts}`,
             `探针可见绘制: ${state.info.probePainted}`
         );
     }

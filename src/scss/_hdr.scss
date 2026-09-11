@@ -6,10 +6,10 @@
 // 这里只放探针图与状态钩子样式。
 // ============================================
 
-// Rec2020 ICC 探针图（ardov demo 的 magic.jpg，1×1 JPEG + cicp 标签）。
-// 对齐 hdr.ardov.me 的原始用法：文档流内普通图片、不定位、不透明、
-// 不加任何 z-index——必须被浏览器正常绘制，HDR 意图判定才成立。
-// 1px 大小在壁纸上不可察觉
+// Rec2020 ICC 探针图（superbright.png，16×16 PQ 纯白 + cicp ICC）。
+// 实测：仅含 cicp 但像素不亮（灰色 1×1）不会触发 Chrome 的 HDR 管线——
+// 页面必须真实绘制出超 SDR 白的像素。以 1px 文档流图片显示（不可见），
+// 解码后整图为 PQ 满亮度白
 .hdr-probe {
     display: inline-block;
     width: 1px;

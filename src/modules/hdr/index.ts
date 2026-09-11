@@ -42,7 +42,7 @@ function ensureProbe(): void {
             // 解码失败不影响页面，仅失去 HDR 意图标记
         });
     };
-    img.src = new URL('hdr-probe.jpg', document.baseURI).href;
+    img.src = new URL('hdr-probe.png', document.baseURI).href;
     document.body.appendChild(img);
     probeInjected = true;
     // Chrome 对图片惰性解码，而"页面含 Rec2020 ICC 图 → 保留超范围背景色"

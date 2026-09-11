@@ -333,4 +333,37 @@
         line-height: 1.6;
         color: #4ec9b0;
     }
+
+    // —— Rec2020 ICC 实图样例（HDR 图片路径 + color() 色阶的对照基准） ——
+
+    .hdr-icc-compare {
+        display: flex;
+        gap: 16px;
+    }
+
+    .hdr-icc-cell {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+
+        .cap {
+            font-size: 11px;
+            color: #808080;
+        }
+    }
+
+    .hdr-icc-sample {
+        width: 72px;
+        height: 72px;
+        border: 1px solid rgba(128, 128, 128, 0.3);
+        image-rendering: pixelated;
+    }
+
+    .hdr-icc-sdr {
+        width: 72px;
+        height: 72px;
+        background: #fff;
+        border: 1px solid rgba(128, 128, 128, 0.3);
+    }
 }

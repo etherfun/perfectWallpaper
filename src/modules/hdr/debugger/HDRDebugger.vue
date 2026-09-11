@@ -48,6 +48,28 @@
                     <h3>视觉验证</h3>
 
                     <div class="hdr-demo-block">
+                        <span class="hdr-demo-tag">样例：Rec2020 ICC</span>
+                        <div class="hdr-icc-compare">
+                            <div class="hdr-icc-cell">
+                                <img
+                                    class="hdr-icc-sample"
+                                    :src="iccSampleSrc"
+                                    alt="Rec2020 PQ ICC 样例"
+                                />
+                                <span class="cap">HDR（ICC）</span>
+                            </div>
+                            <div class="hdr-icc-cell">
+                                <div class="hdr-icc-sdr"></div>
+                                <span class="cap">SDR 白</span>
+                            </div>
+                        </div>
+                        <p class="hdr-demo-caption">
+                            左块是内嵌的教程原图（Rec2020 PQ ICC）真实渲染；若左块明显亮于右块 SDR
+                            白，说明当前环境可直出 HDR 图片——这也是下方 color() 色阶生效的前提。
+                        </p>
+                    </div>
+
+                    <div class="hdr-demo-block">
                         <span class="hdr-demo-tag">示例：HDR 色阶</span>
                         <div class="hdr-demo-grid">
                             <div
@@ -242,9 +264,13 @@ import {
     WHITE_SCALE_VALUES,
     whiteSwatchCssText,
 } from './demo';
+import { HDR_PROBE_PNG_BASE64 } from '../probe';
 import { useHDRDebuggerStore } from './store';
 
 const dbg = useHDRDebuggerStore();
+
+/** ICC 样例（教程原图，内嵌 base64 直接渲染） */
+const iccSampleSrc = `data:image/png;base64,${HDR_PROBE_PNG_BASE64}`;
 
 /** 激活状态徽章（标题栏） */
 const activeBadge = computed(() => {

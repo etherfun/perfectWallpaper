@@ -70,6 +70,44 @@
                     </div>
 
                     <div class="hdr-demo-block">
+                        <span class="hdr-demo-tag">关键对照：实心色块 vs 背景裁剪文字</span>
+                        <div class="hdr-demo-forms">
+                            <div class="hdr-demo-form">
+                                <div class="hdr-demo-solid" :style="cellStyle(FORM_VALUE)"></div>
+                                <span class="hdr-demo-form-cap">
+                                    实心色块<br />color(display-p3 {{ FORM_VALUE }} …)
+                                </span>
+                            </div>
+                            <div class="hdr-demo-form">
+                                <span class="hdr-demo-clip" :style="clipTextStyle(FORM_VALUE)">
+                                    HDR 文字
+                                </span>
+                                <span class="hdr-demo-form-cap">
+                                    同一颜色的文字<br />-webkit-text-fill-color
+                                </span>
+                            </div>
+                            <div class="hdr-demo-form">
+                                <span class="hdr-demo-clip" :style="clipTextStyleColor(FORM_VALUE)">
+                                    HDR 文字
+                                </span>
+                                <span class="hdr-demo-form-cap">
+                                    同一颜色的文字<br />color: transparent
+                                </span>
+                            </div>
+                            <div class="hdr-demo-form">
+                                <span class="hdr-demo-clip-sdr">SDR 文字</span>
+                                <span class="hdr-demo-form-cap">#fff 文字（SDR 基准）</span>
+                            </div>
+                        </div>
+                        <p class="hdr-demo-caption">
+                            三者颜色值相同。若<b>实心块亮、中间文字不亮</b>，说明
+                            <b>background-clip: text 这条渲染路径会把超范围值钳制回 SDR</b>
+                            ——组件文字用的是同一条路径，这就是它们不发光的根因；
+                            若两者都亮，说明文字路径可用，问题在组件自身（用下面的「现场排查」）。
+                        </p>
+                    </div>
+
+                    <div class="hdr-demo-block">
                         <span class="hdr-demo-tag">示例：HDR 色阶</span>
                         <div class="hdr-demo-grid">
                             <div
@@ -389,6 +427,29 @@ const FALLBACK_HATCH = 'repeating-linear-gradient(45deg, #262626 0 4px, #4d4d4d 
 /** 色阶格子内联样式（兜底斜纹在前，color() 在后） */
 function cellStyle(v: number): string {
     return `background:${FALLBACK_HATCH};background:${whiteSwatchCssText(v)}`;
+}
+
+/** 形态对照用的固定 HDR 值 */
+const FORM_VALUE = 2.4;
+
+/**
+ * 「背景裁剪文字」形态的内联样式：与组件文字完全同一条渲染路径。
+ * 用 cellStyle 同款兜底，保证不支持 color() 时显示斜纹而不是变透明。
+ */
+function clipTextStyle(v: number): string {
+    return (
+        cellStyle(v) +
+        ';-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent'
+    );
+}
+
+/**
+ * 另一种「文字裁剪」写法：不动 -webkit-text-fill-color，改为把 color 设为透明。
+ * 两者视觉等价，但可能走不同的绘制路径——如果 -webkit-text-fill-color 那条被钳制
+ * 而这条没有，组件就该换用这条。
+ */
+function clipTextStyleColor(v: number): string {
+    return cellStyle(v) + ';-webkit-background-clip:text;background-clip:text;color:transparent';
 }
 
 /** 颜色条内联样式 */

@@ -302,6 +302,44 @@
         line-height: 1.5;
     }
 
+    // 「实心色块 vs 背景裁剪文字」形态对照
+    .hdr-demo-forms {
+        display: flex;
+        gap: 18px;
+        align-items: flex-start;
+        flex-wrap: wrap;
+    }
+
+    .hdr-demo-form {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        align-items: flex-start;
+    }
+
+    .hdr-demo-solid {
+        width: 132px;
+        height: 40px;
+        border: 1px solid #555;
+    }
+
+    .hdr-demo-clip,
+    .hdr-demo-clip-sdr {
+        font-size: 30px;
+        font-weight: 700;
+        line-height: 40px;
+    }
+
+    .hdr-demo-clip-sdr {
+        color: #fff;
+    }
+
+    .hdr-demo-form-cap {
+        font-size: 10px;
+        color: #808080;
+        line-height: 1.5;
+    }
+
     .hdr-debugger-status {
         display: flex;
         align-items: center;

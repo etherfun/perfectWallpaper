@@ -156,7 +156,18 @@ function setOverride(node: HTMLElement, prop: string, value: string, original: s
 /** will-change 里出现这些关键字就会把元素提升为合成层 */
 const WILL_CHANGE_BLOCKING = /transform|opacity|filter/;
 
-/** 沿祖先链（含自身）清零会阻断 HDR 的合成器层级属性 */
+/**
+ * 沿祖先链（含自身）清零会阻断 HDR 的合成器层级属性。
+ *
+ * 只清「纯渲染属性、清了不改变观感」的两项：backdrop-filter 与 will-change。
+ * 其余实测阻断项（position:fixed/sticky、非 auto 的 z-index、contain:strict、
+ * mix-blend-mode、3D 变换、backface-visibility、animation）都不能改写——会破坏布局
+ * 或功能，只能由调试器的阻断扫描上报。
+ *
+ * 注：早前把 text-shadow 也清零是误判。95 项矩阵实测 text-shadow 不阻断
+ * （模糊阴影属于绘制期 saveLayer，与父层共用同一个 backing），当时真正的
+ * 元凶是探针不在同一个层里，已由「每个 HDR 宿主各注入探针」解决。
+ */
 function suppressCompositorLayers(el: HTMLElement): void {
     let node: HTMLElement | null = el;
     while (node && node !== document.body) {
@@ -168,14 +179,6 @@ function suppressCompositorLayers(el: HTMLElement): void {
         const willChange = cs.getPropertyValue('will-change');
         if (willChange && WILL_CHANGE_BLOCKING.test(willChange)) {
             setOverride(node, 'will-change', 'auto', willChange);
-        }
-        // 带模糊的文字阴影需要独立离屏图层（saveLayer）才能模糊，文字裁剪出来的
-        // 超范围填充会被栅格化进那个图层 → 钳制回 SDR。这是组件「有发光阴影就
-        // 不 HDR、调试器裸文字样本却正常」的原因（实测组件带 12px 模糊阴影）。
-        // text-shadow 可继承，故 el 自身与声明它的祖先都要清。
-        const textShadow = cs.getPropertyValue('text-shadow');
-        if (textShadow && textShadow !== 'none') {
-            setOverride(node, 'text-shadow', 'none', textShadow);
         }
         node = node.parentElement;
     }
@@ -341,12 +344,22 @@ export function inspectHDRTargets(): HDRTargetInfo[] {
 /**
  * 祖先属性扫描规则。
  *
- * 分三态而不是「命中即告警」，因为实测只有**合成器层级提升**才阻断：
- * 绘制期的表面（opacity / filter / clip-path / mask / contain / isolation /
- * 2D transform）与父层共用 backing，超范围值不受影响，列出它们只是为了让
- * 「链上没有隐藏的合成触发因素」这件事可验证。
+ * 判据与清单来自 hdr-test/css-matrix.html 的 95 项实测（两种探针模式各一轮）：
+ *
+ * - 「行级探针」模式（探针在条件容器外）共 17 项不亮，逐项检查后**全部是会把元素
+ *   提升为合成器层/表面的属性**：position:fixed/sticky、定位元素上非 auto 的
+ *   z-index、contain:strict、mix-blend-mode≠normal、3D 变换、backface-visibility:hidden、
+ *   backdrop-filter（含 blur(0px)）、will-change:transform/opacity/filter、运行中的 animation。
+ * - 「格内探针」模式（探针随内容进入同一层）里这些全部恢复正常，说明它们不是钳制
+ *   颜色，而是让内容离开了探针所在的层。
+ * - 反过来说，**绘制期表面不阻断**：opacity、filter:blur/drop-shadow、clip-path、
+ *   mask-image、contain:paint/layout/content、isolation、2D 变换、text-shadow、
+ *   box-shadow、border-radius、overflow、writing-mode、columns 等实测全部通过。
+ *
+ * 也就是说：唯一要对付的是「合成器层级提升」。能安全清零的只有 backdrop-filter 与
+ * will-change（纯渲染属性）；其余会破坏布局/功能，只上报。
  */
-export type HDRBlockerVerdict = 'cleared' | 'unhandled' | 'harmless';
+export type HDRBlockerVerdict = 'cleared' | 'covered' | 'unhandled' | 'harmless';
 
 interface BlockerRule {
     prop: string;
@@ -358,13 +371,14 @@ interface BlockerRule {
     isBlocker: (value: string) => boolean;
 }
 
-/** 3D 变换强制合成层；2D 变换不会 */
+/** 3D 变换强制合成层；2D 变换不会（实测 2D 全通过） */
 const TRANSFORM_3D = /matrix3d|translate3d|translateZ|rotateX|rotateY|rotate3d|perspective/i;
 
 const BLOCKER_RULES: BlockerRule[] = [
+    // —— 实测阻断，且可安全清零
     {
         prop: 'backdrop-filter',
-        note: '背景滤镜 → 合成层，已自动清零',
+        note: '背景滤镜 → 合成层（blur(0px) 也算），已自动清零',
         blocking: true,
         handled: true,
         isBlocker: v => v !== 'none',
@@ -376,12 +390,20 @@ const BLOCKER_RULES: BlockerRule[] = [
         handled: true,
         isBlocker: v => WILL_CHANGE_BLOCKING.test(v),
     },
+    // —— 实测阻断，但清零会破坏布局/功能，只能上报
     {
-        prop: 'text-shadow',
-        note: '模糊阴影需独立离屏图层，文字裁剪填充在其中被钳制回 SDR，已自动清零',
+        prop: 'position',
+        note: 'fixed/sticky 会提升为合成层；不能清零（会破坏布局）',
         blocking: true,
-        handled: true,
-        isBlocker: v => v !== 'none',
+        handled: false,
+        isBlocker: v => v === 'fixed' || v === 'sticky',
+    },
+    {
+        prop: 'z-index',
+        note: '定位元素上非 auto 的 z-index 会建层；不能清零（会改变层叠次序）',
+        blocking: true,
+        handled: false,
+        isBlocker: v => v !== 'auto',
     },
     {
         prop: 'transform',
@@ -399,29 +421,43 @@ const BLOCKER_RULES: BlockerRule[] = [
     },
     {
         prop: 'mix-blend-mode',
-        note: '非 normal 需独立混合组，未实测；本项目组件未使用',
+        note: '非 normal 需独立混合组（实测阻断）；不能清零（会改变混合效果）',
         blocking: true,
         handled: false,
         isBlocker: v => v !== 'normal',
     },
-    // ↓ 以下为绘制期表面：实测不阻断，仅用于确认链上没有隐藏的合成触发因素
+    {
+        prop: 'contain',
+        note: 'strict 实测阻断（paint/layout/content 单独用未阻断）；不能清零',
+        blocking: true,
+        handled: false,
+        isBlocker: v => v.includes('strict'),
+    },
+    {
+        prop: 'animation',
+        note: '运行中的动画会提升为合成层；不能清零（会停掉动画）',
+        blocking: true,
+        handled: false,
+        isBlocker: v => v !== 'none' && v !== '',
+    },
+    // —— 实测不阻断：绘制期表面与父层共用 backing，列出以便确认链上情况
     {
         prop: 'opacity',
-        note: '绘制期透明组（组件根 --*-opacity 默认 0.8），实测不阻断',
+        note: '绘制期透明组（组件根 --*-opacity），实测不阻断',
         blocking: false,
         handled: false,
         isBlocker: v => parseFloat(v) < 1,
     },
     {
         prop: 'filter',
-        note: '绘制期滤镜，实测不阻断',
+        note: '绘制期滤镜（blur/drop-shadow 实测不阻断），实测不阻断',
         blocking: false,
         handled: false,
         isBlocker: v => v !== 'none',
     },
     {
         prop: 'transform',
-        note: '2D 变换（组件居中用的 translate 也在此列），实测不阻断',
+        note: '2D 变换（组件居中用的 translate 在此列），实测不阻断',
         blocking: false,
         handled: false,
         isBlocker: v => v !== 'none',
@@ -441,11 +477,18 @@ const BLOCKER_RULES: BlockerRule[] = [
         isBlocker: v => v !== 'none',
     },
     {
-        prop: 'contain',
-        note: '绘制包含，实测不阻断',
+        prop: 'text-shadow',
+        note: '模糊阴影属绘制期 saveLayer，实测不阻断（早前误判为真凶）',
         blocking: false,
         handled: false,
-        isBlocker: v => /paint|strict|content/.test(v),
+        isBlocker: v => v !== 'none',
+    },
+    {
+        prop: 'contain',
+        note: 'paint/layout/content 单独使用实测不阻断',
+        blocking: false,
+        handled: false,
+        isBlocker: v => /paint|layout|content/.test(v),
     },
     {
         prop: 'isolation',
@@ -467,6 +510,13 @@ export interface HDRBlockerInfo {
     blocking: boolean;
     /** 是否已在应用期间被自动清零 */
     handled: boolean;
+    /**
+     * 该节点内部是否已有探针。
+     * 阻断的本质是「内容所在的层里没有 Rec2020 ICC 图」，而本项目会给每个 HDR
+     * 宿主注入一张探针——所以宿主自身的层提升（如 #clock 的 z-index）会被探针
+     * 覆盖而不再有害；宿主内部再冒出来的层才会真的断。
+     */
+    probeCovered: boolean;
     verdict: HDRBlockerVerdict;
     /** 受影响的 HDR 目标选择器 */
     selectors: string[];
@@ -486,7 +536,8 @@ function describeNode(node: HTMLElement): string {
 const VERDICT_ORDER: Record<HDRBlockerVerdict, number> = {
     unhandled: 0,
     cleared: 1,
-    harmless: 2,
+    covered: 2,
+    harmless: 3,
 };
 
 /**
@@ -521,13 +572,15 @@ export function inspectCompositingBlockers(): HDRBlockerInfo[] {
                     }
                 }
                 if (!value || !rule.isBlocker(value)) continue;
-                // 同一属性可能有多条规则（transform 的 3D / 2D 两态），
-                // 先匹配到的胜出——规则表已把阻断的 3D 排在 2D 之前
+                // 同一属性可能有多条规则（transform 的 3D / 2D、contain 的 strict /
+                // 其他值），先匹配到的胜出——规则表已把阻断的排在后面那条之前
                 const key = `${nodeId}|${rule.prop}`;
                 const existing = grouped.get(key);
                 if (existing) {
                     if (!existing.selectors.includes(selector)) existing.selectors.push(selector);
                 } else {
+                    // 该层里已经有探针 ⇒ 层提升不再有害（宿主自身建层属于这种）
+                    const probeCovered = !!node.querySelector('.hdr-probe');
                     grouped.set(key, {
                         node: describeNode(node),
                         prop: rule.prop,
@@ -535,10 +588,13 @@ export function inspectCompositingBlockers(): HDRBlockerInfo[] {
                         value,
                         blocking: rule.blocking,
                         handled: rule.handled,
+                        probeCovered,
                         verdict: rule.handled
                             ? 'cleared'
                             : rule.blocking
-                              ? 'unhandled'
+                              ? probeCovered
+                                  ? 'covered'
+                                  : 'unhandled'
                               : 'harmless',
                         selectors: [selector],
                     });

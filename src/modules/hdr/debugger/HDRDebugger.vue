@@ -327,14 +327,18 @@
                 <section class="hdr-debug-section">
                     <h3>合成阻断扫描（{{ dbg.blockers.length }}）</h3>
                     <p class="hdr-debug-note">
-                        实测判据：只有把元素提升为<b>合成器层</b>的属性才阻断 HDR
-                        （<code>backdrop-filter</code>、3D 变换、<code
-                            >backface-visibility: hidden</code
-                        >、 <code>will-change: transform</code>）——它们自带
-                        texture，合成时丢色彩空间。
+                        判据来自 hdr-test/css-matrix.html 的 95 项实测：只有把元素提升为
+                        <b>合成器层</b>的属性才阻断 HDR —— <code>position: fixed/sticky</code>、
+                        定位元素上非 auto 的 <code>z-index</code>、<code>contain: strict</code>、 非
+                        normal 的 <code>mix-blend-mode</code>、3D 变换、
+                        <code>backface-visibility: hidden</code>、<code>backdrop-filter</code>、
+                        <code>will-change: transform/opacity/filter</code>、运行中的
+                        <code>animation</code>。
                         绘制期表面（<code>opacity</code>、<code>filter</code>、<code>clip-path</code>、
-                        <code>mask</code>、2D <code>transform</code>）与父层共用
-                        backing，实测不阻断。
+                        <code>mask</code>、2D
+                        <code>transform</code>、<code>text-shadow</code>）与父层 共用
+                        backing，实测<b>不</b>阻断。 「已被同层探针覆盖」= 该层里已有 Rec2020
+                        探针，层提升不再有害 （宿主自身建层属于这种）。
                     </p>
                     <div v-if="dbg.blockers.length === 0" class="hdr-debug-empty">
                         链上无任何可疑属性 —— 若仍不发光，问题在渲染环境 （系统 HDR 开关 /
@@ -364,7 +368,9 @@
                                                 ? 'on'
                                                 : b.verdict === 'unhandled'
                                                   ? 'warn'
-                                                  : 'off'
+                                                  : b.verdict === 'covered'
+                                                    ? 'on'
+                                                    : 'off'
                                         "
                                     >
                                         {{
@@ -372,7 +378,9 @@
                                                 ? '阻断·已清除'
                                                 : b.verdict === 'unhandled'
                                                   ? '阻断·未处理'
-                                                  : '非阻断'
+                                                  : b.verdict === 'covered'
+                                                    ? '阻断·已被探针覆盖'
+                                                    : '非阻断'
                                         }}
                                     </span>
                                 </td>

@@ -254,15 +254,16 @@ function buildProbePng() {
 
 // ---------- 输出 ----------
 
-// 探针优先级：
-// 1. scripts/rec2020-pq-probe.png —— 教程页 superbright.png（16×16 PQ 纯白）。
-//    实测结论：仅含 cicp 但像素不够亮（magic.jpg 灰色 1×1）不会触发
-//    Chrome 的 HDR 管线——需要真实绘制出超 SDR 白的像素；
-// 2. scripts/rec2020-pq-probe.jpg —— ardov demo magic.jpg（灰色 1×1，备用）；
-// 3. 自建 1×1 PNG + rec2020-pq.icc；4. 自建 1×1 PNG + 手工剖面（占位）。
+// 探针优先级（机制已由 hdr-test/ 加载顺序对照实验确认）：
+//   color() 超范围值生效的唯一条件是「文档中存在已加载的 Rec2020 ICC 图片」，
+//   与加载顺序、图片内容亮度、尺寸均无关（灰图/1×1 均可）；
+//   但图片必须被浏览器接受解析——无 cicp 标记的自制剖面不被认作 Rec2020。
+// 1. scripts/rec2020-pq-probe.jpg —— ardov demo magic.jpg（1×1，最小剖面 + cicp）；
+// 2. scripts/rec2020-pq-probe.png —— 教程页 superbright.png（16×16 PQ 白 + cicp）；
+// 3. 自建 1×1 PNG + rec2020-pq.icc；4. 自建 1×1 PNG + 手工剖面（无 cicp，占位）。
 const candidates = [
-    join(__dirname, 'rec2020-pq-probe.png'),
     join(__dirname, 'rec2020-pq-probe.jpg'),
+    join(__dirname, 'rec2020-pq-probe.png'),
 ];
 const source = candidates.find(p => existsSync(p));
 const png = source ? readFileSync(source) : buildProbePng();

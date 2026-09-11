@@ -7,17 +7,21 @@
 // ============================================
 
 // Rec2020 ICC 探针图（superbright.png，16×16 PQ 纯白 + cicp ICC）。
-// 测试配置：固定渲染、不隐藏——始终以 16px 不透明方块置顶合成，
-// 用于验证「持续可见的 HDR 像素」是否是 color() 生效的稳定前提
+// hdr-test/ 对照实验确认的机制：color() 超范围值生效的唯一条件是文档中
+// 存在已加载的 Rec2020 ICC 图（顺序/内容亮度/尺寸均无关）。
+// 效果开启时 4px 不透明保证可见绘制，关闭时 1px 待机
 .hdr-probe {
-    position: fixed;
-    right: 4px;
-    bottom: 4px;
-    width: 16px;
-    height: 16px;
-    opacity: 1;
+    display: inline-block;
+    width: 1px;
+    height: 1px;
+    opacity: 0.15;
     pointer-events: none;
-    z-index: 2147483000;
+}
+
+body.hdr-active .hdr-probe {
+    width: 4px;
+    height: 4px;
+    opacity: 1;
 }
 
 body.hdr-active {

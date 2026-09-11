@@ -104,6 +104,57 @@ function clearInlineHDR(el: HTMLElement): void {
     el.removeAttribute('data-hdr-text');
 }
 
+/**
+ * HDR 应用期间被临时清零的祖先滤镜（亚克力毛玻璃）。
+ * 实测（hdr-test 对照 + dev 页验证）：backdrop-filter / filter 会把所在
+ * 子树压回 SDR 合成，color() 超范围背景落在其中被钳制为普通白——
+ * 时钟等组件的亚克力正是文字不发光的元凶，应用期间必须临时清零，
+ * 移除效果时按原值恢复（毛玻璃还原）。
+ */
+interface FilterOverride {
+    node: HTMLElement;
+    prop: string;
+    prev: string | null;
+}
+const filterOverrides = new Map<HTMLElement, FilterOverride[]>();
+
+const SUPPRESSED_PROPS = ['backdrop-filter', 'filter'] as const;
+
+function suppressAncestorFilters(targets: HTMLElement[]): void {
+    for (const el of targets) {
+        if (filterOverrides.has(el)) continue;
+        const records: FilterOverride[] = [];
+        let node: HTMLElement | null = el;
+        while (node && node !== document.body) {
+            const cs = getComputedStyle(node);
+            for (const prop of SUPPRESSED_PROPS) {
+                const value = cs.getPropertyValue(prop);
+                if (value && value !== 'none') {
+                    records.push({
+                        node,
+                        prop,
+                        prev: node.style.getPropertyValue(prop) || null,
+                    });
+                    node.style.setProperty(prop, 'none');
+                    break; // 每个节点清一种即可
+                }
+            }
+            node = node.parentElement;
+        }
+        filterOverrides.set(el, records);
+    }
+}
+
+function restoreAncestorFilters(): void {
+    for (const records of filterOverrides.values()) {
+        for (const { node, prop, prev } of records) {
+            if (prev) node.style.setProperty(prop, prev);
+            else node.style.removeProperty(prop);
+        }
+    }
+    filterOverrides.clear();
+}
+
 /** 刷新所有目标：先摘除旧 inline（还原底色）再按当前 computed color 重算 */
 function refresh(multiplier: number): void {
     setObserverEnabled(false);
@@ -134,6 +185,7 @@ function refresh(multiplier: number): void {
                 applied.delete(el);
             }
         }
+        suppressAncestorFilters(Array.from(applied));
     } finally {
         setObserverEnabled(true);
     }
@@ -181,6 +233,7 @@ export function applyHDREffect(multiplier: number): void {
 /** 移除全部 HDR inline 样式并停止观察，恢复组件原样 */
 export function removeHDREffect(): void {
     setObserverEnabled(false);
+    restoreAncestorFilters();
     for (const el of Array.from(applied)) clearInlineHDR(el);
     applied.clear();
 }

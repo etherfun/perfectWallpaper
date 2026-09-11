@@ -1,0 +1,118 @@
+<!--
+  frame.html — HDR 加载顺序测试的单场景文档
+
+  每个场景运行在独立 iframe 中：HDR 意图标记是页面级的，
+  同文档会互相污染，必须用独立文档才能隔离变量。
+
+  场景由 ?s= 查询参数决定：
+    A  先样式 → 3s 后 ICC 白图
+    B  先 ICC 白图 → 3s 后样式
+    C  样式 + ICC 白图 同时加载
+    D  对照：仅样式，永不加载 ICC
+    E  先样式 → 3s 后 ICC 灰图（亮度对照）
+    F  对照：仅 ICC 白图，无样式
+-->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>scenario</title>
+<style>
+  * { box-sizing: border-box; }
+  body { background: #1e1e1e; color: #ddd; font: 13px/1.5 Consolas, Monaco, monospace; padding: 10px 12px; margin: 0; }
+  h2 { margin: 0 0 6px; font-size: 13px; color: #9cdcfe; }
+  .status { font-size: 11px; color: #aaa; margin: 4px 0 8px; }
+  .row { display: flex; gap: 12px; align-items: flex-start; }
+  .cell { text-align: center; }
+  .sw { width: 90px; height: 46px; border: 1px solid #666; display: flex; align-items: center;
+        justify-content: center; font-size: 10px; color: #333; background: #3a3a3a; }
+  .slot { width: 90px; height: 46px; border: 1px dashed #666; display: flex; align-items: center;
+          justify-content: center; font-size: 10px; color: #666; overflow: hidden; background: #262626; }
+  .slot img { width: 100%; height: 100%; object-fit: cover; }
+  .cap { margin-top: 3px; font-size: 10px; color: #808080; }
+  .tag { display: inline-block; background: #0078d4; color: #fff; font-size: 11px;
+         border-radius: 3px; padding: 1px 6px; margin-right: 6px; }
+</style>
+</head>
+<body>
+<h2><span class="tag" id="tag">?</span><span id="name"></span></h2>
+<div class="status" id="status">初始化…</div>
+<div class="row">
+  <div class="cell">
+    <div class="sw colorsw">color(2 2 2)</div>
+    <div class="cap">color() 超白</div>
+  </div>
+  <div class="cell">
+    <div class="slot" id="slot">ICC 未加载</div>
+    <div class="cap">ICC 图</div>
+  </div>
+  <div class="cell">
+    <div class="sw" style="background:#fff;color:#333">#fff</div>
+    <div class="cap">SDR 白基准</div>
+  </div>
+</div>
+<script>
+const PARAM = new URLSearchParams(location.search).get('s') || 'C';
+const SCENARIOS = {
+  A: { name: '先样式 → 3s 后 ICC 白图', style: true, img: 'probe-white.png', order: 'style-first' },
+  B: { name: '先 ICC 白图 → 3s 后样式', style: true, img: 'probe-white.png', order: 'img-first' },
+  C: { name: '样式 + ICC 白图 同时加载', style: true, img: 'probe-white.png', order: 'together' },
+  D: { name: '对照：仅样式，无 ICC', style: true, img: null, order: 'style-only' },
+  E: { name: '先样式 → 3s 后 ICC 灰图', style: true, img: 'probe-gray.jpg', order: 'style-first-gray' },
+  F: { name: '对照：仅 ICC 白图，无样式', style: false, img: 'probe-white.png', order: 'img-only' },
+};
+const sc = SCENARIOS[PARAM] || SCENARIOS.C;
+document.getElementById('tag').textContent = PARAM;
+document.getElementById('name').textContent = sc.name;
+
+const state = { styleLoaded: false, imgLoaded: false };
+function update(extra) {
+  document.getElementById('status').textContent =
+    `样式: ${state.styleLoaded ? '已加载 ✓' : '未加载 —'}   ICC: ${state.imgLoaded ? '已加载显示 ✓' : '未加载 —'}` +
+    (extra ? '   ' + extra : '');
+}
+function loadStyle() {
+  if (state.styleLoaded) return;
+  const t = document.createElement('style');
+  t.textContent = `.colorsw { background: color(display-p3 2 2 2); }`;
+  document.head.appendChild(t);
+  state.styleLoaded = true;
+  update();
+}
+function loadImg() {
+  if (state.imgLoaded || !sc.img) return;
+  const img = new Image();
+  img.src = sc.img;
+  img.onload = () => {
+    const slot = document.getElementById('slot');
+    slot.textContent = '';
+    slot.appendChild(img);
+    state.imgLoaded = true;
+    update();
+  };
+  img.onerror = () => update('[ICC 加载失败]');
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+(async () => {
+  update();
+  if (sc.order === 'style-first' || sc.order === 'style-first-gray') {
+    loadStyle();
+    await wait(3000);
+    loadImg();
+  } else if (sc.order === 'img-first') {
+    loadImg();
+    await wait(3000);
+    loadStyle();
+  } else if (sc.order === 'together') {
+    loadStyle();
+    loadImg();
+  } else if (sc.order === 'style-only') {
+    loadStyle();
+  } else {
+    loadImg();
+  }
+})();
+</script>
+</body>
+</html>

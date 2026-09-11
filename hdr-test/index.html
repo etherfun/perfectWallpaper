@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>HDR color() 加载顺序测试</title>
+<style>
+  * { box-sizing: border-box; }
+  body { background: #141414; color: #ddd; font: 14px/1.6 Consolas, Monaco, monospace; padding: 16px; margin: 0; }
+  h1 { font-size: 17px; color: #fff; margin: 0 0 8px; }
+  .hint { color: #4ec9b0; font-size: 12px; margin: 0 0 14px; }
+  iframe { width: 100%; height: 190px; border: 1px solid #333; border-radius: 6px; margin-bottom: 12px; background: #1e1e1e; }
+</style>
+</head>
+<body>
+<h1>HDR color() 加载顺序测试</h1>
+<p class="hint">
+  每个场景独立文档（iframe，HDR 意图标记互不污染）。三格：<b>左 = color(display-p3 2 2 2)</b> ·
+  中 = ICC 图槽位 · <b>右 = #fff（SDR 白基准）</b>。<br>
+  判定：左块明显比右块亮 → 该场景下 color() 生效。全部自动运行；「灰图」场景用于验证
+  ICC 内容亮度是否也是触发条件。
+</p>
+<iframe src="frame.html?s=A" title="A"></iframe>
+<iframe src="frame.html?s=B" title="B"></iframe>
+<iframe src="frame.html?s=C" title="C"></iframe>
+<iframe src="frame.html?s=D" title="D"></iframe>
+<iframe src="frame.html?s=E" title="E"></iframe>
+<iframe src="frame.html?s=F" title="F"></iframe>
+</body>
+</html>

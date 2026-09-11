@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>CSS × HDR 阻断矩阵（含布局类）</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 14px 16px 80px; background: #0d0d0d; color: #ddd;
+    font: 13px/1.55 Consolas, Monaco, monospace;
+  }
+  h1 { font-size: 17px; color: #fff; margin: 0 0 8px; }
+  h2 { font-size: 14px; color: #9cdcfe; margin: 20px 0 6px; }
+  p.hint { color: #4ec9b0; font-size: 12px; margin: 0 0 6px; }
+  p.warn { color: #d7ba7d; font-size: 12px; margin: 0 0 12px; }
+  code { color: #ce9178; }
+
+  .bar {
+    position: sticky; top: 0; z-index: 100; background: #141414;
+    border: 1px solid #2f2f2f; border-radius: 6px; padding: 8px 10px;
+    margin: 0 0 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+  }
+  .bar b { color: #fff; }
+  .bar .sum { color: #d7ba7d; }
+  button {
+    background: #2d2d2d; color: #ddd; border: 1px solid #555; border-radius: 4px;
+    padding: 5px 12px; cursor: pointer; font: inherit;
+  }
+  button:hover { background: #3d3d3d; color: #fff; }
+  button.primary { border-color: #0078d4; color: #4ec9b0; }
+
+  #report {
+    width: 100%; height: 120px; margin: 0 0 12px; background: #101010; color: #d4d4d4;
+    border: 1px solid #3a3a3a; border-radius: 6px; padding: 8px 10px;
+    font: 12px/1.5 Consolas, Monaco, monospace; resize: vertical;
+  }
+  #report[hidden] { display: none; }
+  .copystate { font-size: 11px; color: #4ec9b0; }
+
+  .legend { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; }
+  .legend img { width: 24px; height: 24px; border: 1px solid #444; image-rendering: pixelated; }
+  .legend span { font-size: 11px; color: #808080; }
+
+  .row {
+    display: grid;
+    grid-template-columns: 250px 300px 1fr;
+    gap: 12px; align-items: start;
+    padding: 6px 8px; border-bottom: 1px solid #1c1c1c;
+    border-left: 3px solid transparent;
+  }
+  .row.bad { background: rgba(120, 30, 30, 0.18); border-left-color: #c04; }
+  .row.partial { background: rgba(120, 90, 20, 0.18); border-left-color: #d7ba7d; }
+  .meta { font-size: 12px; }
+  .meta .idx { color: #666; margin-right: 6px; }
+  .meta .css { color: #ce9178; word-break: break-all; }
+  .meta .note { display: block; color: #7a7a7a; font-size: 11px; margin-top: 2px; }
+
+  .slot { position: relative; width: 300px; height: 96px; }
+  /* 左侧留出 12px 专用条放探针：探针必须在 .cond 内部才能与内容同层，
+     但又不能压在样本上，否则看不清色块/文字本身 */
+  .cond { position: relative; padding-left: 12px; }
+  .probe {
+    position: absolute; left: 0; top: 50%; margin-top: -3px;
+    width: 6px; height: 6px; image-rendering: pixelated;
+  }
+  .pair { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; }
+  .sw {
+    width: 92px; height: 30px; display: inline-flex; align-items: center;
+    justify-content: center; font-size: 10px; color: #111; border: 1px solid #555;
+  }
+  .sw.hdr { background: color(display-p3 2.4 2.4 2.4); }
+  .sw.sdr { background: #fff; }
+  .tx { font: 700 22px/1.2 system-ui, sans-serif; white-space: nowrap; }
+  .tx.hdr {
+    background-color: color(display-p3 2.4 2.4 2.4);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .tx.sdr { color: #fff; }
+
+  .verdict { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; }
+  .verdict label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+  .verdict input:checked + span { color: #fff; font-weight: 700; }
+
+  @keyframes spin { to { rotate: 360deg; } }
+</style>
+</head>
+<body>
+<h1>CSS × HDR 阻断矩阵（含布局类）</h1>
+<p class="hint">
+  每一行只改一条 CSS，行内同时放：<b>HDR 色块</b>（<code>color(display-p3 2.4 2.4 2.4)</code>）与
+  <b>SDR 白</b>（<code>#fff</code>），以及 <b>HDR 文字</b>与 <b>SDR 白文字</b>。
+  左比右亮 = 该属性不阻断 HDR。
+</p>
+<p class="warn">
+  <b>每一格自己带一张 Rec2020 ICC 探针</b>（格子左上角的小白点）。这是必须的：
+  实测 Chrome 的「保留超范围颜色」是按<b>绘制层</b>生效的，探针必须与内容同层；
+  若整页只放一张探针，任何会新建图层的属性都会被误判成「阻断」。<br>
+  默认全部视为「都亮」，<b>只需把不正常的行点一下</b>，然后按「复制结果」把报告发我。
+</p>
+
+<div class="legend">
+  <img src="probe-white.png" alt="probe">
+  <span>这就是每格内的探针（Rec2020 ICC，PQ 纯白）—— 看到小点即表示该格探针在层内</span>
+</div>
+
+<div class="bar">
+  <b>共 <span id="total">0</span> 项</b>
+  <span class="sum" id="summary">异常 0 项</span>
+  <button class="primary" id="copy">生成结果报告</button>
+  <button id="selectall">全选报告</button>
+  <button id="reset">全部重置为「都亮」</button>
+  <button id="reset1">只重置第 1 行（对照组）</button>
+  <span class="copystate" id="copystate"></span>
+</div>
+
+<textarea id="report" readonly hidden spellcheck="false"></textarea>
+
+<div id="rows"></div>
+
+<script>
+/**
+ * 每项：css = 施加在该格内容上的属性；note = 备注。
+ * 分组只为阅读方便，判定逻辑一致。
+ */
+const GROUPS = [
+  ['一 · 基线与盒模型', [
+    ['', '对照组：无额外 CSS'],
+    ['display: block', ''],
+    ['display: inline-block', ''],
+    ['display: inline', ''],
+    ['display: flex', ''],
+    ['display: grid', ''],
+    ['display: table', ''],
+    ['display: flow-root', ''],
+    ['width: 180px; height: 70px', '固定尺寸'],
+    ['min-width: 200px', ''],
+    ['max-width: 120px', ''],
+    ['margin: 8px', ''],
+    ['padding: 10px', ''],
+    ['box-sizing: border-box; padding: 12px; width: 200px', ''],
+  ]],
+  ['二 · 定位与层叠', [
+    ['position: relative', ''],
+    ['position: absolute; left: 12px; top: 6px', '格子内绝对定位'],
+    ['position: fixed; right: 8px; bottom: 8px', '注意：样本会脱离格子，固定在视口右下角'],
+    ['position: sticky; top: 0', ''],
+    ['float: left', ''],
+    ['z-index: 999', '需配合 position'],
+    ['position: relative; z-index: -1', '负 z-index'],
+    ['inset: 0', '需配合 position'],
+    ['order: 2', 'flex/grid 顺序'],
+  ]],
+  ['三 · 溢出与包含', [
+    ['overflow: hidden', ''],
+    ['overflow: auto', ''],
+    ['overflow: clip', ''],
+    ['contain: paint', '绘制包含'],
+    ['contain: layout', ''],
+    ['contain: content', ''],
+    ['contain: strict', '最严格的包含'],
+    ['content-visibility: auto', '内容可见性'],
+    ['container-type: inline-size', '容器查询'],
+  ]],
+  ['四 · 文字与装饰', [
+    ['text-align: center', ''],
+    ['line-height: 2.5', ''],
+    ['letter-spacing: 4px', ''],
+    ['white-space: nowrap', ''],
+    ['vertical-align: middle', ''],
+    ['direction: rtl', ''],
+    ['writing-mode: vertical-rl', '竖排'],
+    ['columns: 2', '多列'],
+    ['text-shadow: 0 0 12px rgb(255,204,204)', '模糊阴影'],
+    ['-webkit-text-stroke: 1px #fff', ''],
+    ['text-decoration: underline', ''],
+    ['text-overflow: ellipsis; overflow: hidden', ''],
+    ['border: 2px solid #888', ''],
+    ['border-radius: 12px', ''],
+    ['outline: 3px solid #888', ''],
+    ['box-shadow: 0 0 20px #fff', ''],
+    ['background-image: linear-gradient(#333, #333)', '格子自身再叠一层背景'],
+    ['-webkit-box-reflect: below 0 linear-gradient(transparent, #0004)', '倒影'],
+  ]],
+  ['五 · 透明度与混合', [
+    ['opacity: 0.999', '只要小于 1'],
+    ['opacity: 0.5', ''],
+    ['mix-blend-mode: multiply', ''],
+    ['mix-blend-mode: screen', ''],
+    ['mix-blend-mode: normal', '空操作'],
+    ['isolation: isolate', '独立混合组'],
+  ]],
+  ['六 · 裁剪与遮罩', [
+    ['clip-path: inset(0)', ''],
+    ['clip-path: circle(50%)', ''],
+    ['clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%)', ''],
+    ['mask-image: linear-gradient(#000, #000)', ''],
+    ['-webkit-mask-image: linear-gradient(#000, #000)', ''],
+    ['mask-image: linear-gradient(#000, transparent)', '半透明遮罩（样本会变淡）'],
+  ]],
+  ['七 · 变换与合成', [
+    ['transform: translate(0.5px, 0.5px)', '非恒等 2D'],
+    ['transform: translate(0, 0)', '恒等 2D'],
+    ['transform: scale(1)', '恒等缩放'],
+    ['transform: scale(1.01)', '非恒等缩放'],
+    ['transform: rotate(0.01deg)', '极微旋转'],
+    ['transform: translateZ(0)', '3D 平移'],
+    ['transform: matrix3d(1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1)', '恒等 3D'],
+    ['translate: 0.5px 0.5px', '独立变换属性'],
+    ['scale: 1.01', '独立变换属性'],
+    ['rotate: 0.01deg', '独立变换属性'],
+    ['perspective: 1000px', ''],
+    ['perspective: 1000px; transform: rotateY(0.01deg)', '透视 + 微小 3D'],
+    ['transform-origin: left top', ''],
+    ['backface-visibility: hidden', '强制合成层'],
+  ]],
+  ['八 · 滤镜与动画', [
+    ['filter: none', '对照'],
+    ['filter: blur(0px)', '恒等滤镜'],
+    ['filter: blur(2px)', '真实模糊'],
+    ['filter: brightness(1.2)', '真实提亮'],
+    ['filter: drop-shadow(0 0 4px #fff)', '阴影滤镜'],
+    ['backdrop-filter: blur(0px)', '恒等背景滤镜'],
+    ['backdrop-filter: blur(2px)', '真实背景滤镜'],
+    ['-webkit-backdrop-filter: blur(0px)', '带前缀'],
+    ['backdrop-filter: none; filter: none', '两者都 none'],
+    ['will-change: auto', '对照'],
+    ['will-change: transform', '预设合成层'],
+    ['will-change: opacity', ''],
+    ['will-change: filter', ''],
+    ['transition: opacity 1s', ''],
+    ['animation: spin 10s linear infinite', 'CSS 动画'],
+    ['animation: none', '对照'],
+    ['zoom: 1.2', '非标准但常用'],
+    ['cursor: pointer; user-select: none; pointer-events: auto', '交互类属性'],
+    ['image-rendering: pixelated', ''],
+  ]],
+];
+
+const VERDICTS = [
+  ['ok', '都亮'],
+  ['block', '色块不亮'],
+  ['text', '仅文字不亮'],
+  ['all', '都不亮'],
+];
+
+const rowsEl = document.getElementById('rows');
+const flat = [];
+
+GROUPS.forEach(([groupName, items]) => {
+  const h = document.createElement('h2');
+  h.textContent = groupName;
+  rowsEl.appendChild(h);
+  items.forEach(([css, note]) => {
+    const idx = flat.length + 1;
+    flat.push({ idx, css, note, verdict: 'ok' });
+
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.dataset.idx = String(idx);
+
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    meta.innerHTML =
+      `<span class="idx">${idx}</span><code class="css">${css || '（无额外 CSS）'}</code>` +
+      (note ? `<span class="note">${note}</span>` : '');
+
+    const slot = document.createElement('div');
+    slot.className = 'slot';
+    const cond = document.createElement('div');
+    cond.className = 'cond';
+    if (css) cond.setAttribute('style', css);
+    cond.innerHTML =
+      `<img class="probe" src="probe-white.png" alt="probe">` +
+      `<div class="pair"><span class="sw hdr">HDR 色块</span><span class="sw sdr">SDR 白</span></div>` +
+      `<div class="pair"><span class="tx hdr">HDR 文字</span><span class="tx sdr">SDR 文字</span></div>`;
+    slot.appendChild(cond);
+
+    const verdict = document.createElement('div');
+    verdict.className = 'verdict';
+    const name = `v${idx}`;
+    verdict.innerHTML = VERDICTS.map(
+      ([value, label]) =>
+        `<label><input type="radio" name="${name}" value="${value}"${value === 'ok' ? ' checked' : ''}>` +
+        `<span>${label}</span></label>`
+    ).join('');
+
+    row.append(meta, slot, verdict);
+    rowsEl.appendChild(row);
+  });
+});
+
+const totalEl = document.getElementById('total');
+const summaryEl = document.getElementById('summary');
+totalEl.textContent = String(flat.length);
+
+function refresh() {
+  const bad = flat.filter(r => r.verdict !== 'ok');
+  summaryEl.textContent = `异常 ${bad.length} 项`;
+  rowsEl.querySelectorAll('.row').forEach(row => {
+    const item = flat[Number(row.dataset.idx) - 1];
+    row.classList.toggle('bad', item.verdict === 'all' || item.verdict === 'block');
+    row.classList.toggle('partial', item.verdict === 'text');
+  });
+}
+
+rowsEl.addEventListener('change', event => {
+  const input = event.target;
+  if (!(input instanceof HTMLInputElement) || input.type !== 'radio') return;
+  const row = input.closest('.row');
+  flat[Number(row.dataset.idx) - 1].verdict = input.value;
+  refresh();
+});
+
+document.getElementById('reset').addEventListener('click', () => {
+  flat.forEach(item => (item.verdict = 'ok'));
+  document.querySelectorAll('.verdict input[value="ok"]').forEach(i => (i.checked = true));
+  refresh();
+});
+
+document.getElementById('reset1').addEventListener('click', () => {
+  const input = document.querySelector('.verdict input[name="v1"][value="ok"]');
+  if (input) {
+    input.checked = true;
+    flat[0].verdict = 'ok';
+    refresh();
+  }
+});
+
+const reportEl = document.getElementById('report');
+const copyStateEl = document.getElementById('copystate');
+
+/** 组装报告文本 */
+function buildReport() {
+  const bad = flat.filter(r => r.verdict !== 'ok');
+  const lines = [];
+  lines.push('=== CSS × HDR 阻断矩阵结果 ===');
+  lines.push(`共 ${flat.length} 项；异常 ${bad.length} 项`);
+  lines.push(`第 1 行（对照组，无额外 CSS）判定: ${flat[0].verdict}`);
+  lines.push('');
+  if (bad.length === 0) {
+    lines.push('异常项: 无（全部属性下 HDR 都存活）');
+  } else {
+    lines.push('异常项:');
+    for (const r of bad) {
+      lines.push(`  [${r.idx}] ${r.css || '（无额外 CSS）'}  →  ${r.verdict}`);
+    }
+  }
+  lines.push('');
+  lines.push('全部结果（idx=verdict）:');
+  lines.push(flat.map(r => `${r.idx}=${r.verdict}`).join(' '));
+  return lines.join('\n');
+}
+
+/**
+ * 生成报告：先在页面里显示成可选中的文本框，再尝试写剪贴板。
+ * 不能只依赖 clipboard API —— 权限/用户激活不满足时会静默失败，
+ * 而这个页面的产出就是这段文本，必须保证一定能拿到。
+ */
+document.getElementById('copy').addEventListener('click', () => {
+  const text = buildReport();
+  reportEl.hidden = false;
+  reportEl.value = text;
+  reportEl.scrollIntoView({ block: 'nearest' });
+  reportEl.focus();
+  reportEl.select();
+  copyStateEl.textContent = '已填入下方文本框并选中 —— 直接 Ctrl+C 即可';
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(
+      () => (copyStateEl.textContent += '（已同时写入剪贴板）'),
+      () => {
+        /* 剪贴板不可用不影响：文本框里已有内容 */
+      }
+    );
+  }
+});
+
+document.getElementById('selectall').addEventListener('click', () => {
+  if (reportEl.hidden) {
+    reportEl.hidden = false;
+    reportEl.value = buildReport();
+  }
+  reportEl.focus();
+  reportEl.select();
+  copyStateEl.textContent = '已全选 —— Ctrl+C 复制';
+});
+
+refresh();
+</script>
+</body>
+</html>

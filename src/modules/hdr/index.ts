@@ -33,7 +33,7 @@ function ensureProbe(): void {
     img.className = 'hdr-probe';
     img.alt = '';
     img.setAttribute('aria-hidden', 'true');
-    // 优先加载真实 PNG 资源（与 data URI 走不同资源路径）；
+    // 优先加载真实图片资源（ardov demo 同款：文档流内普通图片）；
     // 加载失败（如仅拷贝了 bundle.js）时回退内嵌 base64
     img.onerror = () => {
         img.onerror = null;
@@ -42,7 +42,7 @@ function ensureProbe(): void {
             // 解码失败不影响页面，仅失去 HDR 意图标记
         });
     };
-    img.src = new URL('hdr-probe.png', document.baseURI).href;
+    img.src = new URL('hdr-probe.jpg', document.baseURI).href;
     document.body.appendChild(img);
     probeInjected = true;
     // Chrome 对图片惰性解码，而"页面含 Rec2020 ICC 图 → 保留超范围背景色"

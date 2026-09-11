@@ -31,8 +31,8 @@ const copyFiles = [
     { src: 'source/i18n/', dest: 'source/i18n/', force: true },
     { src: 'source/imgs/', dest: 'source/imgs/' },
     { src: 'source/map/', dest: 'source/map/' },
-    // HDR 探针图：真实 PNG 资源（而非 base64 data URI）供 src/modules/hdr 加载
-    { src: 'scripts/rec2020-pq-probe.png', dest: 'hdr-probe.png', force: true },
+    // HDR 探针图：真实图片资源（而非 base64 data URI）供 src/modules/hdr 加载
+    { src: 'scripts/rec2020-pq-probe.jpg', dest: 'hdr-probe.jpg', force: true },
     // update/ 不复制：dist/update/ 手动维护发布用压缩版（<150KB JPG），
     // 主目录 update/ 是交错化原图（推送到 GitHub 供更新日志加载）
     { src: 'preview.jpg', dest: 'preview.jpg' },

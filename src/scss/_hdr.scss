@@ -6,19 +6,15 @@
 // 这里只放探针图与状态钩子样式。
 // ============================================
 
-// Rec2020 ICC 探针图（教程原图 16×16 PQ 白方块）：Chrome 开启 HDR 渲染
-// 管线的前提是页面真实绘制了含 Rec2020 ICC 的图片——以完全不透明的
-// 4px 小方块画在屏幕角落（教程页的图片就是正常可见绘制的），
-// 4px 的白点肉眼几乎不可察觉
+// Rec2020 ICC 探针图（ardov demo 的 magic.jpg，1×1 JPEG + cicp 标签）。
+// 对齐 hdr.ardov.me 的原始用法：文档流内普通图片、不定位、不透明、
+// 不加任何 z-index——必须被浏览器正常绘制，HDR 意图判定才成立。
+// 1px 大小在壁纸上不可察觉
 .hdr-probe {
-    position: fixed;
-    right: 0;
-    bottom: 0;
-    width: 4px;
-    height: 4px;
-    opacity: 1;
+    display: inline-block;
+    width: 1px;
+    height: 1px;
     pointer-events: none;
-    z-index: -1;
 }
 
 body.hdr-active {

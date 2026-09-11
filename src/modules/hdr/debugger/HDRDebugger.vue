@@ -55,6 +55,7 @@
                                 :key="v"
                                 class="hdr-demo-cell"
                                 :class="{ bright: v >= 1 }"
+                                :style="cellStyle(v)"
                                 :title="`${whiteSwatchCssText(v)}（点击复制 CSS）`"
                                 @click="onCopySwatch(whiteSwatchCssText(v))"
                             >
@@ -64,7 +65,7 @@
                         <p class="hdr-demo-caption">
                             SDR 范围为 0-1 区间（值为 1 的格子即 SDR 白）；其右侧 ≥1.2
                             的格子应明显更亮，若与 SDR 白无法区分，说明当前环境未直出
-                            HDR。点击任意格子复制其 CSS。
+                            HDR。格子呈斜纹 = 渲染器不支持 color()。点击任意格子复制其 CSS。
                         </p>
                     </div>
 
@@ -72,12 +73,14 @@
                         <span class="hdr-demo-tag">示例：HDR 颜色</span>
                         <div
                             class="hdr-demo-gradient"
+                            :style="gradientStyle"
                             :title="`${gradientCss}（点击复制 CSS）`"
                             @click="onCopySwatch(gradientCss)"
                         ></div>
                         <p class="hdr-demo-caption">
                             与教程一致的 7 个 color() 渐变停靠点（红→黄→绿→青→蓝→品红→红，分量
-                            &gt;1），HDR 屏上应比 SDR 同色更亮更通透。
+                            &gt;1），HDR 屏上应比 SDR 同色更亮更通透。色条呈斜纹 = 渲染器不支持
+                            color()。
                         </p>
                     </div>
                 </section>
@@ -251,7 +254,22 @@ const activeBadge = computed(() => {
 });
 
 /** HDR 颜色条的 background 值（教程逐字复刻，静态） */
-const gradientCss = computed(() => hdrGradientCssText());
+const gradientCss = hdrGradientCssText();
+
+/**
+ * color() 不支持时的兜底斜纹：与 color() 值先后声明在同一 background 中，
+ * 支持时被后者覆盖；不支持时格子/色条呈斜纹而非透明——
+ * 用于区分「渲染器丢弃 color()」和「解析成功但无 HDR 管线（≥1 全钳为白）」。
+ */
+const FALLBACK_HATCH = 'repeating-linear-gradient(45deg, #262626 0 4px, #4d4d4d 4px 8px)';
+
+/** 色阶格子内联样式（兜底斜纹在前，color() 在后） */
+function cellStyle(v: number): string {
+    return `background:${FALLBACK_HATCH};background:${whiteSwatchCssText(v)}`;
+}
+
+/** 颜色条内联样式 */
+const gradientStyle = `background:${FALLBACK_HATCH};background:${gradientCss}`;
 
 /** 点击色样/色条复制其 CSS */
 function onCopySwatch(cssText: string): void {

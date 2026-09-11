@@ -95,15 +95,27 @@
                                 </span>
                             </div>
                             <div class="hdr-demo-form">
+                                <span
+                                    class="hdr-demo-clip"
+                                    :style="clipTextStyleShadow(FORM_VALUE)"
+                                >
+                                    HDR 文字
+                                </span>
+                                <span class="hdr-demo-form-cap">
+                                    文字 + 模糊阴影<br />（组件原状写法）
+                                </span>
+                            </div>
+                            <div class="hdr-demo-form">
                                 <span class="hdr-demo-clip-sdr">SDR 文字</span>
                                 <span class="hdr-demo-form-cap">#fff 文字（SDR 基准）</span>
                             </div>
                         </div>
                         <p class="hdr-demo-caption">
-                            三者颜色值相同。若<b>实心块亮、中间文字不亮</b>，说明
-                            <b>background-clip: text 这条渲染路径会把超范围值钳制回 SDR</b>
-                            ——组件文字用的是同一条路径，这就是它们不发光的根因；
-                            若两者都亮，说明文字路径可用，问题在组件自身（用下面的「现场排查」）。
+                            五格颜色值相同。组件文字用的是第 2 格写法，但组件额外带
+                            <b>模糊 text-shadow</b>（第 4 格，文字模糊发光功能开启时才有值）。
+                            模糊阴影需要独立离屏图层才能模糊，文字裁剪出的超范围填充会被
+                            栅格化进那个图层、钳制回 SDR —— 所以第 4 格应当不亮。
+                            该阴影已由效果层自动临时清零，组件文字因此恢复发光。
                         </p>
                     </div>
 
@@ -450,6 +462,14 @@ function clipTextStyle(v: number): string {
  */
 function clipTextStyleColor(v: number): string {
     return cellStyle(v) + ';-webkit-background-clip:text;background-clip:text;color:transparent';
+}
+
+/**
+ * 组件原状：同一颜色的文字 + 模糊文字阴影（--*-blur-enabled 开启时的真实样子）。
+ * 模糊阴影要独立离屏图层，文字裁剪填充在其中被钳制回 SDR——这一格用来证明机制。
+ */
+function clipTextStyleShadow(v: number): string {
+    return clipTextStyle(v) + ';text-shadow:0 0 12px rgb(255, 204, 204)';
 }
 
 /** 颜色条内联样式 */

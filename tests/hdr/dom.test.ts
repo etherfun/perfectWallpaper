@@ -138,6 +138,34 @@ describe('applyHDREffect — 合成器层清零', () => {
         expect(root.style.getPropertyValue('filter')).toBe('blur(8px)');
     });
 
+    test('清零模糊 text-shadow（需独立离屏图层，会把文字裁剪填充钳制回 SDR）', () => {
+        const { block } = buildClock();
+        // 组件真实情况：阴影声明在祖先 .clock-block 上，由 .min 继承。
+        // 清掉祖先即可——text-shadow 可继承，.min 随之拿到 none。
+        // （jsdom 不计算继承值，故只断言声明处，真实浏览器行为由 dev 页实测覆盖）
+        block.style.setProperty('text-shadow', 'rgb(255, 204, 204) 0px 0px 12px');
+        applyHDREffect(1.5);
+
+        expect(block.style.getPropertyValue('text-shadow')).toBe('none');
+    });
+
+    test('无阴影时不动 text-shadow', () => {
+        const { block } = buildClock();
+        applyHDREffect(1.5);
+        expect(block.style.getPropertyValue('text-shadow')).toBe('');
+    });
+
+    test('移除效果后 text-shadow 精确还原', () => {
+        const { block } = buildClock();
+        block.style.setProperty('text-shadow', 'rgb(255, 204, 204) 0px 0px 12px');
+        applyHDREffect(1.5);
+        expect(block.style.getPropertyValue('text-shadow')).toBe('none');
+        removeHDREffect();
+        expect(block.style.getPropertyValue('text-shadow')).toBe(
+            'rgb(255, 204, 204) 0px 0px 12px'
+        );
+    });
+
     test('深色文字不增强，祖先合成器层原样不动', () => {
         const { block, min } = buildClock('rgb(20, 20, 20)');
         const setProp = vi.spyOn(block.style, 'setProperty');

@@ -169,6 +169,14 @@ function suppressCompositorLayers(el: HTMLElement): void {
         if (willChange && WILL_CHANGE_BLOCKING.test(willChange)) {
             setOverride(node, 'will-change', 'auto', willChange);
         }
+        // 带模糊的文字阴影需要独立离屏图层（saveLayer）才能模糊，文字裁剪出来的
+        // 超范围填充会被栅格化进那个图层 → 钳制回 SDR。这是组件「有发光阴影就
+        // 不 HDR、调试器裸文字样本却正常」的原因（实测组件带 12px 模糊阴影）。
+        // text-shadow 可继承，故 el 自身与声明它的祖先都要清。
+        const textShadow = cs.getPropertyValue('text-shadow');
+        if (textShadow && textShadow !== 'none') {
+            setOverride(node, 'text-shadow', 'none', textShadow);
+        }
         node = node.parentElement;
     }
 }
@@ -367,6 +375,13 @@ const BLOCKER_RULES: BlockerRule[] = [
         blocking: true,
         handled: true,
         isBlocker: v => WILL_CHANGE_BLOCKING.test(v),
+    },
+    {
+        prop: 'text-shadow',
+        note: '模糊阴影需独立离屏图层，文字裁剪填充在其中被钳制回 SDR，已自动清零',
+        blocking: true,
+        handled: true,
+        isBlocker: v => v !== 'none',
     },
     {
         prop: 'transform',

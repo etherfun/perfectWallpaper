@@ -169,6 +169,18 @@
                         <span class="v hdr-debug-ua" :title="dbg.detection.userAgent">
                             {{ dbg.detection.userAgent || '(无)' }}
                         </span>
+                        <span class="k">canvas 2D display-p3</span>
+                        <span class="v" :class="canvasSupport.canvas2dP3 ? 'ok' : 'bad'">
+                            {{ canvasSupport.canvas2dP3 ? '支持（仅扩色域）' : '不支持' }}
+                        </span>
+                        <span class="k">canvas WebGL rec2100-hlg</span>
+                        <span class="v" :class="canvasSupport.webglHlg ? 'ok' : 'bad'">
+                            {{
+                                canvasSupport.webglHlg
+                                    ? `支持（真 HDR 亮度，Chrome ${canvasSupport.chromeVersion ?? '?'}）`
+                                    : '不支持'
+                            }}
+                        </span>
                     </div>
                 </section>
 
@@ -433,9 +445,13 @@ import {
     WHITE_SCALE_VALUES,
     whiteSwatchCssText,
 } from './demo';
+import { getHDRCanvasSupport } from '../canvas';
 import { useHDRDebuggerStore } from './store';
 
 const dbg = useHDRDebuggerStore();
+
+/** canvas HDR 能力（进程内缓存，首次取值后不再变化） */
+const canvasSupport = getHDRCanvasSupport();
 
 /** 激活状态徽章（标题栏） */
 const activeBadge = computed(() => {

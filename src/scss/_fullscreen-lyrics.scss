@@ -108,3 +108,10 @@
     color: #4ecdc4;
     transform: scale(1.2);
 }
+
+/* HDR 文字增亮下的卡拉OK高亮保护：.original 被写入
+   -webkit-text-fill-color: transparent（可继承），会让 .word.active 的
+   青色高亮失效；此处恢复高亮词自己的填充色（保持 SDR 青色，其余词走 HDR）。 */
+body.hdr-active #fullscreen-lyrics .lyric-line .original .word.active {
+    -webkit-text-fill-color: #4ecdc4;
+}

@@ -18,7 +18,21 @@
  *   动了反而造成观感回归——判据与实测见下方 suppressCompositorLayers。
  */
 
+/**
+ * HDR 目标选择器清单。
+ *
+ * 纳入标准（95 项矩阵 + 逐组件核验）：
+ * - 元素自身**没有背景板**——HDR 会用 background-color 覆盖目标自身的背景，
+ *   像天气的 .weather-info-item（自带 rgba(255,255,255,.1) 胶囊底）、sysmon 的 .tag
+ *   （自带蓝色徽章底）这类元素一律排除，否则底色会被吃掉；
+ * - 文字亮度达标（机制内置 LUMINANCE_THRESHOLD 过滤深色文字）；
+ * - 半透明文字一并纳入：元素自身 opacity 会等比压暗 HDR 亮度，明暗层级自动保留。
+ *
+ * 已知不阻断但会改变观感的处理：应用时目标会带上 text-shadow: none（继承自
+ * yakeli 面板的深色阴影会透过透明字形把 HDR 文字压脏），移除效果时自动还原。
+ */
 const HDR_TARGET_SELECTORS = [
+    // 时钟 / 日期 / 倒数日 / 一言
     '#clock .min',
     '#clock .sec',
     '#oDate .text',
@@ -26,10 +40,49 @@ const HDR_TARGET_SELECTORS = [
     '#hitokoto .text',
     '#hitokoto .text1',
     '#hitokoto .text2',
+    // 天气（左侧主信息列；右侧 .weather-info-item 因自带胶囊底排除）
+    '#weatherTemp',
+    '#weatherText',
+    '#weatherFeels',
+    '#weatherCity',
+    // 图片信息（yakeli 板在 .info 容器上，文字 span 自身无背景）
+    '#picture_info .info .title span.right',
+    '#picture_info .info .title span.left',
+    '#picture_info .info .author span.right',
+    '#picture_info .info .author span.left',
+    '#picture_info .info .description',
+    // 播放器（.title/.artist/.albumTitle 内是 span + svg 图标，只取文字 span）
+    '#player_control .info .title span.right',
+    '#player_control .info .title span.left',
+    '#player_control .info .artist span.right',
+    '#player_control .info .artist span.left',
+    '#player_control .info .albumTitle span.right',
+    '#player_control .info .albumTitle span.left',
+    // 系统监控（rows 与 cards 两种模式；排除自带徽章底的 .tag）
+    '#system-monitor .sysmon-label',
+    '#system-monitor .sysmon-value',
+    '#system-monitor .sysmon-extra',
+    '#system-monitor .sysmon-net-down',
+    '#system-monitor .sysmon-net-up',
+    '#system-monitor .sysmon-card__value',
+    '#system-monitor .sysmon-card__label',
+    // 全屏歌词（.word.active 的高亮色由 _fullscreen-lyrics.scss 的 hdr-active 规则保留）
+    '#fullscreen-lyrics .lyric-line .original',
+    '#lyrics-clock',
 ];
 
 /** observer 挂载的容器根（覆盖目标元素及其运行时替换/变色） */
-const HDR_ROOT_SELECTORS = ['#clock', '#oDate', '#countdown', '#hitokoto'];
+const HDR_ROOT_SELECTORS = [
+    '#clock',
+    '#oDate',
+    '#countdown',
+    '#hitokoto',
+    '#weather',
+    '#picture_info',
+    '#player_control',
+    '#system-monitor',
+    '#fullscreen-lyrics',
+];
 
 /** 相对亮度阈值：低于此值（偏暗）的文字不做 HDR 增强 */
 const LUMINANCE_THRESHOLD = 0.5;
@@ -83,6 +136,9 @@ const HDR_PROPS = [
     '-webkit-background-clip',
     'background-clip',
     '-webkit-text-fill-color',
+    // 继承自 yakeli 面板的深色阴影会透过透明字形显形，把 HDR 文字压脏，
+    // 应用期间置 none；不阻断（95 项矩阵实测），纯观感处理
+    'text-shadow',
 ] as const;
 
 const applied = new Set<HTMLElement>();
@@ -284,6 +340,8 @@ function refresh(multiplier: number, compatMode: boolean): void {
                     `color(display-p3 ${f(r)} ${f(g)} ${f(b)})`
                 );
                 el.style.setProperty('-webkit-text-fill-color', 'transparent');
+                // 面板继承下来的深色阴影会透过透明字形显形，把 HDR 文字压脏
+                el.style.setProperty('text-shadow', 'none');
                 applied.add(el);
             } else {
                 applied.delete(el);

@@ -86,8 +86,6 @@
   .modes label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
   .modes input:checked + span { color: #fff; font-weight: 700; }
 
-  #page-probe { border-color: #4ec9b0; }
-
   @keyframes spin { to { rotate: 360deg; } }
 </style>
 </head>
@@ -99,19 +97,23 @@
   左比右亮 = 该属性不阻断 HDR。
 </p>
 <p class="warn">
-  <b>探针模式（关键）</b>：Chrome 的「保留超范围颜色」按<b>绘制层</b>生效，探针必须与内容同层。
-  所以同一个属性在两种模式下结论不同，<b>两种都要测</b>：<br>
-  ・<b>仅页面一张（真实影响，默认）</b>——探针只在页面层。任何会新建图层的属性都会断，
-  这与修好之后的壁纸现状一致（探针放在组件根，组件内再冒出新图层就断）。<br>
-  ・<b>每格一张（分离纯钳制）</b>——每格自己带探针，于是逐层隔离出「该属性本身是否钳制颜色」，
-  把「建层导致探针不同层」这个因素排除掉。<br>
-  默认全部视为「都亮」，<b>只需把不正常的行点一下</b>，然后按「生成结果报告」把报告发我。
-  报告会带上当前探针模式；切换模式会重置判定，避免两种模式的结论混在一起。
+  <b>探针模式（关键）</b>：Chrome 的「保留超范围颜色」<b>作用范围是局部的</b> ——
+  单张探针只能让<b>它附近</b>的内容生效，覆盖不了一整页（这张页高 11000px，
+  实测只在页面顶部放一张探针时，第 17 行往下全部不亮，连 <code>filter:none</code>、
+  <code>will-change:auto</code> 这种空操作都被判成「不亮」，说明是探针没覆盖到，
+  而不是属性有问题）。所以<b>每一行都需要自己的一张探针</b>。<br>
+  ・<b>行级探针（推荐，默认）</b>——探针放在条件容器<b>外面</b>、紧贴样本。条件若新建图层，
+  探针不在那个图层里 → 该行不亮；这与修好后的壁纸现状一致（探针挂在组件根，
+  组件内部再冒出新图层就断）。<br>
+  ・<b>格内探针</b>——探针放进条件容器<b>里面</b>，随内容一起进新图层。于是把
+  「建层导致探针不同层」这个因素排除，单独测「该属性本身是否钳制颜色」。<br>
+  两种模式结论不同，<b>都要测</b>；切换模式会重置判定，两者结论不会混。默认全部视为
+  「都亮」，<b>只需把不正常的行点一下</b>，然后按「生成结果报告」把报告发我。
 </p>
 
 <div class="legend">
-  <img id="page-probe" src="probe-white.png" alt="page probe">
-  <span id="legend-text">这是页面级探针（Rec2020 ICC，PQ 纯白）</span>
+  <img src="probe-white.png" alt="probe">
+  <span id="legend-text">探针图（Rec2020 ICC，PQ 纯白）：每行一张，紧贴样本左侧</span>
 </div>
 
 <div class="bar">
@@ -120,13 +122,13 @@
   <span class="modes">
     探针模式：
     <label
-      ><input type="radio" name="probemode" value="page" checked><span
-        >仅页面一张（真实影响）</span
+      ><input type="radio" name="probemode" value="row" checked><span
+        >行级探针（真实影响）</span
       ></label
     >
     <label
       ><input type="radio" name="probemode" value="cell"><span
-        >每格一张（分离纯钳制）</span
+        >格内探针（分离纯钳制）</span
       ></label
     >
   </span>
@@ -290,11 +292,14 @@ GROUPS.forEach(([groupName, items]) => {
 
     const slot = document.createElement('div');
     slot.className = 'slot';
+    // 探针是 .slot 的子节点：默认在条件容器 .cond 之外（行级模式），
+    // 切到格内模式时再把它移进 .cond。位置都落在 .cond 的 12px 左内边距里，
+    // 所以两种模式下面样位置完全一致。
+    slot.innerHTML = `<img class="probe" src="probe-white.png" alt="probe">`;
     const cond = document.createElement('div');
     cond.className = 'cond';
     if (css) cond.setAttribute('style', css);
     cond.innerHTML =
-      `<img class="probe" src="probe-white.png" alt="probe">` +
       `<div class="pair"><span class="sw hdr">HDR 色块</span><span class="sw sdr">SDR 白</span></div>` +
       `<div class="pair"><span class="tx hdr">HDR 文字</span><span class="tx sdr">SDR 文字</span></div>`;
     slot.appendChild(cond);
@@ -318,22 +323,29 @@ const summaryEl = document.getElementById('summary');
 totalEl.textContent = String(flat.length);
 
 /**
- * 探针模式：
- * - 'page'：只保留页面级探针。条件在 .cond 上建新层时，探针不在那个层里 →
- *   该格被钳制。这对应「修好之后的壁纸」的真实情况（探针挂在组件根，
- *   组件内部再冒出新层就断）。
- * - 'cell'：每格自带探针，探针与内容同处 .cond 建的层内 →
- *   隔离出「该属性本身是否会钳制超范围颜色」，排除「建层导致探针不同层」。
+ * 探针模式（Chrome 的保留判定作用范围是局部的，故每行都必须自带探针）：
+ * - 'row'：探针在条件容器 .cond 之外（.slot 内），紧贴样本。
+ *   条件若在 .cond 上新建图层，探针不在那个图层里 → 该行被钳制。
+ *   这与修好后的壁纸现状一致：探针挂在组件根，组件内部再冒出新层就断。
+ * - 'cell'：探针移进 .cond，随内容一起进入新图层 → 排除「建层导致探针不同层」，
+ *   单独测「该属性本身是否钳制超范围颜色」。
+ * 两种模式探针都落在 .cond 的 12px 左内边距里，样本位置一致，可直接对比。
  */
-let probeMode = 'page';
-const cellProbes = Array.from(document.querySelectorAll('.cond > .probe'));
+let probeMode = 'row';
 
 function applyProbeMode() {
-  for (const probe of cellProbes) probe.style.display = probeMode === 'cell' ? '' : 'none';
+  for (const row of document.querySelectorAll('.row')) {
+    const slot = row.querySelector('.slot');
+    const cond = row.querySelector('.cond');
+    const probe = row.querySelector('.probe');
+    if (!slot || !cond || !probe) continue;
+    const host = probeMode === 'cell' ? cond : slot;
+    if (probe.parentElement !== host) host.insertBefore(probe, host.firstChild);
+  }
   document.getElementById('legend-text').textContent =
     probeMode === 'cell'
-      ? '页面级探针 + 每格各一张探针（Rec2020 ICC，PQ 纯白）：测「属性本身是否钳制」'
-      : '页面级探针（Rec2020 ICC，PQ 纯白）：测「真实影响」——建新图层的属性会断';
+      ? '探针图（Rec2020 ICC）当前在条件容器内部：测「属性本身是否钳制颜色」'
+      : '探针图（Rec2020 ICC）当前在条件容器外部、紧贴样本：测「真实影响」';
 }
 
 document.querySelectorAll('input[name="probemode"]').forEach(input => {
@@ -391,7 +403,7 @@ function buildReport() {
   const bad = flat.filter(r => r.verdict !== 'ok');
   const lines = [];
   lines.push('=== CSS × HDR 阻断矩阵结果 ===');
-  lines.push(`探针模式: ${probeMode === 'cell' ? '每格一张（分离纯钳制）' : '仅页面一张（真实影响）'}`);
+  lines.push(`探针模式: ${probeMode === 'cell' ? '格内探针（分离纯钳制）' : '行级探针（真实影响）'}`);
   lines.push(`共 ${flat.length} 项；异常 ${bad.length} 项`);
   lines.push(`第 1 行（对照组，无额外 CSS）判定: ${flat[0].verdict}`);
   lines.push('');

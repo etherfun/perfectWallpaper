@@ -6,16 +6,17 @@
 // 这里只放探针图与状态钩子样式。
 // ============================================
 
-// Rec2020 ICC 探针图：Chrome 开启 HDR 渲染管线的前提，
-// 需保持可渲染（opacity 不能为 0 / 不能 display:none，否则可能被跳过解码）。
-// 8px 尺寸给解码器一个稳定的绘制目标；opacity 0.01 下肉眼不可见
+// Rec2020 ICC 探针图（教程原图 16×16 PQ 白方块）：Chrome 开启 HDR 渲染
+// 管线的前提是页面真实绘制了含 Rec2020 ICC 的图片——以完全不透明的
+// 4px 小方块画在屏幕角落（教程页的图片就是正常可见绘制的），
+// 4px 的白点肉眼几乎不可察觉
 .hdr-probe {
     position: fixed;
-    top: 0;
-    left: 0;
-    width: 8px;
-    height: 8px;
-    opacity: 0.01;
+    right: 0;
+    bottom: 0;
+    width: 4px;
+    height: 4px;
+    opacity: 1;
     pointer-events: none;
     z-index: -1;
 }

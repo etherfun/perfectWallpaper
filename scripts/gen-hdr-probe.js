@@ -254,7 +254,14 @@ function buildProbePng() {
 
 // ---------- 输出 ----------
 
-const base64 = buildProbePng().toString('base64');
+// 探针优先级：
+// 1. scripts/rec2020-pq-probe.png —— 教程页原图（superbright.png，16×16 PQ 白
+//    方块，自带实测可用的 Rec2020 ICC）原样嵌入，像素/ICC 与教程完全一致；
+// 2. 自建 1×1 PNG + rec2020-pq.icc（真实 ICC 嫁接）；
+// 3. 自建 1×1 PNG + 手工剖面（仅占位，Chrome 可能不认）。
+const originalProbePath = join(__dirname, 'rec2020-pq-probe.png');
+const png = existsSync(originalProbePath) ? readFileSync(originalProbePath) : buildProbePng();
+const base64 = png.toString('base64');
 const chunked = base64.match(/.{1,100}/g) ?? [];
 const lines = chunked.map(part => `    '${part}'`).join(' +\n');
 const ts = `/**

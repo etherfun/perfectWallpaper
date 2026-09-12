@@ -1,0 +1,299 @@
+/**
+ * canvas HDR 显示层管理器（WebGPU rgba16float + extended toneMapping）
+ *
+ * 樱花 hdrDisplay.ts 方案的通用化：任意 2D/WebGL 源画布注册一个 HDR 显示层，
+ * 每帧把源内容拷入 rgba16float 纹理（自动 sRGB→线性），按「亮度/透明度软膝
+ * 增益」提升高亮后经 extended toneMapping 直出 HDR。源画布保持原渲染路径，
+ * 探测不过/中途失败自动停用，回到源直显。
+ *
+ * 共享资源：全部显示层共用一个 GPUDevice、一条管线、一个采样器
+ * （管线用 uniform 传尺寸，与画布分辨率无关）；每层独享画布/纹理/uniform。
+ *
+ * 增益度量：max(亮度, alpha)。花瓣等不透明高亮体走亮度；雨丝等半透明
+ * 描边 premultiplied rgb 低但 alpha 显著，走 alpha——两类内容同一条曲线。
+ *
+ * 接入方式：
+ *   1. 源画布创建后 `void ensureHDRCanvas(key, canvas)`（幂等，异步探测）；
+ *   2. 每帧渲染后 `tickHDRCanvas(key)`；
+ *   3. 源销毁时 `removeHDRCanvas(key)`（不调也会在源断连后自动停渲染）。
+ */
+
+import { useConfigStore } from '@/stores/config';
+import { debugLogger } from '@/utils/logger';
+
+import { detectHDRSupport } from './detect';
+import {
+    detectWebGPUHDRSupport,
+    requestWebGPUDevice,
+    type GPUDeviceLike,
+    type GPUPipelineLike,
+    type GPUTextureLike,
+    type GPUBufferLike,
+} from './canvas';
+
+/** 高亮增益曲线：m = max(亮度, alpha)，m < 0.35 不动，0.35→0.95 升到 GAIN 倍 */
+const GAIN = 2.2;
+const KNEE_START = 0.35;
+const KNEE_END = 0.95;
+
+// GPUTextureUsage / GPUBufferUsage 数值常量（lib.dom 无 WebGPU 类型）
+const TEXTURE_USAGE =
+    0x04 /* TEXTURE_BINDING */ | 0x02 /* COPY_DST */ | 0x10; /* RENDER_ATTACHMENT */
+const BUFFER_USAGE = 0x40 /* UNIFORM */ | 0x08; /* COPY_DST */
+
+const WGSL = `
+struct U { size: vec2f, }
+@group(0) @binding(0) var s: sampler;
+@group(0) @binding(1) var t: texture_2d<f32>;
+@group(0) @binding(2) var<uniform> u: U;
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+    // 单个大三角形覆盖全屏（无条带共享斜边，避免两三角形接缝类渲染错误）
+    var p = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
+    return vec4f(p[i], 0.0, 1.0);
+}
+@fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+    let uv = pos.xy / u.size;
+    var c = textureSample(t, s, uv);
+    let lum = dot(c.rgb, vec3f(0.2126, 0.7152, 0.0722));
+    let m = max(lum, c.a);
+    let gain = 1.0 + ${GAIN.toFixed(4)} * smoothstep(${KNEE_START.toFixed(4)}, ${KNEE_END.toFixed(4)}, m);
+    return vec4f(c.rgb * gain, c.a);
+}`;
+
+interface GPULayerContext {
+    configure(options: Record<string, unknown>): void;
+    getCurrentTexture(): { createView(): unknown };
+}
+
+interface Layer {
+    source: HTMLCanvasElement;
+    canvas: HTMLCanvasElement;
+    ctx: GPULayerContext;
+    texture: GPUTextureLike;
+    uniformBuffer: GPUBufferLike;
+    bindGroup: unknown;
+    texWidth: number;
+    texHeight: number;
+    /** 上次同步的源 inline cssText（变化时重拷样式，如天气面板模式切换） */
+    lastCssText: string;
+}
+
+const layers = new Map<string, Layer>();
+
+/** 注册了但尚未激活成功的层（HDR 后开/画布暂不可达等），状态变化时统一重试 */
+const pending = new Map<string, HTMLCanvasElement>();
+
+let device: GPUDeviceLike | null = null;
+let pipeline: GPUPipelineLike | null = null;
+let sampler: unknown = null;
+
+/** 设备/管线惰性初始化（共享；失败返回 false 并保持无设备状态） */
+async function ensureShared(): Promise<boolean> {
+    if (device && pipeline) return true;
+    device = await requestWebGPUDevice();
+    if (!device) return false;
+    const module = device.createShaderModule({ code: WGSL });
+    pipeline = device.createRenderPipeline({
+        layout: 'auto',
+        vertex: { module, entryPoint: 'vs' },
+        fragment: { module, entryPoint: 'fs', targets: [{ format: 'rgba16float' }] },
+    });
+    sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+    return true;
+}
+
+/** dev 构建专属调试通道（build-dev.mjs 注入 #__dev_status 浮层）；dist 无此元素 */
+function devLog(text: string): void {
+    const overlay = document.getElementById('__dev_status');
+    if (overlay) overlay.textContent += `\n[HDR:${text}]`;
+}
+
+function configureLayer(layer: Layer): void {
+    if (!layer.ctx || !device) return;
+    layer.ctx.configure({
+        device,
+        format: 'rgba16float',
+        colorSpace: 'display-p3',
+        toneMapping: { mode: 'extended' },
+        alphaMode: 'premultiplied',
+    });
+}
+
+function recreateTexture(layer: Layer, width: number, height: number): void {
+    if (!device || !pipeline) return;
+    // texture 在 Layer 构造时为 null 占位，首次创建无旧纹理可销毁
+    layer.texture?.destroy();
+    layer.texWidth = width;
+    layer.texHeight = height;
+    layer.texture = device.createTexture({
+        size: [width, height, 1],
+        format: 'rgba16float',
+        usage: TEXTURE_USAGE,
+    });
+    device.queue.writeBuffer(layer.uniformBuffer, 0, new Float32Array([width, height]));
+    layer.bindGroup = device.createBindGroup({
+        layout: pipeline.getBindGroupLayout(0),
+        entries: [
+            { binding: 0, resource: sampler },
+            { binding: 1, resource: layer.texture.createView() },
+            { binding: 2, resource: { buffer: layer.uniformBuffer } },
+        ],
+    });
+}
+
+/** 复制源的定位信息到显示画布（cssText 只带 inline，定位常在样式表里） */
+function syncStyle(layer: Layer): void {
+    const src = layer.source;
+    layer.lastCssText = src.style.cssText;
+    layer.canvas.style.cssText = src.style.cssText;
+    const cs = getComputedStyle(src);
+    layer.canvas.style.position = cs.position === 'fixed' ? 'fixed' : 'absolute';
+    layer.canvas.style.top = cs.top;
+    layer.canvas.style.left = cs.left;
+    layer.canvas.style.zIndex = cs.zIndex;
+    layer.canvas.style.pointerEvents = 'none';
+}
+
+/**
+ * 为源画布注册/激活 HDR 显示层（幂等，可重复调用）。
+ * key 唯一标识一层（如 'sakura'、'weather-background'）。
+ * 激活失败的 key 进入 pending：HDR 开关变化时由 retryHDRCanvasLayers 重试，
+ * 因此「先加载画布、后开 HDR」的时序无需接入方自行处理。
+ */
+export async function ensureHDRCanvas(key: string, source: HTMLCanvasElement): Promise<boolean> {
+    const existing = layers.get(key);
+    if (existing) return true;
+    pending.set(key, source);
+    const config = useConfigStore();
+    if (config.hdr_enabled !== true || !detectHDRSupport()) {
+        devLog(`${key}: gate hdr_enabled=${config.hdr_enabled} detect=${detectHDRSupport()}`);
+        return false;
+    }
+    if (!(await detectWebGPUHDRSupport())) {
+        devLog(`${key}: gate WebGPU 探测未通过`);
+        return false;
+    }
+    if (!source.isConnected || source.width === 0 || source.height === 0) {
+        devLog(`${key}: gate source ${source.isConnected} ${source.width}x${source.height}`);
+        return false;
+    }
+    if (!(await ensureShared())) {
+        devLog(`${key}: device/pipeline 初始化失败`);
+        return false;
+    }
+    try {
+        const canvas = document.createElement('canvas');
+        canvas.id = `hdr-${key}`;
+        canvas.setAttribute('aria-hidden', 'true');
+        canvas.width = source.width;
+        canvas.height = source.height;
+        const layer: Layer = {
+            source,
+            canvas,
+            ctx: null as unknown as GPULayerContext,
+            texture: null as unknown as GPUTextureLike,
+            uniformBuffer: device!.createBuffer({ size: 8, usage: BUFFER_USAGE }),
+            bindGroup: null,
+            texWidth: 0,
+            texHeight: 0,
+            lastCssText: '',
+        };
+        layers.set(key, layer);
+        syncStyle(layer);
+        const ctx = canvas.getContext('webgpu') as GPULayerContext | null;
+        if (!ctx) throw new Error('getContext(webgpu) 为空');
+        layer.ctx = ctx;
+        recreateTexture(layer, source.width, source.height);
+        source.insertAdjacentElement('afterend', canvas);
+        configureLayer(layer);
+        pending.delete(key);
+        devLog(`${key}: 已激活 ${source.width}x${source.height}`);
+        debugLogger.info(`[HDR] canvas 显示层已激活: ${key}`);
+        return true;
+    } catch (e) {
+        devLog(`${key}: 初始化异常 ${e instanceof Error ? e.message : String(e)}`);
+        debugLogger.warn(`[HDR] canvas 显示层初始化失败: ${key}`, e);
+        destroyLayer(key);
+        return false;
+    }
+}
+
+/** 单层每帧同步 + 拷贝 + 渲染（未激活/源不可达时 no-op） */
+export function tickHDRCanvas(key: string): void {
+    const layer = layers.get(key);
+    if (!layer || !device) return;
+    const src = layer.source;
+    if (!src.isConnected || src.width === 0 || src.height === 0) return;
+
+    // 源样式/宿主变化（天气面板模式切换会改 cssText 并移动宿主）
+    if (src.style.cssText !== layer.lastCssText) syncStyle(layer);
+    if (layer.canvas.parentElement !== src.parentElement && src.parentElement) {
+        src.parentElement.insertBefore(layer.canvas, src.nextSibling);
+    }
+    if (src.width !== layer.texWidth || src.height !== layer.texHeight) {
+        layer.canvas.width = src.width;
+        layer.canvas.height = src.height;
+        recreateTexture(layer, src.width, src.height);
+        configureLayer(layer);
+    }
+    try {
+        device.queue.copyExternalImageToTexture(
+            { source: src },
+            { texture: layer.texture, premultipliedAlpha: true },
+            [layer.texWidth, layer.texHeight]
+        );
+        const encoder = device.createCommandEncoder();
+        const pass = encoder.beginRenderPass({
+            colorAttachments: [
+                {
+                    view: layer.ctx.getCurrentTexture().createView(),
+                    loadOp: 'clear',
+                    storeOp: 'store',
+                    clearValue: { r: 0, g: 0, b: 0, a: 0 },
+                },
+            ],
+        });
+        pass.setPipeline(pipeline);
+        pass.setBindGroup(0, layer.bindGroup);
+        pass.draw(3);
+        pass.end();
+        device.queue.submit([encoder.finish()]);
+    } catch (e) {
+        debugLogger.warn(`[HDR] canvas 显示层单帧失败，停用: ${key}`, e);
+        destroyLayer(key);
+    }
+}
+
+function destroyLayer(key: string): void {
+    const layer = layers.get(key);
+    if (!layer) return;
+    layer.canvas.remove();
+    layer.texture.destroy();
+    layers.delete(key);
+}
+
+/**
+ * 重试所有 pending 层（HDR 开关/系统 HDR 热切换后调用）。
+ * 激活成功即从 pending 移除；仍失败的留在 pending 等待下次重试。
+ */
+export function retryHDRCanvasLayers(): void {
+    for (const [key, source] of Array.from(pending)) {
+        void ensureHDRCanvas(key, source);
+    }
+}
+
+/** 拆除显示层（源销毁/功能关闭时调用） */
+export function removeHDRCanvas(key: string): void {
+    destroyLayer(key);
+    pending.delete(key);
+}
+
+/** 拆除全部已激活显示层（HDR 功能关闭时调用）；pending 保留以便重新开启时重试恢复 */
+export function removeAllHDRCanvasLayers(): void {
+    for (const key of Array.from(layers.keys())) destroyLayer(key);
+}
+
+/** 该 key 的显示层当前是否激活 */
+export function isHDRCanvasActive(key: string): boolean {
+    return layers.has(key);
+}

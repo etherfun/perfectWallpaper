@@ -17,6 +17,7 @@ import { debugLogger } from '@/utils/logger';
 
 import { detectHDRSupport, watchHDRSupport } from './detect';
 import { applyHDREffect, removeHDREffect } from './dom';
+import { removeAllHDRCanvasLayers, retryHDRCanvasLayers } from './canvasHDR';
 import { HDR_PROBE_PNG_BASE64 } from './probe';
 
 const DEFAULT_INTENSITY = 150;
@@ -141,9 +142,13 @@ export function syncHDREffect(): void {
         ensureProbe();
         document.body.style.setProperty('--hdr-level', multiplier.toFixed(2));
         applyHDREffect(multiplier, compat);
+        // canvas HDR 显示层：HDR 开启（或热切换）时重试 pending 层
+        retryHDRCanvasLayers();
     } else {
         document.body.style.removeProperty('--hdr-level');
         removeHDREffect();
+        // HDR 关闭：拆掉全部 canvas HDR 显示层（pending 保留，重开后重试恢复）
+        removeAllHDRCanvasLayers();
     }
 }
 

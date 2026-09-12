@@ -2,6 +2,7 @@
 // This module provides particle-based audio visualization effects
 
 import { useRuntimeStore } from '@/stores/runtime';
+import { ensureHDRCanvas, tickHDRCanvas } from '@/modules/hdr/canvasHDR';
 
 import { toMono } from '../mono';
 
@@ -148,6 +149,8 @@ export function wResize(): void {
     CXTPar = CanPar.getContext('2d')!;
     CanPar.width = window.innerWidth;
     CanPar.height = window.innerHeight;
+    // HDR 显示层（WebGPU）：探测通过且 HDR 开启时注册，tick 在动画循环里
+    void ensureHDRCanvas('particles', CanPar);
 }
 
 /**
@@ -310,6 +313,8 @@ export function auto(): void {
         CXTPar.clearRect(0, 0, CanPar.width, CanPar.height);
         drawPoint();
         if (isShowLine) connect();
+        // HDR 显示层同步（未激活时零开销 no-op）
+        tickHDRCanvas('particles');
         pAutoTimer = requestAnimationFrame(loop);
     };
     loop();

@@ -78,19 +78,31 @@ export function getHDRCanvasSupport(): HDRCanvasSupport {
  * 结构类型 + Record 传参）。探测一次缓存 Promise：真请求 adapter/device，
  * 在离屏画布上 configure rgba16float + display-p3 + extended，成功即可用。 */
 
-interface GPUAdapterLike {
+export interface GPUAdapterLike {
     requestDevice(): Promise<Record<string, unknown>>;
 }
-interface GPUQueueLike {
+export interface GPUPipelineLike {
+    getBindGroupLayout(index: number): unknown;
+}
+export interface GPUBufferLike {
+    destroy(): void;
+}
+export interface GPUTextureLike {
+    createView(): unknown;
+    destroy(): void;
+}
+export interface GPUQueueLike {
     submit(command: unknown): void;
+    writeBuffer(buffer: GPUBufferLike, offset: number, data: Float32Array): void;
     copyExternalImageToTexture(source: unknown, destination: unknown, size: [number, number]): void;
 }
-interface GPUDeviceLike extends Record<string, unknown> {
+export interface GPUDeviceLike {
     createShaderModule(options: { code: string }): unknown;
-    createRenderPipeline(options: Record<string, unknown>): unknown;
+    createRenderPipeline(options: Record<string, unknown>): GPUPipelineLike;
     createBindGroup(options: Record<string, unknown>): unknown;
     createSampler(options?: Record<string, unknown>): unknown;
-    createTexture(options: Record<string, unknown>): { createView(): unknown; destroy(): void };
+    createBuffer(options: Record<string, unknown>): GPUBufferLike;
+    createTexture(options: Record<string, unknown>): GPUTextureLike;
     createCommandEncoder(): {
         beginRenderPass(options: Record<string, unknown>): {
             setPipeline(pipeline: unknown): void;
@@ -131,7 +143,7 @@ async function probeWebGPUHDR(): Promise<boolean> {
     if (!nav) return false;
     const adapter = await nav.requestAdapter();
     if (!adapter) return false;
-    const device = (await adapter.requestDevice()) as GPUDeviceLike;
+    const device = (await adapter.requestDevice()) as unknown as GPUDeviceLike;
     try {
         const canvas = document.createElement('canvas');
         canvas.width = 4;
@@ -160,7 +172,7 @@ export async function requestWebGPUDevice(): Promise<GPUDeviceLike | null> {
     try {
         const adapter = await nav.requestAdapter();
         if (!adapter) return null;
-        return (await adapter.requestDevice()) as GPUDeviceLike;
+        return (await adapter.requestDevice()) as unknown as GPUDeviceLike;
     } catch {
         return null;
     }

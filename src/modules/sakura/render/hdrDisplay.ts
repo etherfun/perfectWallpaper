@@ -7,9 +7,10 @@
  * 线性值 >1 的部分直出 HDR 亮度（无需 flag）。
  *
  * 架构：现有 WebGL 渲染管线原样保留（#sakura 画布），每帧渲染后经共享
- * 管理器（hdr/canvasHDR.ts）拷贝源内容、对高亮区软膝增益后经 extended
- * toneMapping 输出到 #sakura-hdr；暗部不变。探测不过/失败自动停用，
- * 回到 #sakura 直显（本层不再隐藏源画布——显示层完全覆盖其上）。
+ * 管理器（hdr/canvasHDR.ts）拷贝源内容、在编码域 × HDR 倍率（与文字 HDR
+ * 同一变换、同一倍率源，随强度滑条即时同步）后经 extended toneMapping
+ * 输出到 #sakura-hdr。探测不过/失败自动停用，回到 #sakura 直显
+ * （激活期间源画布由管理器隐藏，防止同一内容双绘）。
  */
 
 import {

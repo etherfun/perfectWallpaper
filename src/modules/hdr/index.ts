@@ -15,13 +15,16 @@
 import { useConfigStore } from '@/stores/config';
 import { debugLogger } from '@/utils/logger';
 
+import {
+    hdrIntensityToMultiplier,
+    removeAllHDRCanvasLayers,
+    retryHDRCanvasLayers,
+} from './canvasHDR';
 import { detectHDRSupport, watchHDRSupport } from './detect';
 import { applyHDREffect, removeHDREffect } from './dom';
-import { removeAllHDRCanvasLayers, retryHDRCanvasLayers } from './canvasHDR';
 import { HDR_PROBE_PNG_BASE64 } from './probe';
 
 const DEFAULT_INTENSITY = 150;
-const MAX_MULTIPLIER = 4;
 
 /**
  * 需要各自放入一张探针图的宿主。
@@ -138,7 +141,8 @@ export function syncHDREffect(): void {
     document.body.classList.toggle('hdr-active', active);
     document.body.classList.toggle('hdr-compat', compat);
     if (active) {
-        const multiplier = Math.min(MAX_MULTIPLIER, Math.max(1, intensity / 100));
+        // 与 canvas HDR 层同一单点换算（canvasHDR.ts），两侧倍率永不漂移
+        const multiplier = hdrIntensityToMultiplier(intensity);
         ensureProbe();
         document.body.style.setProperty('--hdr-level', multiplier.toFixed(2));
         applyHDREffect(multiplier, compat);
@@ -258,7 +262,7 @@ export function getHDRDebugState(): HDRStateInfo {
     } catch {
         // pinia 未就绪 → 与 syncHDREffect 同样按默认关闭处理
     }
-    const multiplier = Math.min(MAX_MULTIPLIER, Math.max(1, intensity / 100));
+    const multiplier = hdrIntensityToMultiplier(intensity);
     const probe = probeStatus();
     return {
         detected,

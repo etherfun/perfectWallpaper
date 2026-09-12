@@ -1,22 +1,19 @@
 /**
  * canvas HDR 显示层管理器（WebGPU rgba16float + extended toneMapping）
  *
- * 从樱花 hdrDisplay.ts 通用化的共享底座；当前仅樱花使用。
+ * 从樱花 hdrDisplay.ts 通用化的共享底座；当前接入樱花与播放器 aubar。
  *
- * ⚠️ 适用边界（实测教训，勿随意扩大接入面）：显示层对源画布的任何增益
- * 变换本质上都是**提亮**——SDR 颜色绘制的画布（音频条/天气特效/可视化/
- * 粒子等面板内容）没有 >1 的源值，拷进 rgba16float 再增益，extended
- * toneMapping 映射回来就是「加亮度的 SDR」，且软膝曲线会推偏色相
- * （橙变黄），用户实测撤销。樱花例外：花瓣是暗背景上的小亮体，提亮
- * 读作辉光。接入面收敛回樱花后，此管理器保留作未来「真 >1 内容渲染」
- * （shader 直接输出超范围值）的通道。
+ * 增益与 DOM 文字 HDR（dom.ts hdrColorValue 的 color(display-p3 编码值×倍率)）
+ * 严格同一条变换：copyExternalImageToTexture 已把源 sRGB 编码转线性，shader
+ * 先按 CSS Color 4 的**分段 sRGB 曲线**重编码回编码域 × 倍率、再解码输出；
+ * 倍率与文字同源（hdrIntensityToMultiplier 单点换算，每帧随 tick 刷新），
+ * 强度滑条对两侧即时同步。曾用 pow 2.2 近似曲线——暗部（sRGB 线性 toe 区，
+ * 相对偏差可达 ~25%）与亮部（2.4 γ + 0.055 偏移，150% 差 ~4%、400% 差
+ * ~20%）都偏离文字的分段曲线，正是「canvas 层与文字倍率不一致」的来源；
+ * 固定 GAIN 的软膝 highlight 模式因完全不随强度滑条，已移除。
  *
  * 共享资源：全部显示层共用一个 GPUDevice、一条管线、一个采样器
  * （管线用 uniform 传尺寸，与画布分辨率无关）；每层独享画布/纹理/uniform。
- *
- * 增益度量（软膝）：m = max(亮度, alpha)，m < 0.35 不动，0.35→0.95 升到
- * GAIN 倍。花瓣等不透明高亮体走亮度；半透明描边 premultiplied rgb 低但
- * alpha 显著，走 alpha——两类内容同一条曲线。
  *
  * 接入方式：
  *   1. 源画布创建后 `void ensureHDRCanvas(key, canvas)`（幂等，异步探测）；
@@ -27,20 +24,15 @@
 import { useConfigStore } from '@/stores/config';
 import { debugLogger } from '@/utils/logger';
 
-import { detectHDRSupport } from './detect';
 import {
     detectWebGPUHDRSupport,
-    requestWebGPUDevice,
+    type GPUBufferLike,
     type GPUDeviceLike,
     type GPUPipelineLike,
     type GPUTextureLike,
-    type GPUBufferLike,
+    requestWebGPUDevice,
 } from './canvas';
-
-/** 高亮增益曲线：m = max(亮度, alpha)，m < 0.35 不动，0.35→0.95 升到 GAIN 倍 */
-const GAIN = 2.2;
-const KNEE_START = 0.35;
-const KNEE_END = 0.95;
+import { detectHDRSupport } from './detect';
 
 // GPUTextureUsage / GPUBufferUsage 数值常量（lib.dom 无 WebGPU 类型）
 const TEXTURE_USAGE =
@@ -48,10 +40,18 @@ const TEXTURE_USAGE =
 const BUFFER_USAGE = 0x40 /* UNIFORM */ | 0x08; /* COPY_DST */
 
 const WGSL = `
-struct U { size: vec2f, mode: f32, mult: f32 }
+struct U { size: vec2f, mult: f32, pad: f32 }
 @group(0) @binding(0) var s: sampler;
 @group(0) @binding(1) var t: texture_2d<f32>;
 @group(0) @binding(2) var<uniform> u: U;
+// CSS Color 4 的 sRGB 分段传递函数（display-p3 沿用同一条曲线）；
+// >1 的扩展分量走同一公式，与 DOM 文字 HDR 的 color() 编解码路径一致
+fn srgbToLinear(c: vec3f) -> vec3f {
+    return select(c / vec3f(12.92), pow((c + vec3f(0.055)) / vec3f(1.055), vec3f(2.4)), c > vec3f(0.04045));
+}
+fn linearToSrgb(c: vec3f) -> vec3f {
+    return select(c * vec3f(12.92), pow(c, vec3f(1.0 / 2.4)) * vec3f(1.055) - vec3f(0.055), c > vec3f(0.0031308));
+}
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
     // 单个大三角形覆盖全屏（无条带共享斜边，避免两三角形接缝类渲染错误）
     var p = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
@@ -59,21 +59,13 @@ struct U { size: vec2f, mode: f32, mult: f32 }
 }
 @fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     let uv = pos.xy / u.size;
-    var c = textureSample(t, s, uv);
-    // copyExternalImageToTexture 已把源（sRGB 编码）转成线性值。
-    // mode <= 0.5 = uniform：先重编码回 sRGB 域再 × 倍率、解码输出——
-    //   与文字 HDR 的变换（编码值 × --hdr-level）在同一域、同一倍率下
-    //   逐通道等比，色相严格一致（线性域直接乘会推偏色相，橙变黄）。
-    // mode > 0.5 = highlight（樱花软膝）：线性域亮度软膝，暗部保持。
-    if (u.mode > 0.5) {
-        let lum = dot(c.rgb, vec3f(0.2126, 0.7152, 0.0722));
-        let m = max(lum, c.a);
-        let gain = 1.0 + ${GAIN.toFixed(4)} * smoothstep(${KNEE_START.toFixed(4)}, ${KNEE_END.toFixed(4)}, m);
-        return vec4f(c.rgb * gain, c.a);
-    }
-    let enc = pow(max(c.rgb, vec3f(0.0)), vec3f(1.0 / 2.2));
-    let boosted = enc * u.mult;
-    return vec4f(pow(boosted, vec3f(2.2)), c.a);
+    let c = textureSample(t, s, uv);
+    // 拷贝已把源（sRGB 编码）转线性；重编码回编码域 × 倍率再解码——
+    // 与文字 HDR（编码值 × 倍率）同一域、同一条分段曲线、同一倍率，
+    // 逐通道严格一致（线性域直接乘会推偏色相；pow 2.2 近似会在暗 toe
+    // 区与高亮区偏离文字的观感倍率）
+    let boosted = linearToSrgb(c.rgb) * u.mult;
+    return vec4f(srgbToLinear(boosted), c.a);
 }`;
 
 interface GPULayerContext {
@@ -90,23 +82,21 @@ interface Layer {
     bindGroup: unknown;
     texWidth: number;
     texHeight: number;
-    /** 增益模式：0 = uniform（编码域 × mult，与文字一致），1 = highlight（软膝） */
-    mode: number;
     /** 上次同步的源 inline cssText（变化时重拷样式，如天气面板模式切换） */
     lastCssText: string;
 }
 
-/** 增益模式选项：uniform（默认，编码域 × mult，与文字一致）/ highlight（软膝提亮） */
-export interface HDRCanvasLayerOptions {
-    mode?: 'uniform' | 'highlight';
+/** HDR 强度百分比 → 生效倍率（DOM 文字与 canvas 层共用的单点换算，index.ts 同源复用） */
+export function hdrIntensityToMultiplier(intensity: number): number {
+    return Math.min(4, Math.max(1, intensity / 100));
 }
 
-/** 当前 HDR 倍率（与文字 --hdr-level 同源：intensity/100 钳 1..4） */
+/** 当前 HDR 倍率（store.hdr_intensity，默认 150 → 1.5） */
 function currentMultiplier(): number {
     try {
         const config = useConfigStore();
         const intensity = typeof config.hdr_intensity === 'number' ? config.hdr_intensity : 150;
-        return Math.min(4, Math.max(1, intensity / 100));
+        return hdrIntensityToMultiplier(intensity);
     } catch {
         return 1.5;
     }
@@ -167,7 +157,7 @@ function recreateTexture(layer: Layer, width: number, height: number): void {
     device.queue.writeBuffer(
         layer.uniformBuffer,
         0,
-        new Float32Array([width, height, layer.mode, currentMultiplier()])
+        new Float32Array([width, height, currentMultiplier(), 0])
     );
     layer.bindGroup = device.createBindGroup({
         layout: pipeline.getBindGroupLayout(0),
@@ -205,11 +195,7 @@ function setSourceHidden(layer: Layer, hidden: boolean): void {
  * 激活失败的 key 进入 pending：HDR 开关变化时由 retryHDRCanvasLayers 重试，
  * 因此「先加载画布、后开 HDR」的时序无需接入方自行处理。
  */
-export async function ensureHDRCanvas(
-    key: string,
-    source: HTMLCanvasElement,
-    opts: HDRCanvasLayerOptions = {}
-): Promise<boolean> {
+export async function ensureHDRCanvas(key: string, source: HTMLCanvasElement): Promise<boolean> {
     const existing = layers.get(key);
     if (existing) return true;
     pending.set(key, source);
@@ -245,7 +231,6 @@ export async function ensureHDRCanvas(
             bindGroup: null,
             texWidth: 0,
             texHeight: 0,
-            mode: opts.mode === 'highlight' ? 1 : 0,
             lastCssText: '',
         };
         layers.set(key, layer);
@@ -293,7 +278,7 @@ export function tickHDRCanvas(key: string): void {
         device.queue.writeBuffer(
             layer.uniformBuffer,
             0,
-            new Float32Array([layer.texWidth, layer.texHeight, layer.mode, currentMultiplier()])
+            new Float32Array([layer.texWidth, layer.texHeight, currentMultiplier(), 0])
         );
     }
     try {

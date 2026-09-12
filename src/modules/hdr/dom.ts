@@ -495,14 +495,19 @@ function refreshIconTargets(multiplier: number, compatMode: boolean): void {
         const iconEl = el as HDRStyledElement;
         if (appliedIcons.has(iconEl)) restoreIconInline(iconEl);
         // 取色与写入值：img 图标取 drop-shadow 颜色，其余取 color/fill
-        const rgb = isImgElement(iconEl)
-            ? readShadowIconColor(iconEl)
-            : parseRgb(readIconPaintColor(iconEl));
+        const isImg = isImgElement(iconEl);
+        const rgb = isImg ? readShadowIconColor(iconEl) : parseRgb(readIconPaintColor(iconEl));
         let eligible = false;
         if (rgb) {
-            const [r, g, b] = rgb;
-            const luminance = 0.2126 * (r / 255) + 0.7152 * (g / 255) + 0.0722 * (b / 255);
-            eligible = luminance >= LUMINANCE_THRESHOLD;
+            if (isImg) {
+                // img 位移换色图标不做亮度门槛（用户确认）：HDR 倍率直接作用在
+                // 主题色上，深色主题色（如播放器取色）也要跟随面板整体发光
+                eligible = true;
+            } else {
+                const [r, g, b] = rgb;
+                const luminance = 0.2126 * (r / 255) + 0.7152 * (g / 255) + 0.0722 * (b / 255);
+                eligible = luminance >= LUMINANCE_THRESHOLD;
+            }
         }
         if (eligible && rgb) {
             const value = hdrColorValue(rgb, multiplier);
@@ -624,6 +629,7 @@ export function inspectHDRTargets(): HDRTargetInfo[] {
                 color = readIconPaintColor(iconEl);
             }
             const rgb = parseRgb(color);
+            const isImg = isImgElement(iconEl);
             let luminance = 0;
             let eligible = false;
             if (rgb) {
@@ -632,7 +638,8 @@ export function inspectHDRTargets(): HDRTargetInfo[] {
                     Math.round(
                         (0.2126 * (r / 255) + 0.7152 * (g / 255) + 0.0722 * (b / 255)) * 1000
                     ) / 1000;
-                eligible = luminance >= LUMINANCE_THRESHOLD;
+                // 与 refreshIconTargets 一致：img 位移换色图标不做亮度门槛
+                eligible = isImg || luminance >= LUMINANCE_THRESHOLD;
             }
             if (wasApplied) {
                 if (isImgElement(iconEl)) setIconInline(iconEl, 'filter', inlineValue || undefined);

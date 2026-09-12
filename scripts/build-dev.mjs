@@ -26,59 +26,59 @@ const DEV_DIR = resolve(ROOT, 'dev');
 // ---- 1. Build main project ----
 console.log('\n[dev-build] Step 1: Building main project…');
 try {
-  execSync('npx vite build --sourcemap && node scripts/post-build.js', {
-    cwd: ROOT,
-    stdio: 'inherit',
-  });
-  console.log('  ✓ main project built (sourcemap enabled)');
+    execSync('npx vite build --sourcemap && node scripts/post-build.js', {
+        cwd: ROOT,
+        stdio: 'inherit',
+    });
+    console.log('  ✓ main project built (sourcemap enabled)');
 } catch (e) {
-  console.error('  ✗ main project build failed:', e.stderr?.toString() || e.message);
-  process.exit(1);
+    console.error('  ✗ main project build failed:', e.stderr?.toString() || e.message);
+    process.exit(1);
 }
 
 // ---- 2. Use prepareDevBuild from we-dev-kit (npm) ----
 console.log('\n[dev-build] Step 2: Injecting we-dev-kit into dev/…');
 prepareDevBuild({
-  inputDir: resolve(ROOT, 'dist'),
-  outputDir: DEV_DIR,
-  config: {
-    panel: true,
-    audio: { amplitude: 0.6 },
-    media: { autoCycle: true, cycleIntervalMs: 8000 },
-    rgb: true,
-    lifecycle: true,
-  },
+    inputDir: resolve(ROOT, 'dist'),
+    outputDir: DEV_DIR,
+    config: {
+        panel: true,
+        audio: { amplitude: 0.6 },
+        media: { autoCycle: true, cycleIntervalMs: 8000 },
+        rgb: true,
+        lifecycle: true,
+    },
 });
 
 // ---- 3. Inject project.json defaults + URL param + status overlay ----
 console.log('\n[dev-build] Step 3: Finalizing dev/index.html…');
 const htmlPath = resolve(DEV_DIR, 'index.html');
 if (!fs.existsSync(htmlPath)) {
-  console.error('  ERROR: dev/index.html not found');
-  process.exit(1);
+    console.error('  ERROR: dev/index.html not found');
+    process.exit(1);
 }
 
 // Read project.json defaults
 const projectJsonPath = resolve(DEV_DIR, 'project.json');
 const defaultsScript = (() => {
-  try {
-    const pj = JSON.parse(fs.readFileSync(projectJsonPath, 'utf8'));
-    const props = pj?.general?.properties;
-    if (!props) return '';
-    const entries = [];
-    for (const [key, def] of Object.entries(props)) {
-      const d = def;
-      if (d.type === 'group' || d.type === 'text') continue;
-      if ('value' in d) {
-        entries.push(`"${key}":${JSON.stringify({ value: d.value })}`);
-      }
+    try {
+        const pj = JSON.parse(fs.readFileSync(projectJsonPath, 'utf8'));
+        const props = pj?.general?.properties;
+        if (!props) return '';
+        const entries = [];
+        for (const [key, def] of Object.entries(props)) {
+            const d = def;
+            if (d.type === 'group' || d.type === 'text') continue;
+            if ('value' in d) {
+                entries.push(`"${key}":${JSON.stringify({ value: d.value })}`);
+            }
+        }
+        return entries.length
+            ? `<script>window.__weDevKitDefaults={${entries.join(',')}};</script>`
+            : '';
+    } catch {
+        return '';
     }
-    return entries.length
-      ? `<script>window.__weDevKitDefaults={${entries.join(',')}};</script>`
-      : '';
-  } catch {
-    return '';
-  }
 })();
 
 // Inject defaults + URL param before the dev-kit script
@@ -86,22 +86,22 @@ const kitScriptTag = '<script src="./we-dev-kit/index.global.js"></script>';
 let html = fs.readFileSync(htmlPath, 'utf8');
 
 if (html.includes(kitScriptTag)) {
-  const prefix = [
-    defaultsScript && `    ${defaultsScript}`,
-    `    <script>`,
-    `        if (!location.search.includes('dev-kit')) {`,
-    `            const params = new URLSearchParams(location.search);`,
-    `            params.set('dev-kit', 'true');`,
-    `            history.replaceState(null, '', location.pathname + '?' + params.toString() + location.hash);`,
-    `        }`,
-    `    </script>`,
-  ]
-    .filter(Boolean)
-    .join('\n');
+    const prefix = [
+        defaultsScript && `    ${defaultsScript}`,
+        `    <script>`,
+        `        if (!location.search.includes('dev-kit')) {`,
+        `            const params = new URLSearchParams(location.search);`,
+        `            params.set('dev-kit', 'true');`,
+        `            history.replaceState(null, '', location.pathname + '?' + params.toString() + location.hash);`,
+        `        }`,
+        `    </script>`,
+    ]
+        .filter(Boolean)
+        .join('\n');
 
-  html = html.replace(kitScriptTag, prefix + '\n' + kitScriptTag);
+    html = html.replace(kitScriptTag, prefix + '\n' + kitScriptTag);
 } else {
-  console.warn('  ⚠ dev-kit script tag not found, skipping injection');
+    console.warn('  ⚠ dev-kit script tag not found, skipping injection');
 }
 
 // Status overlay before </body>
@@ -131,24 +131,27 @@ console.log('  ✓ index.html finalized (defaults + URL param + status overlay)'
 // ---- 4. Copy supporting files ----
 console.log('\n[dev-build] Step 4: Copying supporting files…');
 const supportingFiles = [
-  { src: 'project.json', dest: 'project.json' },
-  { src: 'source/i18n/', dest: 'source/i18n/' },
-  { src: 'update/', dest: 'update/' },
-  { src: 'preview.jpg', dest: 'preview.jpg' },
+    { src: 'project.json', dest: 'project.json' },
+    { src: 'source/i18n/', dest: 'source/i18n/' },
+    { src: 'update/', dest: 'update/' },
+    { src: 'preview.jpg', dest: 'preview.jpg' },
+    // HDR 实验页（canvas 色域对照、svg 路径实验、CSS 矩阵），浏览器里直接访问
+    // /hdr-test/<页面>.html 用 HDR 屏目视验证
+    { src: 'hdr-test/', dest: 'hdr-test/' },
 ];
 
 for (const { src, dest } of supportingFiles) {
-  const srcPath = resolve(ROOT, src);
-  const destPath = resolve(DEV_DIR, dest);
-  if (!fs.existsSync(srcPath)) continue;
+    const srcPath = resolve(ROOT, src);
+    const destPath = resolve(DEV_DIR, dest);
+    if (!fs.existsSync(srcPath)) continue;
 
-  if (fs.statSync(srcPath).isDirectory()) {
-    if (!fs.existsSync(destPath)) fs.mkdirSync(destPath, { recursive: true });
-    copyDirSync(srcPath, destPath);
-  } else {
-    if (!fs.existsSync(dirname(destPath))) fs.mkdirSync(dirname(destPath), { recursive: true });
-    fs.copyFileSync(srcPath, destPath);
-  }
+    if (fs.statSync(srcPath).isDirectory()) {
+        if (!fs.existsSync(destPath)) fs.mkdirSync(destPath, { recursive: true });
+        copyDirSync(srcPath, destPath);
+    } else {
+        if (!fs.existsSync(dirname(destPath))) fs.mkdirSync(dirname(destPath), { recursive: true });
+        fs.copyFileSync(srcPath, destPath);
+    }
 }
 console.log('  ✓ supporting files copied');
 
@@ -161,29 +164,29 @@ console.log('    npx http-server dev -p 5175 -c-1');
 // ---- Helpers ----
 
 function copyDirSync(src, dest, filter) {
-  if (!fs.existsSync(dest)) fs.mkdirSync(dest, { recursive: true });
-  for (const entry of fs.readdirSync(src)) {
-    if (filter && !filter(entry)) continue;
-    const srcPath = resolve(src, entry);
-    const destPath = resolve(dest, entry);
-    if (fs.statSync(srcPath).isDirectory()) {
-      copyDirSync(srcPath, destPath, filter);
-    } else {
-      fs.copyFileSync(srcPath, destPath);
+    if (!fs.existsSync(dest)) fs.mkdirSync(dest, { recursive: true });
+    for (const entry of fs.readdirSync(src)) {
+        if (filter && !filter(entry)) continue;
+        const srcPath = resolve(src, entry);
+        const destPath = resolve(dest, entry);
+        if (fs.statSync(srcPath).isDirectory()) {
+            copyDirSync(srcPath, destPath, filter);
+        } else {
+            fs.copyFileSync(srcPath, destPath);
+        }
     }
-  }
 }
 
 function dirSize(root) {
-  let total = 0;
-  function walk(dir) {
-    for (const entry of fs.readdirSync(dir)) {
-      const p = resolve(dir, entry);
-      const s = fs.statSync(p);
-      if (s.isDirectory()) walk(p);
-      else total += s.size;
+    let total = 0;
+    function walk(dir) {
+        for (const entry of fs.readdirSync(dir)) {
+            const p = resolve(dir, entry);
+            const s = fs.statSync(p);
+            if (s.isDirectory()) walk(p);
+            else total += s.size;
+        }
     }
-  }
-  walk(root);
-  return total;
+    walk(root);
+    return total;
 }

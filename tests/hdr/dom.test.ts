@@ -390,7 +390,7 @@ describe('HDR img 图标（drop-shadow 位移换色）', () => {
         expect(img.style.getPropertyValue('filter')).toBe('');
     });
 
-    test('阴影色过暗（原 SVG 底色深）时跳过', () => {
+    test('深色主题色不做亮度门槛：HDR 倍率直接作用在阴影色上', () => {
         document.body.innerHTML = `
             <div id="picture_info">
                 <img
@@ -403,7 +403,9 @@ describe('HDR img 图标（drop-shadow 位移换色）', () => {
         const img = document.querySelector('.locationicon') as HTMLImageElement;
         applyHDREffect(1.5);
 
-        expect(img.hasAttribute('data-hdr-icon')).toBe(false);
-        expect(img.style.getPropertyValue('filter')).toBe('');
+        expect(img.getAttribute('data-hdr-icon')).toBe('1');
+        expect(img.style.getPropertyValue('filter')).toBe(
+            'drop-shadow(0px 10240px 0px color(display-p3 0.259 0.259 0.259))'
+        );
     });
 });

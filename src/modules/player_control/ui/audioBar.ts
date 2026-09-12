@@ -6,6 +6,7 @@
  * 或可视化被关闭、或播放器停止时自动退出。
  */
 import { useConfigStore } from '@/stores/config';
+import { ensureHDRCanvas, removeHDRCanvas, tickHDRCanvas } from '@/modules/hdr/canvasHDR';
 import { useRuntimeStore } from '@/stores/runtime';
 import { elements } from '@/utils/elementManager';
 
@@ -124,6 +125,9 @@ export function pc_aubar(): void {
     aubar.style.width = `${width}px`;
     aubar.style.height = `${height}px`;
 
+    // HDR 显示层（WebGPU）：注册幂等，tick 在 draw/drawline 每帧末尾
+    void ensureHDRCanvas('pc-aubar', aubar);
+
     runtimeStore.updatePlayerInfo({ aubarstop: false });
 
     // 布局同步改由 ResizeObserver 推送，不再每帧读 clientHeight（强制布局）。
@@ -153,11 +157,13 @@ export function pc_aubar(): void {
             rgbbg.fillRect(barWidth * i, aubar.height - actualHeight, barWidth, actualHeight);
         }
 
+        tickHDRCanvas('pc-aubar');
         if (shouldContinueDrawing()) {
             scheduleNext(draw);
         } else {
             rgbbg.clearRect(0, 0, aubar.width, aubar.height);
             releaseLayoutObserver();
+            removeHDRCanvas('pc-aubar');
         }
     };
 
@@ -213,11 +219,13 @@ export function pc_aubar(): void {
 
         rgbbg.stroke();
 
+        tickHDRCanvas('pc-aubar');
         if (shouldContinueDrawing()) {
             scheduleNext(drawline);
         } else {
             rgbbg.clearRect(0, 0, aubar.width, aubar.height);
             releaseLayoutObserver();
+            removeHDRCanvas('pc-aubar');
         }
     };
 

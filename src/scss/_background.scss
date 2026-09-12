@@ -91,7 +91,10 @@ position: absolute;
 }
 
 // Audio visualizer — circle mode（PWCircle.vue）
-#can {
+// #canCrisp：无辉光重绘画布（audioVisualizer.ts 双绘），默认隐藏——
+// HDR 显示层激活时由管理器接管显示；关闭时辉光画布 #can 单独呈现
+#can,
+#canCrisp {
     margin: 0;
     padding: 0;
     position: absolute;
@@ -100,12 +103,22 @@ position: absolute;
     z-index: $z-can;
 }
 
+#canCrisp {
+    visibility: hidden;
+}
+
 // Audio visualizer — line mode（PWLine.vue）
-#CanLine {
+// #CanLineCrisp：同上，折线模式的 crisp 双绘画布
+#CanLine,
+#CanLineCrisp {
     margin: 0;
     padding: 0;
     position: absolute;
     left: 0;
     top: 0;
     z-index: $z-can-line;
+}
+
+#CanLineCrisp {
+    visibility: hidden;
 }

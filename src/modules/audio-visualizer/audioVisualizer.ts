@@ -285,6 +285,7 @@ function validateAudioData(data: number[]): boolean {
 }
 
 import { createPoint, setCan, style1, style2, style3 } from './circle/PWCircle';
+import { state as circleState } from './circle/PWCircle/state';
 import {
     PWLineCreatePoint,
     PWLineStyle1,
@@ -292,6 +293,7 @@ import {
     PWLineStyle3,
     setCTXLine,
 } from './line/PWLine';
+import { state as lineState } from './line/PWLine/state';
 import { toMono } from './mono';
 
 const config = useConfigStore();
@@ -302,6 +304,69 @@ const lineStyles = [PWLineStyle1, PWLineStyle2, PWLineStyle3] as const;
 // 缓存的 Canvas Context（避免每帧查询）
 let _circleCtx: CanvasRenderingContext2D | null = null;
 let _lineCtx: CanvasRenderingContext2D | null = null;
+/** crisp 双绘画布与上下文（无辉光重绘清晰主体，接 HDR 显示层） */
+let _circleCrisp: HTMLCanvasElement | null = null;
+let _lineCrisp: HTMLCanvasElement | null = null;
+let _circleCrispCtx: CanvasRenderingContext2D | null = null;
+let _lineCrispCtx: CanvasRenderingContext2D | null = null;
+
+/**
+ * 为源画布配一张同尺寸的 crisp 画布（紧随其后插入，CSS 同位同 z、默认隐藏）。
+ *
+ * 圆环/折线的 shadowBlur 辉光与清晰主体在像素域不可分（8937 实测：描边
+ * 峰值 α 仅 0.847、无 >0.95 像素；α 软膝 / 锐度门控 / 边缘膨胀三种曲线
+ * 仿真都无法「辉光不增益且主体吃满」）。改在绘制层分离：辉光留在源画布
+ * 以 SDR 原样显示，清晰主体每帧在此 crisp 画布重绘（shadowBlur=0），
+ * 由 HDR 显示层按与文字一致的倍率提亮。
+ */
+function ensureCrispCanvas(sourceId: string, crispId: string): HTMLCanvasElement | null {
+    const src = document.getElementById(sourceId);
+    if (!(src instanceof HTMLCanvasElement)) return null;
+    const existing = document.getElementById(crispId);
+    const crisp = existing instanceof HTMLCanvasElement ? existing : createCrispCanvas(crispId, src);
+    syncCrispSize(crisp, src);
+    return crisp;
+}
+
+function createCrispCanvas(crispId: string, src: HTMLCanvasElement): HTMLCanvasElement {
+    const crisp = document.createElement('canvas');
+    crisp.id = crispId;
+    crisp.setAttribute('aria-hidden', 'true');
+    src.insertAdjacentElement('afterend', crisp);
+    return crisp;
+}
+
+/** crisp 画布尺寸跟随源（赋值 width/height 会自动清空内容；源缺省时不动作） */
+function syncCrispSize(crisp: HTMLCanvasElement | null, src: HTMLCanvasElement | null): void {
+    if (!crisp || !src) return;
+    if (crisp.width !== src.width || crisp.height !== src.height) {
+        crisp.width = src.width;
+        crisp.height = src.height;
+    }
+}
+
+/**
+ * 在 crisp 画布上重绘同一几何：样式从辉光 ctx 拷贝，不重跑 setCan/setCTXLine
+ * （彩虹模式会在里面推进色相，重跑会让动画加倍变速）。shadowBlur 恒为 0。
+ */
+function redrawCrisp(
+    crispCtx: CanvasRenderingContext2D | null,
+    glowCtx: CanvasRenderingContext2D,
+    swap: (ctx: CanvasRenderingContext2D) => void,
+    draw: () => void
+): void {
+    if (!crispCtx) return;
+    crispCtx.strokeStyle = glowCtx.strokeStyle;
+    crispCtx.fillStyle = glowCtx.fillStyle;
+    crispCtx.lineWidth = glowCtx.lineWidth;
+    crispCtx.shadowBlur = 0;
+    swap(crispCtx);
+    try {
+        draw();
+    } finally {
+        swap(glowCtx);
+    }
+}
 
 /**
  * 初始化 Canvas Context 缓存
@@ -313,11 +378,14 @@ function initCanvasContexts(): void {
     const canLine = document.querySelector('#CanLine') as HTMLCanvasElement | null;
     _lineCtx = canLine?.getContext('2d') ?? null;
 
-    // HDR 显示层（WebGPU）：与文字/樱花同一倍率源；crisp 曲线——圆环/折线
-    // 的 shadowBlur 辉光是低亮度半透明像素，不增益（uniform 会放大成发灰
-    // 光雾），只有清晰主体吃满倍率。tick 在各渲染函数末尾
-    if (can) void ensureHDRCanvas('av-circle', can, { mode: 'crisp' });
-    if (canLine) void ensureHDRCanvas('av-line', canLine, { mode: 'crisp' });
+    // HDR 显示层挂在 crisp 双绘画布上（清晰主体、无 shadowBlur）；
+    // 辉光留在 #can/#CanLine 原样 SDR 显示。tick 在各渲染函数末尾
+    _circleCrisp = ensureCrispCanvas('can', 'canCrisp');
+    _circleCrispCtx = _circleCrisp?.getContext('2d') ?? null;
+    _lineCrisp = ensureCrispCanvas('CanLine', 'CanLineCrisp');
+    _lineCrispCtx = _lineCrisp?.getContext('2d') ?? null;
+    if (_circleCrisp) void ensureHDRCanvas('av-circle', _circleCrisp);
+    if (_lineCrisp) void ensureHDRCanvas('av-line', _lineCrisp);
 }
 
 /**
@@ -329,6 +397,8 @@ function clearCanvases(): void {
     wallpaper?.audiovisualizer('clearCanvas');
     _lineCtx?.clearRect(0, 0, window.innerWidth, window.innerHeight);
     _circleCtx?.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    _lineCrispCtx?.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    _circleCrispCtx?.clearRect(0, 0, window.innerWidth, window.innerHeight);
 }
 
 /**
@@ -341,9 +411,15 @@ function renderCircle(left: number[], right: number[]): void {
 
     if (!ctx || !param || !param.showCircle) return;
 
+    syncCrispSize(_circleCrisp, ctx.canvas);
     setCan();
     createPoint(left, right);
-    circleStyles[param.style - 1]?.();
+    const styleFn = circleStyles[param.style - 1];
+    if (styleFn) {
+        styleFn();
+        // 同一几何在 crisp 画布无辉光重绘 → HDR 只提亮清晰主体
+        redrawCrisp(_circleCrispCtx, ctx, c => (circleState.ctx = c), styleFn);
+    }
     tickHDRCanvas('av-circle');
 }
 
@@ -358,9 +434,14 @@ function renderLine(left: number[], right: number[]): void {
 
     if (!ctx || !param || !param.showLine) return;
 
+    syncCrispSize(_lineCrisp, ctx.canvas);
     setCTXLine();
     PWLineCreatePoint(toMono(left, right));
-    lineStyles[param.style - 1]?.();
+    const styleFn = lineStyles[param.style - 1];
+    if (styleFn) {
+        styleFn();
+        redrawCrisp(_lineCrispCtx, ctx, c => (lineState.CTXLine = c), styleFn);
+    }
     tickHDRCanvas('av-line');
 }
 
@@ -411,6 +492,9 @@ export function renderAudioVisualization(): void {
         if (lastRenderedModel !== 0) {
             if (!_circleCtx) initCanvasContexts();
             clearCanvases();
+            // crisp 层已清空，同步一次显示层（否则残留离开前最后一帧描边）
+            tickHDRCanvas('av-circle');
+            tickHDRCanvas('av-line');
             lastRenderedModel = 0;
         }
         return;
@@ -424,8 +508,13 @@ export function renderAudioVisualization(): void {
         );
     }
 
+    // 从某画布模式切走时，该模式的 crisp 层已随 clearCanvases 清空，
+    // 需要 tick 一次同步显示层，否则显示层残留旧描边
+    const prevModel = lastRenderedModel;
     clearCanvases();
     lastRenderedModel = model;
+    if (prevModel === 1 && model !== 1) tickHDRCanvas('av-circle');
+    if (prevModel === 2 && model !== 2) tickHDRCanvas('av-line');
 
     switch (model) {
         case 1:

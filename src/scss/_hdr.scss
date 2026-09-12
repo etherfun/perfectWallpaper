@@ -39,6 +39,13 @@ body.hdr-compat .hdr-probe {
     left: 0;
 }
 
+// pinned 变体（调试器面板滚动容器内用）：宿主有 overflow 裁剪，挪出视口
+// 等于不被绘制、层里没有图，所以反向操作——钉在宿主左上角确保被真实绘制。
+// 1px + 效果开启才不透明，肉眼不可见。
+.hdr-probe--pinned {
+    left: 0;
+}
+
 body.hdr-active {
     // 实际值由 hdr/index.ts 写入 body inline；此处仅兜底声明
     --hdr-level: 1;

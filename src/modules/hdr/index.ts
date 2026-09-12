@@ -30,16 +30,23 @@ const MAX_MULTIPLIER = 4;
  * 自成一层，所以只在 body 放探针时组件文字仍被钳制；把探针放进 #clock 后立刻发光。
  * 这也解释了为何独立测试页（探针与内容同在 body 层）一直正常。
  *
+ * `pinned`：探针不再挪出视口，而是钉在宿主左上角（1px，效果开启才不透明）。
+ * 用于探针会被宿主的 overflow 裁掉的场合——挪出视口的内容一旦被祖先
+ * overflow 裁剪就不再被绘制，层里等于没有图。
+ *
  * 组件根都可能晚于初始化挂载，故每次同步效果都重新检查一遍。
  */
-const HDR_PROBE_HOST_SELECTORS = [
-    '#clock',
-    '#oDate',
-    '#countdown',
-    '#hitokoto',
-    // 调试器面板是 position: fixed，同样自成一层；放一张探针让面板里的
-    // 视觉验证样本可信（否则面板「亮」而页面「不亮」会误导判断）
-    '.hdr-debugger-modal',
+const HDR_PROBE_HOST_SELECTORS: { selector: string; pinned?: boolean }[] = [
+    { selector: '#clock' },
+    { selector: '#oDate' },
+    { selector: '#countdown' },
+    { selector: '#hitokoto' },
+    // 调试器面板的 demo 色块全部位于 .hdr-debugger-body（overflow-y:auto 的
+    // 滚动容器，Chrome 给它独立的栅格层）。探针挂在面板根上时与 demo 内容
+    // 不同层，面板内的 HDR 样例仍被钳制（实测：模板内的 ICC 样例图被移除后
+    // 面板不亮）。故探针必须挂进滚动容器内部并与内容同层，且因 overflow
+    // 裁剪不能挪出视口 → pinned 钉在左上角，1px 对肉眼不可见。
+    { selector: '.hdr-debugger-body', pinned: true },
 ];
 
 /** 已放入探针的宿主（WeakSet 便于宿主被移除后自然回收） */
@@ -48,9 +55,9 @@ let initialized = false;
 /** 调试器强制视为支持（忽略 detect 结果；SDR 环境下超范围值只会被钳制到白，无害） */
 let forceSupported = false;
 
-function createProbe(): HTMLImageElement {
+function createProbe(pinned = false): HTMLImageElement {
     const img = document.createElement('img');
-    img.className = 'hdr-probe';
+    img.className = pinned ? 'hdr-probe hdr-probe--pinned' : 'hdr-probe';
     img.alt = '';
     img.setAttribute('aria-hidden', 'true');
     // 优先加载真实图片资源（ardov demo 同款：文档流内普通图片）；
@@ -72,13 +79,13 @@ function createProbe(): HTMLImageElement {
 }
 
 /** 给某个宿主补一张探针（已有则跳过） */
-function ensureProbeIn(host: HTMLElement): void {
+function ensureProbeIn(host: HTMLElement, pinned = false): void {
     if (probeHosts.has(host)) return;
     if (host.querySelector(':scope > .hdr-probe')) {
         probeHosts.add(host);
         return;
     }
-    host.appendChild(createProbe());
+    host.appendChild(createProbe(pinned));
     probeHosts.add(host);
 }
 
@@ -86,8 +93,10 @@ function ensureProbeIn(host: HTMLElement): void {
 function ensureProbe(): void {
     if (!document.body) return;
     ensureProbeIn(document.body);
-    for (const selector of HDR_PROBE_HOST_SELECTORS) {
-        document.querySelectorAll<HTMLElement>(selector).forEach(ensureProbeIn);
+    for (const { selector, pinned } of HDR_PROBE_HOST_SELECTORS) {
+        document
+            .querySelectorAll<HTMLElement>(selector)
+            .forEach(host => ensureProbeIn(host, pinned));
     }
 }
 
@@ -177,37 +186,38 @@ export interface HDRStateInfo {
     /** 兼容模式（保守回退：清零 backdrop-filter、探针留在组件内） */
     compatMode: boolean;
     /**
-     * 是否至少有一张探针被绘制在视口内。
-     * 这是 HDR 的静默前提：文档里有图但没被绘制（例如落在视口外被
-     * overflow:hidden 裁掉）时，超范围 color() 会被全部钳制回 SDR，
-     * 而检测、inline 样式看起来都正常——排查成本极高，故单列一项。
+     * 是否至少有一张探针处于可绘制状态（已注入、可见、尺寸 ≥1、已解码）。
+     * 视口外不算失效：left:-9999px 是默认机制的摆放位，Chrome 按绘制层内的
+     * 解码 Rec2020 图判定 HDR，与探针是否落在视口内无关（实测确认）。
+     * 真正让 HDR 静默失效的是未注入、display:none、opacity:0、尺寸为 0、解码失败。
      */
-    probePainted: boolean;
+    probeReady: boolean;
 }
 
 /**
- * 探针是否真的落在视口内并被绘制。
- * 尺寸、透明度、位置任一不满足都会让 HDR 静默失效，四项都查。
+ * 探针是否处于可绘制状态。
+ * 视口外（left:-9999px）是默认机制的摆放位，不算失效——Chrome 判定层
+ * 色彩空间看的是层内是否有解码过的 Rec2020 图，与探针是否落在视口内
+ * 无关（实测确认）。真正让 HDR 静默失效的是：未注入、display:none、
+ * opacity:0、尺寸为 0、图片没解码成功。
  */
-function isPainted(probe: HTMLElement): boolean {
+function isProbeReady(probe: HTMLElement): boolean {
     const cs = getComputedStyle(probe);
     if (cs.display === 'none' || cs.visibility === 'hidden') return false;
     if (!(parseFloat(cs.opacity) > 0.01)) return false;
     const rect = probe.getBoundingClientRect();
     if (rect.width < 1 || rect.height < 1) return false;
-    return (
-        rect.bottom > 0 &&
-        rect.right > 0 &&
-        rect.top < (window.innerHeight || 0) &&
-        rect.left < (window.innerWidth || 0)
-    );
+    if (probe instanceof HTMLImageElement) {
+        return probe.complete && probe.naturalWidth > 0;
+    }
+    return true;
 }
 
-/** 采集探针状态：总数、宿主数、是否有可见绘制的 */
-function probeStatus(): { injected: boolean; hosts: number; painted: boolean } {
+/** 采集探针状态：总数、宿主数、是否有处于可绘制状态的 */
+function probeStatus(): { injected: boolean; hosts: number; ready: boolean } {
     const all = Array.from(document.querySelectorAll<HTMLElement>('.hdr-probe'));
     let hosts = 0;
-    for (const selector of HDR_PROBE_HOST_SELECTORS) {
+    for (const { selector } of HDR_PROBE_HOST_SELECTORS) {
         for (const host of Array.from(document.querySelectorAll<HTMLElement>(selector))) {
             if (host.querySelector(':scope > .hdr-probe')) hosts++;
         }
@@ -215,7 +225,7 @@ function probeStatus(): { injected: boolean; hosts: number; painted: boolean } {
     return {
         injected: all.length > 0,
         hosts,
-        painted: all.some(isPainted),
+        ready: all.some(isProbeReady),
     };
 }
 
@@ -247,7 +257,7 @@ export function getHDRDebugState(): HDRStateInfo {
         cssLevel: document.body?.style.getPropertyValue('--hdr-level') ?? '',
         probeInjected: probe.injected,
         probeHosts: probe.hosts,
-        probePainted: probe.painted,
+        probeReady: probe.ready,
     };
 }
 

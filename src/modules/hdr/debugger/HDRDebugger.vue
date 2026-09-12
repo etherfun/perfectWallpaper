@@ -210,9 +210,13 @@
                         <span class="v" :class="dbg.info.probeInjected ? 'ok' : ''">
                             {{ dbg.info.probeInjected ? '已注入' : '未注入' }}
                         </span>
-                        <span class="k">探针可见绘制</span>
-                        <span class="v" :class="dbg.info.probePainted ? 'ok' : 'bad'">
-                            {{ dbg.info.probePainted ? '✓ 在视口内' : '✗ 未绘制（HDR 必然失效）' }}
+                        <span class="k">探针就绪</span>
+                        <span class="v" :class="dbg.info.probeReady ? 'ok' : 'bad'">
+                            {{
+                                dbg.info.probeReady
+                                    ? '✓ 已注入并解码（视口外为设计摆放）'
+                                    : '✗ 未注入或未解码（HDR 必然失效）'
+                            }}
                         </span>
                         <span class="k">探针所在宿主</span>
                         <span class="v" :class="dbg.info.probeHosts > 0 ? 'ok' : 'bad'">
@@ -566,7 +570,7 @@ function onCopyBisectResult(): void {
                 .map(b => b.label)
                 .join(' / ') || '(无)'
         }\n` +
-        `探针可见绘制: ${dbg.info?.probePainted ?? '?'}\n` +
+        `探针就绪(视口外=设计摆放): ${dbg.info?.probeReady ?? '?'}\n` +
         `效果激活: ${dbg.info?.active ?? '?'}`;
     copyText(text, '排查结论已复制');
 }

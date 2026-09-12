@@ -174,6 +174,28 @@ describe('applyHDREffect — 合成器层清零', () => {
         expect(setProp).not.toHaveBeenCalledWith('backdrop-filter', expect.anything());
     });
 
+    test('兼容模式（第二参 true）：清零祖先 backdrop-filter 的保守回退', () => {
+        const { block, min } = buildClock();
+        const setProp = vi.spyOn(block.style, 'setProperty');
+        applyHDREffect(1.5, true);
+
+        expect(setProp).toHaveBeenCalledWith('backdrop-filter', 'none');
+        expect(min.style.getPropertyValue('background-color')).toBe(
+            'color(display-p3 1.5 1.5 1.5)'
+        );
+    });
+
+    test('兼容模式切换后，清零状态随之切换', () => {
+        const { block } = buildClock();
+        const setProp = vi.spyOn(block.style, 'setProperty');
+        applyHDREffect(1.5, true);
+        expect(setProp).toHaveBeenCalledWith('backdrop-filter', 'none');
+
+        applyHDREffect(1.5, false);
+        // 切回默认后不再清零（jsdom 存不下 inline 值，以调用次数为证）
+        expect(setProp.mock.calls.filter(c => c[0] === 'backdrop-filter').length).toBe(1);
+    });
+
     test('目标由合格变不合格时，上一轮的清零被还原', () => {
         const { root, min } = buildClock();
         // will-change 是 jsdom 能存 inline 值的阻断项，用它验证还原路径

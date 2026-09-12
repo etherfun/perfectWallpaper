@@ -101,6 +101,9 @@
         flex: 1;
         overflow-y: auto;
         padding: 10px 14px;
+        // 锚定 hdr-probe--pinned：面板 demo 色块的 HDR 依赖与探针同层，
+        // 探针挂在本容器内左上角（见 hdr/index.ts 的宿主表注释）
+        position: relative;
     }
 
     .hdr-debug-section {

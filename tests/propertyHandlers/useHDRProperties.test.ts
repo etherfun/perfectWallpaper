@@ -74,6 +74,24 @@ describe('useHDRProperties', () => {
         expect(min?.style.getPropertyValue('-webkit-text-fill-color')).toBe('transparent');
     });
 
+    test('patches hdr_compat_mode and toggles the compat body class', () => {
+        stubMatchMedia(true);
+        const store = useConfigStore();
+
+        useHDRProperties({
+            hdr_enabled: { value: true },
+            hdr_compat_mode: { value: true },
+        } as never);
+
+        expect(store.hdr_compat_mode).toBe(true);
+        // 兼容模式的可见信号：body 上的 hdr-compat 类（驱动探针位置等回退样式）
+        expect(document.body.classList.contains('hdr-compat')).toBe(true);
+
+        useHDRProperties({ hdr_compat_mode: { value: false } } as never);
+        expect(store.hdr_compat_mode).toBe(false);
+        expect(document.body.classList.contains('hdr-compat')).toBe(false);
+    });
+
     test('leaves dark text untouched', () => {
         stubMatchMedia(true);
         useHDRProperties({ hdr_enabled: { value: true } } as never);

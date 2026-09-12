@@ -150,7 +150,7 @@ export function buildHDRDiagnostics(): string {
             `--hdr-level: ${state.info.cssLevel || '(未设置)'}`,
             `探针已注入: ${state.info.probeInjected}`,
             `探针宿主层数: ${state.info.probeHosts}`,
-            `探针可见绘制: ${state.info.probePainted}`,
+            `探针就绪(视口外=设计摆放): ${state.info.probeReady}`,
             `兼容模式: ${state.info.compatMode}`
         );
     }

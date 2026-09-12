@@ -1,20 +1,27 @@
 /**
  * canvas HDR 显示层管理器（WebGPU rgba16float + extended toneMapping）
  *
- * 樱花 hdrDisplay.ts 方案的通用化：任意 2D/WebGL 源画布注册一个 HDR 显示层，
- * 每帧把源内容拷入 rgba16float 纹理（自动 sRGB→线性），增益后经 extended
- * toneMapping 直出 HDR。源画布保持原渲染路径，探测不过/中途失败自动停用，
- * 回到源直显。
+ * 从樱花 hdrDisplay.ts 通用化的共享底座；当前仅樱花使用。
+ *
+ * ⚠️ 适用边界（实测教训，勿随意扩大接入面）：显示层对源画布的任何增益
+ * 变换本质上都是**提亮**——SDR 颜色绘制的画布（音频条/天气特效/可视化/
+ * 粒子等面板内容）没有 >1 的源值，拷进 rgba16float 再增益，extended
+ * toneMapping 映射回来就是「加亮度的 SDR」，且软膝曲线会推偏色相
+ * （橙变黄），用户实测撤销。樱花例外：花瓣是暗背景上的小亮体，提亮
+ * 读作辉光。接入面收敛回樱花后，此管理器保留作未来「真 >1 内容渲染」
+ * （shader 直接输出超范围值）的通道。
  *
  * 共享资源：全部显示层共用一个 GPUDevice、一条管线、一个采样器
  * （管线用 uniform 传尺寸，与画布分辨率无关）；每层独享画布/纹理/uniform。
  *
- * 两种增益模式（ensureHDRCanvas 的 opts.mode）：
- * - 'uniform'（默认）：rgb × 倍率，与文字 HDR 的变换完全一致——音频条、
- *   天气特效、可视化等内容色与面板文字同源，必须逐通道等比才不偏色
- *   （按亮度软膝会把橙色的满格 R 钳在 1、抬 G，橙变黄）；
- * - 'highlight'：亮度/透明度软膝增益（m < 0.35 不动，0.35→0.95 升到
- *   GAIN 倍）——樱花夜景专用，暗部（夜空）保持原样、花瓣提亮。
+ * 增益度量（软膝）：m = max(亮度, alpha)，m < 0.35 不动，0.35→0.95 升到
+ * GAIN 倍。花瓣等不透明高亮体走亮度；半透明描边 premultiplied rgb 低但
+ * alpha 显著，走 alpha——两类内容同一条曲线。
+ *
+ * 接入方式：
+ *   1. 源画布创建后 `void ensureHDRCanvas(key, canvas)`（幂等，异步探测）；
+ *   2. 每帧渲染后 `tickHDRCanvas(key)`；
+ *   3. 源销毁时 `removeHDRCanvas(key)`（不调也会在源断连后自动停渲染）。
  */
 
 import { useConfigStore } from '@/stores/config';
@@ -30,7 +37,7 @@ import {
     type GPUBufferLike,
 } from './canvas';
 
-/** highlight 模式软膝增益倍数 */
+/** 高亮增益曲线：m = max(亮度, alpha)，m < 0.35 不动，0.35→0.95 升到 GAIN 倍 */
 const GAIN = 2.2;
 const KNEE_START = 0.35;
 const KNEE_END = 0.95;
@@ -53,12 +60,20 @@ struct U { size: vec2f, mode: f32, mult: f32 }
 @fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     let uv = pos.xy / u.size;
     var c = textureSample(t, s, uv);
-    // mode > 0.5 = highlight（软膝）；否则 uniform（× mult，与文字一致）
-    let lum = dot(c.rgb, vec3f(0.2126, 0.7152, 0.0722));
-    let m = max(lum, c.a);
-    let knee = 1.0 + ${GAIN.toFixed(4)} * smoothstep(${KNEE_START.toFixed(4)}, ${KNEE_END.toFixed(4)}, m);
-    let gain = select(u.mult, knee, u.mode > 0.5);
-    return vec4f(c.rgb * gain, c.a);
+    // copyExternalImageToTexture 已把源（sRGB 编码）转成线性值。
+    // mode <= 0.5 = uniform：先重编码回 sRGB 域再 × 倍率、解码输出——
+    //   与文字 HDR 的变换（编码值 × --hdr-level）在同一域、同一倍率下
+    //   逐通道等比，色相严格一致（线性域直接乘会推偏色相，橙变黄）。
+    // mode > 0.5 = highlight（樱花软膝）：线性域亮度软膝，暗部保持。
+    if (u.mode > 0.5) {
+        let lum = dot(c.rgb, vec3f(0.2126, 0.7152, 0.0722));
+        let m = max(lum, c.a);
+        let gain = 1.0 + ${GAIN.toFixed(4)} * smoothstep(${KNEE_START.toFixed(4)}, ${KNEE_END.toFixed(4)}, m);
+        return vec4f(c.rgb * gain, c.a);
+    }
+    let enc = pow(max(c.rgb, vec3f(0.0)), vec3f(1.0 / 2.2));
+    let boosted = enc * u.mult;
+    return vec4f(pow(boosted, vec3f(2.2)), c.a);
 }`;
 
 interface GPULayerContext {
@@ -75,10 +90,26 @@ interface Layer {
     bindGroup: unknown;
     texWidth: number;
     texHeight: number;
-    /** 增益模式：0 = uniform（× mult），1 = highlight（软膝） */
+    /** 增益模式：0 = uniform（编码域 × mult，与文字一致），1 = highlight（软膝） */
     mode: number;
     /** 上次同步的源 inline cssText（变化时重拷样式，如天气面板模式切换） */
     lastCssText: string;
+}
+
+/** 增益模式选项：uniform（默认，编码域 × mult，与文字一致）/ highlight（软膝提亮） */
+export interface HDRCanvasLayerOptions {
+    mode?: 'uniform' | 'highlight';
+}
+
+/** 当前 HDR 倍率（与文字 --hdr-level 同源：intensity/100 钳 1..4） */
+function currentMultiplier(): number {
+    try {
+        const config = useConfigStore();
+        const intensity = typeof config.hdr_intensity === 'number' ? config.hdr_intensity : 150;
+        return Math.min(4, Math.max(1, intensity / 100));
+    } catch {
+        return 1.5;
+    }
 }
 
 const layers = new Map<string, Layer>();
@@ -166,22 +197,6 @@ function setSourceHidden(layer: Layer, hidden: boolean): void {
     layer.source.style.visibility = hidden ? 'hidden' : '';
     // 自己改的 cssText 不算「源外部变化」，刷新基线避免 tick 空转一次
     layer.lastCssText = layer.source.style.cssText;
-}
-
-/** 增益模式选项：uniform（默认，× 倍率，与文字一致）/ highlight（软膝提亮） */
-export interface HDRCanvasLayerOptions {
-    mode?: 'uniform' | 'highlight';
-}
-
-/** 当前 HDR 倍率（与文字 --hdr-level 同源：intensity/100 钳 1..4） */
-function currentMultiplier(): number {
-    try {
-        const config = useConfigStore();
-        const intensity = typeof config.hdr_intensity === 'number' ? config.hdr_intensity : 150;
-        return Math.min(4, Math.max(1, intensity / 100));
-    } catch {
-        return 1.5;
-    }
 }
 
 /**

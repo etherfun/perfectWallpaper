@@ -18,7 +18,6 @@
  */
 
 import { FX_ENGINE, GUST, PRECIP } from './fxConfig';
-import { ensureHDRCanvas, tickHDRCanvas } from '@/modules/hdr/canvasHDR';
 import {
     DryLeavesSystem,
     FirefliesSystem,
@@ -213,8 +212,6 @@ function ensureCanvas(layer: FxLayer): boolean {
     }
     st.ctx = ctx;
     applyCanvasTarget(layer);
-    // HDR 显示层（WebGPU）：探测通过且 HDR 开启时注册，tick 在每帧渲染后
-    void ensureHDRCanvas(`weather-${layer}`, canvas);
     return true;
 }
 
@@ -336,8 +333,6 @@ function advance(dt: number, scene: WeatherScene | null): boolean {
         for (const system of list) {
             system.render(ctx, env, scene ?? emptyScene);
         }
-        // HDR 显示层同步（未激活时零开销 no-op）
-        tickHDRCanvas(`weather-${layer}`);
     }
 
     return activeAny || splashes.length > 0 || accumulationHeight > 0.1;

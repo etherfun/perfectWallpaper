@@ -26,11 +26,9 @@ export function isSakuraHDRDisplayActive(): boolean {
     return isHDRCanvasActive(KEY);
 }
 
-/** 幂等初始化：探测 + 建显示画布。返回是否激活。
- * highlight 模式（亮度软膝）：樱花是夜景，暗部（夜空）保持原样、花瓣提亮；
- * uniform 的全画面等比提亮会把夜空洗灰。 */
+/** 幂等初始化：探测 + 建显示画布。返回是否激活。 */
 export function ensureSakuraHDRDisplay(source: HTMLCanvasElement): Promise<boolean> {
-    return ensureHDRCanvas(KEY, source, { mode: 'highlight' });
+    return ensureHDRCanvas(KEY, source);
 }
 
 /** 拆除显示层（樱花关闭时调用），恢复 #sakura 直显 */

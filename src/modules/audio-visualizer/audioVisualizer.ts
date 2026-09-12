@@ -6,7 +6,6 @@
 
 import { useConfigStore } from '@/stores/config';
 import { useRuntimeStore } from '@/stores/runtime';
-import { ensureHDRCanvas, tickHDRCanvas } from '@/modules/hdr/canvasHDR';
 
 import { debugLogger } from '../../utils/logger';
 
@@ -312,10 +311,6 @@ function initCanvasContexts(): void {
 
     const canLine = document.querySelector('#CanLine') as HTMLCanvasElement | null;
     _lineCtx = canLine?.getContext('2d') ?? null;
-
-    // HDR 显示层（WebGPU）：探测通过且 HDR 开启时注册，tick 在各渲染函数末尾
-    if (can) void ensureHDRCanvas('av-circle', can);
-    if (canLine) void ensureHDRCanvas('av-line', canLine);
 }
 
 /**
@@ -342,7 +337,6 @@ function renderCircle(left: number[], right: number[]): void {
     setCan();
     createPoint(left, right);
     circleStyles[param.style - 1]?.();
-    tickHDRCanvas('av-circle');
 }
 
 /**
@@ -359,7 +353,6 @@ function renderLine(left: number[], right: number[]): void {
     setCTXLine();
     PWLineCreatePoint(toMono(left, right));
     lineStyles[param.style - 1]?.();
-    tickHDRCanvas('av-line');
 }
 
 /**

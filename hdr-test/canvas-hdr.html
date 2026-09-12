@@ -70,6 +70,17 @@
   <div class="cell"><canvas id="gl-srgb" width="150" height="50"></canvas>sRGB</div>
 </div>
 
+<h2>WebGPU × rgba16float + extended toneMapping（真 HDR 亮度）</h2>
+<p class="hint">
+  两块都是 rgba16float 画布画同一个线性渐变（0.5 → <b>2.5</b>，&gt;1 即 HDR 区）。
+  左块 toneMapping extended（HDR 直出）；右块 standard（&gt;1 被压回 SDR 白）。
+  若左块亮端明显刺眼而右块只是白，说明 WebGPU HDR 路径可用。
+</p>
+<div class="pair">
+  <div class="cell"><canvas id="wgpu-hdr" width="150" height="50"></canvas>extended</div>
+  <div class="cell"><canvas id="wgpu-std" width="150" height="50"></canvas>standard</div>
+</div>
+
 <script>
 const report = document.getElementById('report');
 function addRow(cap, value, note) {
@@ -89,6 +100,7 @@ function addRow(cap, value, note) {
 const ua = navigator.userAgent || '';
 const chrome = (/Chrome\/(\d+)/.exec(ua) || [])[1] || '(未知)';
 addRow('Chrome 版本', chrome, 'CEF 版本的关键指标');
+addRow('navigator.gpu', 'gpu' in navigator, 'WebGPU 入口（Chrome/Edge 113+）');
 
 // ── 2D display-p3 ──
 let p3ok = false;
@@ -133,10 +145,25 @@ const VSH = 'attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }';
 const FSH = 'precision highp float; void main(){ gl_FragColor = vec4(mix(vec3(0.5), vec3(1.0), gl_FragCoord.x / 150.0), 1.0); }';
 function drawGL(id, colorSpace) {
   const canvas = document.getElementById(id);
+  // 创建参数形式
   const attrs = { preserveDrawingBuffer: true };
   if (colorSpace) attrs.drawingBufferColorSpace = colorSpace;
   const gl = canvas.getContext('webgl', attrs) || canvas.getContext('experimental-webgl', attrs);
   if (!gl) { canvas.style.background = '#333'; return; }
+  // IDL 属性形式（部分 Chromium 只认其一，两条路都写）
+  let propSet = '(无需)';
+  if (colorSpace) {
+    try {
+      gl.drawingBufferColorSpace = colorSpace;
+      propSet = '写入 ✓';
+    } catch (e) {
+      propSet = '写入抛错: ' + e.message.slice(0, 40);
+    }
+  }
+  // 读回实际生效值显示在画布下方
+  const actual = gl.drawingBufferColorSpace !== undefined ? gl.drawingBufferColorSpace : '(属性不存在)';
+  canvas.insertAdjacentHTML('afterend',
+    '<span style="font-size:10px;color:#4ec9b0">实际: ' + actual + ' / 属性' + propSet + '</span>');
   const vsh = gl.createShader(gl.VERTEX_SHADER);
   gl.shaderSource(vsh, VSH); gl.compileShader(vsh);
   const fsh = gl.createShader(gl.FRAGMENT_SHADER);
@@ -154,6 +181,74 @@ function drawGL(id, colorSpace) {
 }
 drawGL('gl-hlg', 'rec2100-hlg');
 drawGL('gl-srgb', 'srgb');
+
+// ── WebGPU 对照绘制（rgba16float：线性值，>1 = HDR 区）──
+function wgpuNote(canvas, text, ok) {
+  canvas.insertAdjacentHTML('afterend',
+    '<span style="font-size:10px;color:' + (ok ? '#4ec9b0' : '#d7ba7d') + '">' + text + '</span>');
+}
+async function drawWebGPU(id, toneMode) {
+  const canvas = document.getElementById(id);
+  if (!('gpu' in navigator)) { wgpuNote(canvas, '无 navigator.gpu', false); return; }
+  let device;
+  try {
+    const adapter = await navigator.gpu.requestAdapter();
+    if (!adapter) { wgpuNote(canvas, 'requestAdapter 为空', false); return; }
+    device = await adapter.requestDevice();
+  } catch (e) { wgpuNote(canvas, '设备请求失败: ' + e.message, false); return; }
+
+  const context = canvas.getContext('webgpu');
+  if (!context) { wgpuNote(canvas, 'getContext(webgpu) 为空', false); return; }
+
+  const WGSL = `
+    @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+      var p = array<vec2f, 4>(vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(-1.0, 1.0), vec2f(1.0, 1.0));
+      return vec4f(p[i], 0.0, 1.0);
+    }
+    @fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+      let t = pos.x / ${canvas.width}.0;
+      return vec4f(mix(vec3f(0.5), vec3f(2.5), t), 1.0);
+    }`;
+  let pipeline;
+  device.pushErrorScope('validation');
+  try {
+    const module = device.createShaderModule({ code: WGSL });
+    pipeline = device.createRenderPipeline({
+      layout: 'auto',
+      vertex: { module: module, entryPoint: 'vs' },
+      fragment: { module: module, entryPoint: 'fs', targets: [{ format: 'rgba16float' }] },
+    });
+    context.configure({
+      device: device,
+      format: 'rgba16float',
+      colorSpace: 'display-p3',
+      toneMapping: { mode: toneMode },
+    });
+  } catch (e) {
+    wgpuNote(canvas, '配置抛错: ' + e.message.slice(0, 60), false);
+    device.destroy();
+    return;
+  }
+  const err = await device.popErrorScope();
+  if (err) { wgpuNote(canvas, '校验错误: ' + err.message.slice(0, 60), false); device.destroy(); return; }
+
+  const encoder = device.createCommandEncoder();
+  const pass = encoder.beginRenderPass({
+    colorAttachments: [{
+      view: context.getCurrentTexture().createView(),
+      loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 },
+    }],
+  });
+  pass.setPipeline(pipeline);
+  pass.draw(4);
+  pass.end();
+  device.queue.submit([encoder.finish()]);
+  wgpuNote(canvas, 'OK: rgba16float + p3 + ' + toneMode, true);
+}
+if ('gpu' in navigator) {
+  drawWebGPU('wgpu-hdr', 'extended');
+  drawWebGPU('wgpu-std', 'standard');
+}
 </script>
 </body>
 </html>

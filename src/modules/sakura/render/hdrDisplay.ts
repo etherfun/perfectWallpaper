@@ -84,7 +84,8 @@ struct U { size: vec2f, }
 @group(0) @binding(1) var t: texture_2d<f32>;
 @group(0) @binding(2) var<uniform> u: U;
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
-    var p = array<vec2f, 4>(vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(-1.0, 1.0), vec2f(1.0, 1.0));
+    // 单个大三角形覆盖全屏（无条带共享斜边，排除两三角形接缝类渲染错误）
+    var p = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
     return vec4f(p[i], 0.0, 1.0);
 }
 @fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
@@ -140,8 +141,8 @@ export async function ensureSakuraHDRDisplay(source: HTMLCanvasElement): Promise
     try {
         await setup(source);
         active = true;
-        // 接管显示：隐藏 WebGL 画布（渲染照常进行，内容经本层输出）
-        source.style.visibility = 'hidden';
+        // 不隐藏 #sakura：本层完全覆盖其上，底层可见可避免隐藏画布的
+        // 拷贝失效问题，也让显示层异常时樱花仍可直显
         devLog('已激活');
         debugLogger.info('[Sakura] HDR 显示层已激活（WebGPU rgba16float extended）');
         return true;
@@ -169,9 +170,14 @@ async function setup(source: HTMLCanvasElement): Promise<void> {
     displayCanvas.setAttribute('aria-hidden', 'true');
     displayCanvas.width = source.width;
     displayCanvas.height = source.height;
-    // 与 #sakura 同样式同位置，紧随其后（覆盖其上）；透明度同步在
-    // applySakuraTransparency 里同时写两块画布
+    // 与 #sakura 同位同大小（透明度同步在 applySakuraTransparency）。
+    // #sakura 的定位来自样式表（position:absolute + 容器原点），cssText 只带
+    // inline（opacity），需显式补齐定位——否则本层以 static 流内尺寸渲染，
+    // 与底层错位出现楔形渲染错误
     displayCanvas.style.cssText = source.style.cssText;
+    displayCanvas.style.position = 'absolute';
+    displayCanvas.style.top = '0';
+    displayCanvas.style.left = '0';
     source.insertAdjacentElement('afterend', displayCanvas);
 
     context = displayCanvas.getContext('webgpu') as GPUContextLike | null;
@@ -255,7 +261,7 @@ export function renderSakuraHDRFrame(): void {
         });
         pass.setPipeline(pipeline!);
         pass.setBindGroup(0, bindGroup);
-        pass.draw(4);
+        pass.draw(3);
         pass.end();
         device!.queue.submit([encoder.finish()]);
     } catch (e) {

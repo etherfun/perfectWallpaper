@@ -75,14 +75,12 @@ export function useSakuraProperties(properties: WallpaperProperties, FirstLoad: 
             if (!gl) {
                 sakuraModule.sakuraLoad();
             } else {
-                const canvas = elements.sakura;
-                const canvasshow = elements.sakurashow;
-                if (canvas && canvasshow) {
-                    sakuraModule.makeCanvasFullScreen(canvas, canvasshow);
-                }
-                sakuraModule.setAnimating(true);
-                sakuraModule.animate();
+                // sakuraResize = makeCanvasFullScreen + onResize（renderSpec/RT/视口
+                // 重建）+ 重启动画。不能只改画布 buffer——renderSpec 停留在旧尺寸时
+                // 最终合成会以旧视口投出楔形错位
+                sakuraModule.sakuraResize();
                 // HDR 显示层：此前被关闭（remove）时随樱花一起重建
+                const canvas = elements.sakura;
                 if (canvas) {
                     void sakuraModule.ensureSakuraHDRDisplay(canvas);
                 }

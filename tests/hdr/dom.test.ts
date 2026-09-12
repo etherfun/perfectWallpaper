@@ -355,58 +355,64 @@ describe('HDR 图标目标（SVG color/fill 双写）', () => {
     });
 });
 
-describe('HDR img 图标（drop-shadow 位移换色）', () => {
-    function buildImgIcon(): HTMLImageElement {
+describe('取色图标（mask 背景板，paint=background）', () => {
+    function buildIcon(color = 'rgb(255, 255, 255)'): HTMLElement {
         document.body.innerHTML = `
-            <div id="picture_info">
-                <div class="title">
-                    <img
-                        class="titleicon"
-                        data-css="filter: drop-shadow(rgb(255, 255, 255) 0px 10237px 0px)"
-                        src="data:image/svg+xml;base64,PHN2Zy8+"
-                        alt=""
-                    />
-                </div>
+            <div id="player_control">
+                <span
+                    class="titleicon"
+                    data-css="background-color: ${color}"
+                    style="width: 0.8em; height: 0.8em"
+                ></span>
             </div>`;
-        return document.querySelector('.titleicon') as HTMLImageElement;
+        return document.querySelector('.titleicon') as HTMLElement;
     }
 
-    test('改写 drop-shadow 颜色为超范围值，位移与模糊原样保留', () => {
-        const img = buildImgIcon();
+    test('背景板写入超范围 background-color 并打标记', () => {
+        const icon = buildIcon();
         applyHDREffect(1.5);
 
-        expect(img.getAttribute('data-hdr-icon')).toBe('1');
-        expect(img.style.getPropertyValue('filter')).toBe(
-            'drop-shadow(0px 10237px 0px color(display-p3 1.5 1.5 1.5))'
+        expect(icon.getAttribute('data-hdr-icon')).toBe('1');
+        expect(icon.style.getPropertyValue('background-color')).toBe(
+            'color(display-p3 1.5 1.5 1.5)'
         );
     });
 
-    test('removeHDREffect 摘除 inline filter', () => {
-        const img = buildImgIcon();
+    test('深色主题色不做亮度门槛：HDR 倍率直接作用在主题色上', () => {
+        const icon = buildIcon('rgb(44, 95, 138)');
         applyHDREffect(1.5);
+
+        expect(icon.getAttribute('data-hdr-icon')).toBe('1');
+        expect(icon.style.getPropertyValue('background-color')).toBe(
+            'color(display-p3 0.259 0.559 0.812)'
+        );
+    });
+
+    test('基色（变量解析后的 computed）变化后，刷新以新色重放', () => {
+        const icon = buildIcon();
+        applyHDREffect(1.5);
+        expect(icon.style.getPropertyValue('background-color')).toBe(
+            'color(display-p3 1.5 1.5 1.5)'
+        );
+
+        // 模拟换歌：应用只改变量，computed 随之变化
+        icon.setAttribute('data-css', 'background-color: rgb(160, 60, 200)');
+        applyHDREffect(1.5);
+        expect(icon.style.getPropertyValue('background-color')).toBe(
+            'color(display-p3 0.941 0.353 1.176)'
+        );
+
+        // 拆除后 inline 摘除（回落 stylesheet 变量取色）
         removeHDREffect();
-
-        expect(img.hasAttribute('data-hdr-icon')).toBe(false);
-        expect(img.style.getPropertyValue('filter')).toBe('');
+        expect(icon.style.getPropertyValue('background-color')).toBe('');
     });
 
-    test('深色主题色不做亮度门槛：HDR 倍率直接作用在阴影色上', () => {
-        document.body.innerHTML = `
-            <div id="picture_info">
-                <img
-                    class="locationicon"
-                    data-css="filter: drop-shadow(rgb(44, 44, 44) 0px 10240px 0px)"
-                    src="data:image/svg+xml;base64,PHN2Zy8+"
-                    alt=""
-                />
-            </div>`;
-        const img = document.querySelector('.locationicon') as HTMLImageElement;
+    test('未变化时重复刷新保持 HDR 值', () => {
+        const icon = buildIcon();
         applyHDREffect(1.5);
-
-        expect(img.getAttribute('data-hdr-icon')).toBe('1');
-        expect(img.style.getPropertyValue('filter')).toBe(
-            'drop-shadow(0px 10240px 0px color(display-p3 0.259 0.259 0.259))'
-        );
+        const once = icon.style.getPropertyValue('background-color');
+        applyHDREffect(1.5);
+        expect(icon.style.getPropertyValue('background-color')).toBe(once);
     });
 });
 
@@ -453,48 +459,5 @@ describe('主题驱动文字目标（取色主题，跳过亮度门槛）', () =
                 });
             });
         });
-    });
-});
-
-describe('img 图标基色走 CSS 变量（换歌取色更新）', () => {
-    function buildImg(): HTMLImageElement {
-        document.body.innerHTML = `
-            <div id="player_control">
-                <img
-                    class="titleicon"
-                    data-css="filter: drop-shadow(rgb(44, 95, 138) 0px 10240px 0px)"
-                    src="data:image/svg+xml;base64,PHN2Zy8+"
-                    alt=""
-                />
-            </div>`;
-        return document.querySelector('.titleicon') as HTMLImageElement;
-    }
-
-    test('基色（变量解析后的 computed）变化后，刷新以新色重放 HDR', () => {
-        const img = buildImg();
-        applyHDREffect(1.5);
-        expect(img.style.getPropertyValue('filter')).toContain(
-            'color(display-p3 0.259 0.559 0.812)'
-        );
-
-        // 模拟换歌：应用只改 body 变量，computed 随之变化
-        img.setAttribute('data-css', 'filter: drop-shadow(rgb(160, 60, 200) 0px 10240px 0px)');
-        applyHDREffect(1.5);
-
-        expect(img.style.getPropertyValue('filter')).toBe(
-            'drop-shadow(0px 10240px 0px color(display-p3 0.941 0.353 1.176))'
-        );
-
-        // 拆除后 inline 摘除（回落 stylesheet 的变量取色，应用可继续换色）
-        removeHDREffect();
-        expect(img.style.getPropertyValue('filter')).toBe('');
-    });
-
-    test('未变化时重复刷新保持 HDR 值', () => {
-        const img = buildImg();
-        applyHDREffect(1.5);
-        const once = img.style.getPropertyValue('filter');
-        applyHDREffect(1.5);
-        expect(img.style.getPropertyValue('filter')).toBe(once);
     });
 });

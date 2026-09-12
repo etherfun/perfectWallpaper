@@ -97,22 +97,22 @@ const HDR_THEME_TARGET_SELECTORS = [
  * 这些容器没有 overflow 裁剪，视口外探针与图标同层（同 #clock 的已验证模式）。
  * 图标本身不做亮度门槛以外的任何视觉改动，深色图标（如预警红色）自动跳过。
  */
-const HDR_ICON_TARGET_SELECTORS = [
-    '#weatherIcon', // 天气主图标（qweather svg，scss 设 color: white）
-    '#pIconImg', // 天气逐小时面板大图标
-    '#weatherMoonphase .moon-lit', // 月相亮面（.moon-dark 保持 0.25 透明度不发光）
-    '#player_control .pause-overlay', // 封面暂停遮罩图标
-    '#player_control .control-btn', // 上一首 / 播放暂停 / 下一首
-    '.dockbar-add-btn', // Dock「添加项目」按钮
-    // base64 img 图标（黑/灰 SVG 平移出视野，可见的是 drop-shadow 位移换色，
-    // 见 _mixins.scss icon-position-hide + _picture-info.scss/_player.scss）：
-    // 这类改写 inline filter——保留位移与模糊，仅把阴影色换成超范围值
-    '#picture_info .titleicon',
-    '#picture_info .authoricon',
-    '#picture_info .locationicon',
-    '#player_control .titleicon',
-    '#player_control .artisticon',
-    '#player_control .albumTitleicon',
+const HDR_ICON_TARGET_SELECTORS: { selector: string; paint?: 'background' }[] = [
+    { selector: '#weatherIcon' }, // 天气主图标（qweather svg，scss 设 color: white）
+    { selector: '#pIconImg' }, // 天气逐小时面板大图标
+    { selector: '#weatherMoonphase .moon-lit' }, // 月相亮面（.moon-dark 保持 0.25 透明度不发光）
+    { selector: '#player_control .pause-overlay' }, // 封面暂停遮罩图标
+    { selector: '#player_control .control-btn' }, // 上一首 / 播放暂停 / 下一首
+    { selector: '.dockbar-add-btn' }, // Dock「添加项目」按钮
+    // 取色图标（span + SVG mask + 背景板取色，见 _player.scss/_picture-info.scss）：
+    // paint 'background' —— HDR 值写 inline background-color（background 的
+    // 超范围 color() 是已验证的 HDR 路径；原 img + drop-shadow 投色会被钳回 SDR）
+    { selector: '#picture_info .titleicon', paint: 'background' },
+    { selector: '#picture_info .authoricon', paint: 'background' },
+    { selector: '#picture_info .locationicon', paint: 'background' },
+    { selector: '#player_control .titleicon', paint: 'background' },
+    { selector: '#player_control .artisticon', paint: 'background' },
+    { selector: '#player_control .albumTitleicon', paint: 'background' },
 ];
 
 /** observer 挂载的容器根（覆盖目标元素及其运行时替换/变色） */
@@ -203,59 +203,39 @@ interface CollectedTarget {
     kind: 'text' | 'icon';
     /** 主题驱动（取色主题色，可为任意深浅）：跳过亮度门槛 */
     theme?: boolean;
+    /** 图标着色通道：'background' = mask 背景板（写 background-color） */
+    paint?: 'background';
 }
 
 function collectTargets(kind: 'text' | 'icon' | 'all' = 'all'): CollectedTarget[] {
     const out: CollectedTarget[] = [];
     const seen = new Set<Element>();
-    const scan = (selectors: string[], targetKind: 'text' | 'icon', theme = false): void => {
+    const scan = (
+        selectors: string[],
+        targetKind: 'text' | 'icon',
+        theme = false,
+        paint?: 'background'
+    ): void => {
         if (kind !== 'all' && kind !== targetKind) return;
         for (const selector of selectors) {
             document.querySelectorAll(selector).forEach(el => {
                 if (!seen.has(el)) {
                     seen.add(el);
-                    out.push({ el, selector, kind: targetKind, theme });
+                    out.push({ el, selector, kind: targetKind, theme, paint });
                 }
             });
         }
     };
     scan(HDR_TARGET_SELECTORS, 'text');
     scan(HDR_THEME_TARGET_SELECTORS, 'text', true);
-    scan(HDR_ICON_TARGET_SELECTORS, 'icon');
+    for (const { selector, paint } of HDR_ICON_TARGET_SELECTORS) {
+        scan([selector], 'icon', false, paint);
+    }
     return out;
 }
 
 function isSvgElement(el: Element): el is SVGElement {
     return typeof SVGElement !== 'undefined' && el instanceof SVGElement;
-}
-
-function isImgElement(el: Element): el is HTMLImageElement {
-    return typeof HTMLImageElement !== 'undefined' && el instanceof HTMLImageElement;
-}
-
-/** 取 computed filter 里单个 drop-shadow 的参数串。
- * 颜色含嵌套括号（rgb(...)），[^)]+ 会在颜色处提前截断，
- * 故锚定「整个 filter 就是一个 drop-shadow(...)」用贪婪匹配。 */
-function shadowFilterInner(img: HTMLImageElement): string | undefined {
-    const filter = getComputedStyle(img).getPropertyValue('filter').trim();
-    return /^drop-shadow\((.*)\)$/.exec(filter)?.[1];
-}
-
-/** img 图标的显示色 = drop-shadow 的颜色（scss 位移换色法），也作亮度门槛依据 */
-function readShadowIconColor(img: HTMLImageElement): [number, number, number] | undefined {
-    const inner = shadowFilterInner(img);
-    if (!inner) return undefined;
-    return parseRgb(inner.match(/rgba?\([^)]+\)/)?.[0] ?? '');
-}
-
-/** 重建 img 图标的 filter：保留原位移与模糊，仅把阴影色换成超范围值。
- * 注意：原阴影若带 alpha（<1）会被替换成不透明超范围色（本项目阴影均为实色）。 */
-function buildShadowFilter(img: HTMLImageElement, color: string): string | undefined {
-    const inner = shadowFilterInner(img);
-    if (!inner) return undefined;
-    const px = Array.from(inner.matchAll(/(-?\d+(?:\.\d+)?)px/g), m => m[1]);
-    const [x = '0', y = '0', blur = '0'] = px;
-    return `drop-shadow(${x}px ${y}px ${blur}px ${color})`;
 }
 
 /** 图标目标必然是其一：HTML 容器宿主或 SVG 形状元素（两者都有 style） */
@@ -281,7 +261,7 @@ function readIconPaintColor(el: Element): string {
 /** 记录原值并写入 inline（value 传 undefined 表示移除） */
 function setIconInline(
     el: HDRStyledElement,
-    prop: 'color' | 'fill' | 'filter',
+    prop: 'color' | 'fill' | 'background-color',
     value: string | undefined
 ): void {
     let record = iconOverrides.get(el);
@@ -511,21 +491,23 @@ function refreshTextTargets(multiplier: number, compatMode: boolean): void {
 }
 
 function refreshIconTargets(multiplier: number, compatMode: boolean): void {
-    for (const { el } of collectTargets('icon')) {
+    for (const { el, paint } of collectTargets('icon')) {
         const iconEl = el as HDRStyledElement;
-        const isImg = isImgElement(iconEl);
 
-        // img 图标基色走 stylesheet 的 CSS 变量（--player-icon-color /
-        // --picture-info-color，应用换歌只改变量）：还原 inline（prev=null
-        // 即摘除）后 computed 从变量读到最新基色，重放即可跟随。
+        // 还原 inline（prev=null 即摘除）后 computed 从 stylesheet 的 CSS 变量
+        // （--player-icon-color / --picture-info-color 等）读到最新基色
         if (appliedIcons.has(iconEl)) restoreIconInline(iconEl);
 
-        // 取色与写入值：img 图标取 drop-shadow 颜色，其余取 color/fill
-        const rgb = isImg ? readShadowIconColor(iconEl) : parseRgb(readIconPaintColor(iconEl));
+        // 取色：mask 背景板目标读 background-color，其余读 color/fill
+        const rgb = parseRgb(
+            paint === 'background'
+                ? getComputedStyle(iconEl).getPropertyValue('background-color') || ''
+                : readIconPaintColor(iconEl)
+        );
         let eligible = false;
         if (rgb) {
-            if (isImg) {
-                // img 位移换色图标不做亮度门槛（用户确认）：HDR 倍率直接作用在
+            if (paint === 'background') {
+                // 取色图标不做亮度门槛（用户确认）：HDR 倍率直接作用在
                 // 主题色上，深色主题色（如播放器取色）也要跟随面板整体发光
                 eligible = true;
             } else {
@@ -536,10 +518,9 @@ function refreshIconTargets(multiplier: number, compatMode: boolean): void {
         }
         if (eligible && rgb) {
             const value = hdrColorValue(rgb, multiplier);
-            if (isImgElement(iconEl)) {
-                // 位移换色法：只换阴影色，位移/模糊原样保留
-                const filter = buildShadowFilter(iconEl, value);
-                if (filter) setIconInline(iconEl, 'filter', filter);
+            if (paint === 'background') {
+                // mask 背景板：写 background-color（超范围 color() 的已验证 HDR 路径）
+                setIconInline(iconEl, 'background-color', value);
             } else if (isSvgElement(iconEl)) {
                 // 选择器直接命中 SVG 形状（如月相亮面 path）：只写 fill
                 setIconInline(iconEl, 'fill', value);
@@ -644,7 +625,7 @@ export interface HDRTargetInfo {
 /** 只读枚举当前目标状态，不做任何修改（调试器面板展示用） */
 export function inspectHDRTargets(): HDRTargetInfo[] {
     const result: HDRTargetInfo[] = [];
-    for (const { el, selector, kind } of collectTargets('all')) {
+    for (const { el, selector, kind, paint } of collectTargets('all')) {
         // 已应用元素先摘除 inline 才能读到基础色；摘除前先记下原内联值，
         // 读完原样恢复，避免 inspector 本身改变视觉
         if (kind === 'icon') {
@@ -653,17 +634,13 @@ export function inspectHDRTargets(): HDRTargetInfo[] {
             const inlineValue =
                 iconEl.style.getPropertyValue('fill') ||
                 iconEl.style.getPropertyValue('color') ||
-                iconEl.style.getPropertyValue('filter');
+                iconEl.style.getPropertyValue('background-color');
             if (wasApplied) restoreIconInline(iconEl);
-            let color: string;
-            if (isImgElement(iconEl)) {
-                const shadowRgb = readShadowIconColor(iconEl);
-                color = shadowRgb ? `rgb(${shadowRgb[0]}, ${shadowRgb[1]}, ${shadowRgb[2]})` : '';
-            } else {
-                color = readIconPaintColor(iconEl);
-            }
+            const color =
+                paint === 'background'
+                    ? getComputedStyle(iconEl).getPropertyValue('background-color') || ''
+                    : readIconPaintColor(iconEl);
             const rgb = parseRgb(color);
-            const isImg = isImgElement(iconEl);
             let luminance = 0;
             let eligible = false;
             if (rgb) {
@@ -672,11 +649,12 @@ export function inspectHDRTargets(): HDRTargetInfo[] {
                     Math.round(
                         (0.2126 * (r / 255) + 0.7152 * (g / 255) + 0.0722 * (b / 255)) * 1000
                     ) / 1000;
-                // 与 refreshIconTargets 一致：img 位移换色图标不做亮度门槛
-                eligible = isImg || luminance >= LUMINANCE_THRESHOLD;
+                // 与 refreshIconTargets 一致：取色图标不做亮度门槛
+                eligible = paint === 'background' || luminance >= LUMINANCE_THRESHOLD;
             }
             if (wasApplied) {
-                if (isImgElement(iconEl)) setIconInline(iconEl, 'filter', inlineValue || undefined);
+                if (paint === 'background')
+                    setIconInline(iconEl, 'background-color', inlineValue || undefined);
                 else if (isSvgElement(iconEl))
                     setIconInline(iconEl, 'fill', inlineValue || undefined);
                 else {

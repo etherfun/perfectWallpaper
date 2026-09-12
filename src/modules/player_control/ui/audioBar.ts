@@ -6,7 +6,7 @@
  * 或可视化被关闭、或播放器停止时自动退出。
  */
 import { useConfigStore } from '@/stores/config';
-import { ensureHDRCanvas, removeHDRCanvas, tickHDRCanvas } from '@/modules/hdr/canvasHDR';
+import { ensureHDRCanvas, tickHDRCanvas } from '@/modules/hdr/canvasHDR';
 import { useRuntimeStore } from '@/stores/runtime';
 import { elements } from '@/utils/elementManager';
 
@@ -162,8 +162,10 @@ export function pc_aubar(): void {
             scheduleNext(draw);
         } else {
             rgbbg.clearRect(0, 0, aubar.width, aubar.height);
+            // 层不拆除：清空后同步一次（拷到透明），换歌/暂停重启循环后内容恢复。
+            // 拆了再注册要过 pending 异步激活，中间任何一环断了层就丢
             releaseLayoutObserver();
-            removeHDRCanvas('pc-aubar');
+            tickHDRCanvas('pc-aubar');
         }
     };
 
@@ -225,7 +227,7 @@ export function pc_aubar(): void {
         } else {
             rgbbg.clearRect(0, 0, aubar.width, aubar.height);
             releaseLayoutObserver();
-            removeHDRCanvas('pc-aubar');
+            tickHDRCanvas('pc-aubar');
         }
     };
 

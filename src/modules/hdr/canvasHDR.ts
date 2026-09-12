@@ -9,8 +9,12 @@
  * 倍率与文字同源（hdrIntensityToMultiplier 单点换算，每帧随 tick 刷新），
  * 强度滑条对两侧即时同步。曾用 pow 2.2 近似曲线——暗部（sRGB 线性 toe 区，
  * 相对偏差可达 ~25%）与亮部（2.4 γ + 0.055 偏移，150% 差 ~4%、400% 差
- * ~20%）都偏离文字的分段曲线，正是「canvas 层与文字倍率不一致」的来源；
- * 固定 GAIN 的软膝 highlight 模式因完全不随强度滑条，已移除。
+ * ~20%）都偏离文字的分段曲线，正是「canvas 层与文字倍率不一致」的来源。
+ *
+ * crisp 模式（av-circle/av-line）：canvas 2D 的 shadowBlur 辉光是低亮度/低α
+ * 的半透明像素，uniform 增益会把光雾一起放大成大片发灰光晕（用户实测观感
+ * 奇怪）。改用 m = max(亮度, α) 软膝门控：清晰主体（不透明高亮）吃满与
+ * 文字一致的线性倍数（mult^2.2，标量乘不偏色相），辉光保持 SDR 原样。
  *
  * 共享资源：全部显示层共用一个 GPUDevice、一条管线、一个采样器
  * （管线用 uniform 传尺寸，与画布分辨率无关）；每层独享画布/纹理/uniform。
@@ -39,8 +43,12 @@ const TEXTURE_USAGE =
     0x04 /* TEXTURE_BINDING */ | 0x02 /* COPY_DST */ | 0x10; /* RENDER_ATTACHMENT */
 const BUFFER_USAGE = 0x40 /* UNIFORM */ | 0x08; /* COPY_DST */
 
+/** crisp 模式软膝：m = max(亮度, α)，低于 START 不增益，高于 START→END 升满 */
+const KNEE_START = 0.35;
+const KNEE_END = 0.95;
+
 const WGSL = `
-struct U { size: vec2f, mult: f32, pad: f32 }
+struct U { size: vec2f, mult: f32, curve: f32 }
 @group(0) @binding(0) var s: sampler;
 @group(0) @binding(1) var t: texture_2d<f32>;
 @group(0) @binding(2) var<uniform> u: U;
@@ -60,6 +68,15 @@ fn linearToSrgb(c: vec3f) -> vec3f {
 @fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     let uv = pos.xy / u.size;
     let c = textureSample(t, s, uv);
+    // curve > 0.5 = crisp：清晰主体吃满倍率、辉光（shadowBlur 类低 m 半透明
+    // 像素）保持 SDR。编码域 ×mult 与线性 ×mult^2.2 数学等价（标量乘不偏
+    // 色相），膝上主体与 uniform/文字同亮度
+    if (u.curve > 0.5) {
+        let m = max(dot(c.rgb, vec3f(0.2126, 0.7152, 0.0722)), c.a);
+        let t = smoothstep(${KNEE_START.toFixed(4)}, ${KNEE_END.toFixed(4)}, m);
+        let gain = 1.0 + (pow(u.mult, 2.2) - 1.0) * t;
+        return vec4f(c.rgb * gain, c.a);
+    }
     // 拷贝已把源（sRGB 编码）转线性；重编码回编码域 × 倍率再解码——
     // 与文字 HDR（编码值 × 倍率）同一域、同一条分段曲线、同一倍率，
     // 逐通道严格一致（线性域直接乘会推偏色相；pow 2.2 近似会在暗 toe
@@ -82,8 +99,15 @@ interface Layer {
     bindGroup: unknown;
     texWidth: number;
     texHeight: number;
+    /** 增益曲线：0 = uniform（编码域 × mult，与文字一致），1 = crisp（辉光不增益） */
+    curve: number;
     /** 上次同步的源 inline cssText（变化时重拷样式，如天气面板模式切换） */
     lastCssText: string;
+}
+
+/** 增益曲线选项：uniform（默认，编码域 × mult，与文字一致）/ crisp（辉光保持 SDR） */
+export interface HDRCanvasLayerOptions {
+    mode?: 'uniform' | 'crisp';
 }
 
 /** HDR 强度百分比 → 生效倍率（DOM 文字与 canvas 层共用的单点换算，index.ts 同源复用） */
@@ -157,7 +181,7 @@ function recreateTexture(layer: Layer, width: number, height: number): void {
     device.queue.writeBuffer(
         layer.uniformBuffer,
         0,
-        new Float32Array([width, height, currentMultiplier(), 0])
+        new Float32Array([width, height, currentMultiplier(), layer.curve])
     );
     layer.bindGroup = device.createBindGroup({
         layout: pipeline.getBindGroupLayout(0),
@@ -201,7 +225,11 @@ function setSourceHidden(layer: Layer, hidden: boolean): void {
  * 激活失败的 key 进入 pending：HDR 开关变化时由 retryHDRCanvasLayers 重试，
  * 因此「先加载画布、后开 HDR」的时序无需接入方自行处理。
  */
-export async function ensureHDRCanvas(key: string, source: HTMLCanvasElement): Promise<boolean> {
+export async function ensureHDRCanvas(
+    key: string,
+    source: HTMLCanvasElement,
+    opts: HDRCanvasLayerOptions = {}
+): Promise<boolean> {
     const existing = layers.get(key);
     if (existing) return true;
     pending.set(key, source);
@@ -237,6 +265,7 @@ export async function ensureHDRCanvas(key: string, source: HTMLCanvasElement): P
             bindGroup: null,
             texWidth: 0,
             texHeight: 0,
+            curve: opts.mode === 'crisp' ? 1 : 0,
             lastCssText: '',
         };
         layers.set(key, layer);
@@ -284,7 +313,7 @@ export function tickHDRCanvas(key: string): void {
         device.queue.writeBuffer(
             layer.uniformBuffer,
             0,
-            new Float32Array([layer.texWidth, layer.texHeight, currentMultiplier(), 0])
+            new Float32Array([layer.texWidth, layer.texHeight, currentMultiplier(), layer.curve])
         );
     }
     try {

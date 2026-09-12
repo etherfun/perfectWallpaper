@@ -313,10 +313,11 @@ function initCanvasContexts(): void {
     const canLine = document.querySelector('#CanLine') as HTMLCanvasElement | null;
     _lineCtx = canLine?.getContext('2d') ?? null;
 
-    // HDR 显示层（WebGPU）：与文字/樱花同一变换（编码域 × 强度倍率），
-    // tick 在各渲染函数末尾
-    if (can) void ensureHDRCanvas('av-circle', can);
-    if (canLine) void ensureHDRCanvas('av-line', canLine);
+    // HDR 显示层（WebGPU）：与文字/樱花同一倍率源；crisp 曲线——圆环/折线
+    // 的 shadowBlur 辉光是低亮度半透明像素，不增益（uniform 会放大成发灰
+    // 光雾），只有清晰主体吃满倍率。tick 在各渲染函数末尾
+    if (can) void ensureHDRCanvas('av-circle', can, { mode: 'crisp' });
+    if (canLine) void ensureHDRCanvas('av-line', canLine, { mode: 'crisp' });
 }
 
 /**

@@ -174,6 +174,12 @@ function syncStyle(layer: Layer): void {
     const src = layer.source;
     layer.lastCssText = src.style.cssText;
     layer.canvas.style.cssText = src.style.cssText;
+    // 源上的 visibility:hidden 是我们为防双绘写的（setSourceHidden），
+    // 不能随 cssText 传播到显示画布——否则源因 resize/透明度等任何外部
+    // cssText 变化触发重同步后，显示画布跟着被隐藏，内容整个消失
+    // （实测：换歌改 aubar 宽度即触发）。显示画布自身永远不带 inline
+    // visibility；组件级隐藏走父容器 visibility/display（继承或随拷贝）。
+    layer.canvas.style.removeProperty('visibility');
     const cs = getComputedStyle(src);
     layer.canvas.style.position = cs.position === 'fixed' ? 'fixed' : 'absolute';
     layer.canvas.style.top = cs.top;

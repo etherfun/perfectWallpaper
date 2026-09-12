@@ -4,6 +4,7 @@
  * 并在音频数据到达时触发 PWCircle 和 PWLine 的绘制
  */
 
+import { ensureHDRCanvas, tickHDRCanvas } from '@/modules/hdr/canvasHDR';
 import { useConfigStore } from '@/stores/config';
 import { useRuntimeStore } from '@/stores/runtime';
 
@@ -311,6 +312,11 @@ function initCanvasContexts(): void {
 
     const canLine = document.querySelector('#CanLine') as HTMLCanvasElement | null;
     _lineCtx = canLine?.getContext('2d') ?? null;
+
+    // HDR 显示层（WebGPU）：与文字/樱花同一变换（编码域 × 强度倍率），
+    // tick 在各渲染函数末尾
+    if (can) void ensureHDRCanvas('av-circle', can);
+    if (canLine) void ensureHDRCanvas('av-line', canLine);
 }
 
 /**
@@ -337,6 +343,7 @@ function renderCircle(left: number[], right: number[]): void {
     setCan();
     createPoint(left, right);
     circleStyles[param.style - 1]?.();
+    tickHDRCanvas('av-circle');
 }
 
 /**
@@ -353,6 +360,7 @@ function renderLine(left: number[], right: number[]): void {
     setCTXLine();
     PWLineCreatePoint(toMono(left, right));
     lineStyles[param.style - 1]?.();
+    tickHDRCanvas('av-line');
 }
 
 /**

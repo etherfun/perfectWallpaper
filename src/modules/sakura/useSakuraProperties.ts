@@ -71,7 +71,7 @@ export function useSakuraProperties(properties: WallpaperProperties, FirstLoad: 
     if (properties.showSakura) {
         const showSakura = properties.showSakura.value;
         if (showSakura) {
-            // window.load 鏃?canvas 涓嶅瓨鍦ㄥ鑷?sakuraLoad() 璺宠繃銆?
+            // window.load 鏃?canvas 涓嶅瓨鍦ㄥ鑷?sakuraLoad() 璺宠繃銆?
             if (!gl) {
                 sakuraModule.sakuraLoad();
             } else {
@@ -82,6 +82,10 @@ export function useSakuraProperties(properties: WallpaperProperties, FirstLoad: 
                 }
                 sakuraModule.setAnimating(true);
                 sakuraModule.animate();
+                // HDR 显示层：此前被关闭（remove）时随樱花一起重建
+                if (canvas) {
+                    void sakuraModule.ensureSakuraHDRDisplay(canvas);
+                }
             }
             sakuraModule.removesakura();
         } else {
@@ -91,6 +95,7 @@ export function useSakuraProperties(properties: WallpaperProperties, FirstLoad: 
             if (canvas && canvasshow) {
                 sakuraModule.makeCanvasHide(canvas, canvasshow);
             }
+            sakuraModule.removeSakuraHDRDisplay();
             sakuraModule.setAnimating(false);
         }
     }
@@ -102,6 +107,11 @@ export function useSakuraProperties(properties: WallpaperProperties, FirstLoad: 
         const canvas = elements.sakura;
         if (canvas) {
             canvas.style.opacity = String(transparency);
+        }
+        // HDR 显示层接管显示时同步透明度
+        const hdrCanvas = document.getElementById('sakura-hdr');
+        if (hdrCanvas) {
+            hdrCanvas.style.opacity = String(transparency);
         }
     }
 

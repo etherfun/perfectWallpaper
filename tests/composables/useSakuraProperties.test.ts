@@ -18,6 +18,8 @@ const { mockSakuraModule, mockElements } = vi.hoisted(() => {
         sakuraLoad: vi.fn(),
         sakuraResize: vi.fn(),
         sakuraReLoadEffect: vi.fn(),
+        ensureSakuraHDRDisplay: vi.fn(),
+        removeSakuraHDRDisplay: vi.fn(),
     };
     const mockElements = {
         body: undefined as unknown,

@@ -15,7 +15,14 @@ const config = useConfigStore();
 
 import { createShader, unuseShader, useShader } from '../render/glUtils';
 import { effectLib } from '../render/particles';
-import { bgFsh, fxBrightbufFsh, fxCommonVsh, fxDirblurFsh, ppFinalFsh, ppFinalVsh } from '../render/shaders';
+import {
+    bgFsh,
+    fxBrightbufFsh,
+    fxCommonVsh,
+    fxDirblurFsh,
+    ppFinalFsh,
+    ppFinalVsh,
+} from '../render/shaders';
 import { gl, renderSpec, timeInfo } from '../state/state';
 import type { EffectProgram, RenderTarget, ShaderProgram } from '../types';
 

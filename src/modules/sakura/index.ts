@@ -8,12 +8,20 @@
  * @/sakura 自动解析到本 index.ts，外部零修改。
  */
 
-export { animate, getAnimating, setAnimating, stepAnimation, toggleAnimation } from './effect/animation';
+export {
+    animate,
+    getAnimating,
+    setAnimating,
+    stepAnimation,
+    toggleAnimation,
+} from './effect/animation';
 export {
     applySakuraTransparency,
+    ensureSakuraHDRDisplay,
     initSakura,
     makeCanvasFullScreen,
     makeCanvasHide,
+    removeSakuraHDRDisplay,
     removesakura,
     sakuraLoad,
     sakuraReLoadEffect,

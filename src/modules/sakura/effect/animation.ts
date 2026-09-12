@@ -10,11 +10,14 @@
  */
 
 import { renderScene } from '../render/scene';
+import { renderSakuraHDRFrame } from '../render/hdrDisplay';
 import { getAnimating, getRafRunning, setAnimating, setRafRunning, timeInfo } from '../state/state';
 
 /** 单帧入口 */
 function render(): void {
     renderScene();
+    // HDR 显示层（WebGPU）：未激活时是零开销 no-op
+    renderSakuraHDRFrame();
 }
 
 /** 推进时间信息并渲染一帧 */

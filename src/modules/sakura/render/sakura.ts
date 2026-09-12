@@ -22,7 +22,11 @@ import { animate } from '../effect/animation';
 import { createEffectLib } from '../effect/effects';
 import { gl, setAnimating, setGl, timeInfo } from '../state/state';
 import { makeCanvasFullScreen, makeCanvasHide } from './canvas';
+import { ensureSakuraHDRDisplay } from './hdrDisplay';
 import { createScene, initScene, onResize, setViewports } from './scene';
+
+// HDR 显示层的开关由 useSakuraProperties 在樱花 show/hide 分支调用
+export { ensureSakuraHDRDisplay, removeSakuraHDRDisplay } from './hdrDisplay';
 
 const config = useConfigStore();
 
@@ -97,6 +101,10 @@ export function sakuraLoad(): void {
     timeInfo.prev = timeInfo.start;
 
     animate();
+
+    // HDR 显示层（WebGPU）：探测通过且 HDR 开启时接管显示（异步，不阻塞首帧）。
+    // 失败/不支持时保持 #sakura 直显，行为与关闭 HDR 完全一致。
+    void ensureSakuraHDRDisplay(canvas);
 }
 
 /** 把当前 WebGL 帧快照到隐藏的 2D 画布（樱花切换为显示/恢复播放时调用，防御性保留） */
@@ -132,6 +140,11 @@ export function applySakuraTransparency(): void {
     const canvas = document.getElementById('sakura') as HTMLCanvasElement | null;
     if (canvas) {
         canvas.style.opacity = String(transparency);
+    }
+    // HDR 显示层接管时透明度同步到 #sakura-hdr
+    const hdrCanvas = document.getElementById('sakura-hdr');
+    if (hdrCanvas) {
+        hdrCanvas.style.opacity = String(transparency);
     }
 }
 

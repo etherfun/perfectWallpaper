@@ -2,30 +2,26 @@
  * canvas HDR 支持（实验性）
  *
  * DOM 文字 HDR 靠「元素所在层里存在 Rec2020 ICC 图」；canvas 是独立的绘制层，
- * CSS 那套无效，只能走上下文自身的色彩空间：
+ * CSS 那套无效，只能走上下文自身的色彩空间。实测（hdr-test/canvas-hdr.html，
+ * Chrome 146 / Edge，2026-09）：
  *
- * - Canvas2D：`getContext('2d', { colorSpace: 'display-p3' })` —— 只扩色域
- *   （更饱和），没有亮度增益（Chrome 111+）；
- * - WebGL/WebGL2：`drawingBufferColorSpace = 'rec2100-hlg'` —— HLG 信号下
- *   0.75 以上即高亮区，配合 shader 输出可实现真 HDR 亮度（Chrome 121+ 起）。
+ * - Canvas2D `colorSpace: 'display-p3'`：可用，但只扩色域（更饱和），无亮度增益；
+ * - WebGL `drawingBufferColorSpace: 'rec2100-hlg'`：**死路**——稳定版
+ *   PredefinedColorSpace 枚举只有 srgb/display-p3，创建参数被忽略、属性赋值
+ *   直接抛 TypeError（教程「Chrome 121+」的说法不成立）；
+ * - WebGPU `rgba16float` 画布 + `colorSpace: 'display-p3'` +
+ *   `toneMapping: { mode: 'extended' }`：**可用**，线性值 >1 直出 HDR 亮度，
+ *   Chrome/Edge 113+（WebGPU）起步、无需 flag。用户 HDR 屏目视确认。
  *
- * WE 的 CEF 版本无任何记录，两者都必须运行时探测；不支持时调用方回退 sRGB。
- *
- * ── 结论（2026-09，用户 HDR 屏目视 + 教程作者结论）：不做 canvas 迁移 ──
- * 教程（flyhigher.top/develop/2693.html「HDR 画布」节）明确：所有浏览器的
- * HDR 画布都在初级阶段，当前只有 Chrome 且需 enable-experimental-web-platform-
- * features flag 才部分可用，且存在「无法导入 HDR 纹理」等生产级阻断。WE 的 CEF
- * 版本不可控也开不了 flag，目视对比（hdr-test/canvas-hdr.html）未见 hlg 亮度差。
- * 故樱花/天气特效/音频可视化保留各自原渲染器，不迁 WebGL。
- * 本文件的探测与上下文助手保留：HDR 调试器展示支持状态，未来 CEF 落地后
- * 可按同一入口接入。
+ * 结论：canvas 真 HDR 只走 WebGPU。WE 的 CEF 版本不可控（WebGPU 大概率未开），
+ * 一切接入必须运行时探测 + 原渲染路径回退；探测结果展示在 HDR 调试器。
  */
 
 export interface HDRCanvasSupport {
     /** 2D 上下文能以 display-p3 创建（只扩色域，无亮度增益） */
     canvas2dP3: boolean;
-    /** WebGL 上下文能把 drawingBufferColorSpace 设为 rec2100-hlg（真 HDR 亮度） */
-    webglHlg: boolean;
+    /** WebGPU 入口存在（同步粗探测；rgba16float+extended 能力用 detectWebGPUHDRSupport） */
+    webgpu: boolean;
     /** UA 里的 Chrome 主版本号（解析失败为 null） */
     chromeVersion: number | null;
 }
@@ -61,35 +57,116 @@ function detect2DP3(): boolean {
     }
 }
 
-/** WebGL 上下文能否把 drawingBufferColorSpace 设为 rec2100-hlg */
-function detectWebGLHLG(): boolean {
-    try {
-        const canvas = document.createElement('canvas');
-        const gl = (canvas.getContext('webgl2') ?? canvas.getContext('webgl')) as
-            | (Omit<WebGLRenderingContext, 'drawingBufferColorSpace'> & {
-                  drawingBufferColorSpace?: unknown;
-              })
-            | null;
-        if (!gl || !('drawingBufferColorSpace' in gl)) return false;
-        // 属性的 TS 类型还没有 rec2100-hlg（较新的 Chrome 才支持），用 unknown 规避
-        gl.drawingBufferColorSpace = 'rec2100-hlg';
-        return gl.drawingBufferColorSpace === 'rec2100-hlg';
-    } catch {
-        return false;
-    }
-}
-
-/** 探测结果（进程内缓存；canvas 能力在页面生命周期内不会变化） */
+/** 同步能力快照（进程内缓存；调试器展示用） */
 export function getHDRCanvasSupport(): HDRCanvasSupport {
     if (!cached) {
+        const gpuExists =
+            typeof navigator !== 'undefined' &&
+            'gpu' in navigator &&
+            (navigator as unknown as { gpu?: unknown }).gpu != null;
         cached = {
             canvas2dP3: detect2DP3(),
-            webglHlg: detectWebGLHLG(),
+            webgpu: gpuExists,
             chromeVersion: chromeVersionFromUA(),
         };
     }
     return cached;
 }
+
+/* ── WebGPU HDR 异步探测 ──
+ * WebGPU 全程异步且类型不在 lib.dom（避免引入 @webgpu/types，这里用最小
+ * 结构类型 + Record 传参）。探测一次缓存 Promise：真请求 adapter/device，
+ * 在离屏画布上 configure rgba16float + display-p3 + extended，成功即可用。 */
+
+interface GPUAdapterLike {
+    requestDevice(): Promise<Record<string, unknown>>;
+}
+interface GPUQueueLike {
+    submit(command: unknown): void;
+    copyExternalImageToTexture(source: unknown, destination: unknown, size: [number, number]): void;
+}
+interface GPUDeviceLike extends Record<string, unknown> {
+    createShaderModule(options: { code: string }): unknown;
+    createRenderPipeline(options: Record<string, unknown>): unknown;
+    createBindGroup(options: Record<string, unknown>): unknown;
+    createSampler(options?: Record<string, unknown>): unknown;
+    createTexture(options: Record<string, unknown>): { createView(): unknown; destroy(): void };
+    createCommandEncoder(): {
+        beginRenderPass(options: Record<string, unknown>): {
+            setPipeline(pipeline: unknown): void;
+            setBindGroup(index: number, group: unknown): void;
+            draw(count: number): void;
+            end(): void;
+        };
+        finish(): unknown;
+    };
+    queue: GPUQueueLike;
+    pushErrorScope(scope: string): void;
+    popErrorScope(): Promise<{ message: string } | null>;
+    destroy(): void;
+}
+interface GPUContextLike {
+    configure(options: Record<string, unknown>): void;
+    getCurrentTexture(): { createView(): unknown };
+}
+interface GPULike {
+    requestAdapter(options?: Record<string, unknown>): Promise<GPUAdapterLike | null>;
+}
+
+function gpu(): GPULike | null {
+    return (navigator as unknown as { gpu?: GPULike }).gpu ?? null;
+}
+
+/** WebGPU rgba16float + extended toneMapping 探测（结果缓存） */
+export function detectWebGPUHDRSupport(): Promise<boolean> {
+    if (!probe) {
+        probe = probeWebGPUHDR().catch(() => false);
+    }
+    return probe;
+}
+let probe: Promise<boolean> | null = null;
+
+async function probeWebGPUHDR(): Promise<boolean> {
+    const nav = gpu();
+    if (!nav) return false;
+    const adapter = await nav.requestAdapter();
+    if (!adapter) return false;
+    const device = (await adapter.requestDevice()) as GPUDeviceLike;
+    try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 4;
+        canvas.height = 4;
+        const ctx = canvas.getContext('webgpu') as GPUContextLike | null;
+        if (!ctx) return false;
+        ctx.configure({
+            device,
+            format: 'rgba16float',
+            colorSpace: 'display-p3',
+            toneMapping: { mode: 'extended' },
+            alphaMode: 'premultiplied',
+        });
+        return true;
+    } catch {
+        return false;
+    } finally {
+        device.destroy();
+    }
+}
+
+/** 供接入方请求 WebGPU 设备（探测通过后调用；与探测共用同一 adapter 路径） */
+export async function requestWebGPUDevice(): Promise<GPUDeviceLike | null> {
+    const nav = gpu();
+    if (!nav) return null;
+    try {
+        const adapter = await nav.requestAdapter();
+        if (!adapter) return null;
+        return (await adapter.requestDevice()) as GPUDeviceLike;
+    } catch {
+        return null;
+    }
+}
+
+/* ── 2D 上下文助手（扩色域；无亮度增益） ── */
 
 /**
  * 以 display-p3 创建 2D 上下文（不支持时静默回退 sRGB）。
@@ -102,27 +179,4 @@ export function get2DContextP3(canvas: HTMLCanvasElement): CanvasRenderingContex
         if (ctx) return ctx;
     }
     return canvas.getContext('2d');
-}
-
-/**
- * 创建支持 rec2100-hlg 的 WebGL 上下文（不支持时回退 sRGB 参数）。
- * 返回 hdr=false 表示回退到 sRGB，调用方保持原有输出即可（无需任何 shader 改动）。
- */
-export function getHDRWebGLContext(
-    canvas: HTMLCanvasElement,
-    attributes: Record<string, unknown> = {}
-): { gl: WebGLRenderingContext | null; hdr: boolean } {
-    const getContext = canvas.getContext.bind(canvas) as (
-        contextId: string,
-        options?: Record<string, unknown>
-    ) => WebGLRenderingContext | null;
-
-    if (getHDRCanvasSupport().webglHlg) {
-        const gl = getContext('webgl2', {
-            ...attributes,
-            drawingBufferColorSpace: 'rec2100-hlg',
-        });
-        if (gl) return { gl, hdr: true };
-    }
-    return { gl: getContext('webgl', attributes), hdr: false };
 }

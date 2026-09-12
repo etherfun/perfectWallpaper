@@ -173,12 +173,12 @@
                         <span class="v" :class="canvasSupport.canvas2dP3 ? 'ok' : 'bad'">
                             {{ canvasSupport.canvas2dP3 ? '支持（仅扩色域）' : '不支持' }}
                         </span>
-                        <span class="k">canvas WebGL rec2100-hlg</span>
-                        <span class="v" :class="canvasSupport.webglHlg ? 'ok' : 'bad'">
+                        <span class="k">canvas WebGPU</span>
+                        <span class="v" :class="canvasSupport.webgpu ? 'ok' : 'bad'">
                             {{
-                                canvasSupport.webglHlg
-                                    ? `支持（真 HDR 亮度，Chrome ${canvasSupport.chromeVersion ?? '?'}）`
-                                    : '不支持'
+                                canvasSupport.webgpu
+                                    ? `入口可用（rgba16float+extended 实测见 hdr-test/canvas-hdr.html，Chrome ${canvasSupport.chromeVersion ?? '?'}）`
+                                    : '不支持（樱花保持 sRGB 显示）'
                             }}
                         </span>
                     </div>

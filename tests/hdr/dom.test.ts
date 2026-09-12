@@ -354,3 +354,56 @@ describe('HDR 图标目标（SVG color/fill 双写）', () => {
         expect(lit.style.getPropertyValue('fill')).toBe('color(display-p3 1.5 1.5 1.5)');
     });
 });
+
+describe('HDR img 图标（drop-shadow 位移换色）', () => {
+    function buildImgIcon(): HTMLImageElement {
+        document.body.innerHTML = `
+            <div id="picture_info">
+                <div class="title">
+                    <img
+                        class="titleicon"
+                        data-css="filter: drop-shadow(rgb(255, 255, 255) 0px 10237px 0px)"
+                        src="data:image/svg+xml;base64,PHN2Zy8+"
+                        alt=""
+                    />
+                </div>
+            </div>`;
+        return document.querySelector('.titleicon') as HTMLImageElement;
+    }
+
+    test('改写 drop-shadow 颜色为超范围值，位移与模糊原样保留', () => {
+        const img = buildImgIcon();
+        applyHDREffect(1.5);
+
+        expect(img.getAttribute('data-hdr-icon')).toBe('1');
+        expect(img.style.getPropertyValue('filter')).toBe(
+            'drop-shadow(0px 10237px 0px color(display-p3 1.5 1.5 1.5))'
+        );
+    });
+
+    test('removeHDREffect 摘除 inline filter', () => {
+        const img = buildImgIcon();
+        applyHDREffect(1.5);
+        removeHDREffect();
+
+        expect(img.hasAttribute('data-hdr-icon')).toBe(false);
+        expect(img.style.getPropertyValue('filter')).toBe('');
+    });
+
+    test('阴影色过暗（原 SVG 底色深）时跳过', () => {
+        document.body.innerHTML = `
+            <div id="picture_info">
+                <img
+                    class="locationicon"
+                    data-css="filter: drop-shadow(rgb(44, 44, 44) 0px 10240px 0px)"
+                    src="data:image/svg+xml;base64,PHN2Zy8+"
+                    alt=""
+                />
+            </div>`;
+        const img = document.querySelector('.locationicon') as HTMLImageElement;
+        applyHDREffect(1.5);
+
+        expect(img.hasAttribute('data-hdr-icon')).toBe(false);
+        expect(img.style.getPropertyValue('filter')).toBe('');
+    });
+});

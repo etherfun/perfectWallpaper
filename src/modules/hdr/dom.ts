@@ -92,6 +92,15 @@ const HDR_ICON_TARGET_SELECTORS = [
     '#player_control .pause-overlay', // 封面暂停遮罩图标
     '#player_control .control-btn', // 上一首 / 播放暂停 / 下一首
     '.dockbar-add-btn', // Dock「添加项目」按钮
+    // base64 img 图标（黑/灰 SVG 平移出视野，可见的是 drop-shadow 位移换色，
+    // 见 _mixins.scss icon-position-hide + _picture-info.scss/_player.scss）：
+    // 这类改写 inline filter——保留位移与模糊，仅把阴影色换成超范围值
+    '#picture_info .titleicon',
+    '#picture_info .authoricon',
+    '#picture_info .locationicon',
+    '#player_control .titleicon',
+    '#player_control .artisticon',
+    '#player_control .albumTitleicon',
 ];
 
 /** observer 挂载的容器根（覆盖目标元素及其运行时替换/变色） */
@@ -205,6 +214,35 @@ function isSvgElement(el: Element): el is SVGElement {
     return typeof SVGElement !== 'undefined' && el instanceof SVGElement;
 }
 
+function isImgElement(el: Element): el is HTMLImageElement {
+    return typeof HTMLImageElement !== 'undefined' && el instanceof HTMLImageElement;
+}
+
+/** 取 computed filter 里单个 drop-shadow 的参数串。
+ * 颜色含嵌套括号（rgb(...)），[^)]+ 会在颜色处提前截断，
+ * 故锚定「整个 filter 就是一个 drop-shadow(...)」用贪婪匹配。 */
+function shadowFilterInner(img: HTMLImageElement): string | undefined {
+    const filter = getComputedStyle(img).getPropertyValue('filter').trim();
+    return /^drop-shadow\((.*)\)$/.exec(filter)?.[1];
+}
+
+/** img 图标的显示色 = drop-shadow 的颜色（scss 位移换色法），也作亮度门槛依据 */
+function readShadowIconColor(img: HTMLImageElement): [number, number, number] | undefined {
+    const inner = shadowFilterInner(img);
+    if (!inner) return undefined;
+    return parseRgb(inner.match(/rgba?\([^)]+\)/)?.[0] ?? '');
+}
+
+/** 重建 img 图标的 filter：保留原位移与模糊，仅把阴影色换成超范围值。
+ * 注意：原阴影若带 alpha（<1）会被替换成不透明超范围色（本项目阴影均为实色）。 */
+function buildShadowFilter(img: HTMLImageElement, color: string): string | undefined {
+    const inner = shadowFilterInner(img);
+    if (!inner) return undefined;
+    const px = Array.from(inner.matchAll(/(-?\d+(?:\.\d+)?)px/g), m => m[1]);
+    const [x = '0', y = '0', blur = '0'] = px;
+    return `drop-shadow(${x}px ${y}px ${blur}px ${color})`;
+}
+
 /** 图标目标必然是其一：HTML 容器宿主或 SVG 形状元素（两者都有 style） */
 type HDRStyledElement = HTMLElement | SVGElement;
 
@@ -228,7 +266,7 @@ function readIconPaintColor(el: Element): string {
 /** 记录原值并写入 inline（value 传 undefined 表示移除） */
 function setIconInline(
     el: HDRStyledElement,
-    prop: 'color' | 'fill',
+    prop: 'color' | 'fill' | 'filter',
     value: string | undefined
 ): void {
     let record = iconOverrides.get(el);
@@ -456,7 +494,10 @@ function refreshIconTargets(multiplier: number, compatMode: boolean): void {
     for (const { el } of collectTargets('icon')) {
         const iconEl = el as HDRStyledElement;
         if (appliedIcons.has(iconEl)) restoreIconInline(iconEl);
-        const rgb = parseRgb(readIconPaintColor(iconEl));
+        // 取色与写入值：img 图标取 drop-shadow 颜色，其余取 color/fill
+        const rgb = isImgElement(iconEl)
+            ? readShadowIconColor(iconEl)
+            : parseRgb(readIconPaintColor(iconEl));
         let eligible = false;
         if (rgb) {
             const [r, g, b] = rgb;
@@ -465,7 +506,11 @@ function refreshIconTargets(multiplier: number, compatMode: boolean): void {
         }
         if (eligible && rgb) {
             const value = hdrColorValue(rgb, multiplier);
-            if (isSvgElement(iconEl)) {
+            if (isImgElement(iconEl)) {
+                // 位移换色法：只换阴影色，位移/模糊原样保留
+                const filter = buildShadowFilter(iconEl, value);
+                if (filter) setIconInline(iconEl, 'filter', filter);
+            } else if (isSvgElement(iconEl)) {
                 // 选择器直接命中 SVG 形状（如月相亮面 path）：只写 fill
                 setIconInline(iconEl, 'fill', value);
             } else {
@@ -567,9 +612,17 @@ export function inspectHDRTargets(): HDRTargetInfo[] {
             const iconEl = el as HDRStyledElement;
             const wasApplied = appliedIcons.has(iconEl);
             const inlineValue =
-                iconEl.style.getPropertyValue('fill') || iconEl.style.getPropertyValue('color');
+                iconEl.style.getPropertyValue('fill') ||
+                iconEl.style.getPropertyValue('color') ||
+                iconEl.style.getPropertyValue('filter');
             if (wasApplied) restoreIconInline(iconEl);
-            const color = readIconPaintColor(iconEl);
+            let color: string;
+            if (isImgElement(iconEl)) {
+                const shadowRgb = readShadowIconColor(iconEl);
+                color = shadowRgb ? `rgb(${shadowRgb[0]}, ${shadowRgb[1]}, ${shadowRgb[2]})` : '';
+            } else {
+                color = readIconPaintColor(iconEl);
+            }
             const rgb = parseRgb(color);
             let luminance = 0;
             let eligible = false;
@@ -582,7 +635,9 @@ export function inspectHDRTargets(): HDRTargetInfo[] {
                 eligible = luminance >= LUMINANCE_THRESHOLD;
             }
             if (wasApplied) {
-                if (isSvgElement(iconEl)) setIconInline(iconEl, 'fill', inlineValue || undefined);
+                if (isImgElement(iconEl)) setIconInline(iconEl, 'filter', inlineValue || undefined);
+                else if (isSvgElement(iconEl))
+                    setIconInline(iconEl, 'fill', inlineValue || undefined);
                 else {
                     setIconInline(iconEl, 'color', inlineValue || undefined);
                     iconEl

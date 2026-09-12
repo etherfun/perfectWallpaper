@@ -32,6 +32,21 @@
   音频可视化的绘制迁到 WebGL（<code>drawingBufferColorSpace: 'rec2100-hlg'</code>）。
 </p>
 
+<!-- Rec2020 ICC 探针：DOM 的超范围 color() 依赖它；canvas hlg 是独立路径，
+     不依赖探针，但下面的 DOM 参照组必须与探针同层才可信 -->
+<img id="probe" src="probe-white.png" alt="Rec2020 ICC probe"
+     style="width:24px;height:24px;display:block;margin:0 0 14px;">
+
+<h2>DOM 参照（判定基准）</h2>
+<p class="hint">
+  左块是已验证可用的 DOM 超范围背景色写法（color(display-p3 2 1 2)）。
+  <b>左块必须明显比右块亮</b>，本页其他对比才有效；若左块不亮，先确认系统 HDR 开着。
+</p>
+<div class="pair">
+  <div class="cell"><span class="hdr">HDR 参照</span></div>
+  <div class="cell"><span class="sdr">SDR 白</span></div>
+</div>
+
 <table id="report">
   <tr><th>能力</th><th>结果</th><th>说明</th></tr>
 </table>

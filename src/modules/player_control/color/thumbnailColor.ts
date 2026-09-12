@@ -31,13 +31,13 @@ export function thumbnailsue(): void {
     const thumbnailcolor =
         playerControlYakelibgusetb !== 5
             ? (methodGroup?.[playerControlYakelibgusetb - 1] ?? null)
-            : playerControlYakelicColor ?? null;
+            : (playerControlYakelicColor ?? null);
 
     runtimeStore.updatePlayerInfo({
         fontcolor:
             playerControlFontusetb !== 5
                 ? (methodGroup?.[playerControlFontusetb - 1] ?? null)
-                : playerControlColor ?? null,
+                : (playerControlColor ?? null),
     });
 
     if (thumbnailcolor) {
@@ -69,12 +69,16 @@ export function thumbnailsue(): void {
  * 通过超大偏移 drop-shadow 给 SVG 图标染色（保留原 hack 写法以兼容）。
  */
 function applyIconColor(rgb: RgbTuple | string | null): void {
-    const titleicon = elements.playerControl.title?.querySelector('.titleicon');
-    const artisticon = elements.playerControl.artist?.querySelector('.artisticon');
-    const albumTitleicon = elements.playerControl.albumTitle?.querySelector('.albumTitleicon');
-
-    const filter = 'drop-shadow(0 10240px ' + 'rgb(' + rgb + '))';
-    if (titleicon) (titleicon as HTMLElement).style.filter = filter;
-    if (artisticon) (artisticon as HTMLElement).style.filter = filter;
-    if (albumTitleicon) (albumTitleicon as HTMLElement).style.filter = filter;
+    // 通过 body 级 CSS 变量染色（SCSS 的 drop-shadow(... var(--player-icon-color))
+    // 自动响应）。历史上这里是直接覆写每个 img 的 inline filter——与 HDR 层
+    // （hdr/dom.ts）的 inline 写入互相踩踏：换歌覆写 HDR 值、HDR 还原旧基色
+    // 又盖掉新色。改走变量后两边只通过 computed 值解耦。
+    if (rgb === null) {
+        elements.body.style.removeProperty('--player-icon-color');
+        return;
+    }
+    elements.body.style.setProperty(
+        '--player-icon-color',
+        typeof rgb === 'string' ? rgb : rgb.join(', ')
+    );
 }

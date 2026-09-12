@@ -120,6 +120,20 @@
                 width: min-content;
                 overflow: hidden;
 
+                // 三个取色图标（img）的染色：超大偏移 drop-shadow 投回可见色
+                // （本体被 icon-position-hide 平移出视野）。颜色走 body 级变量
+                // --player-icon-color（thumbnailColor.applyIconColor 每次取色更新），
+                // 取色未就绪时回退用户配置色 --player-color。
+                // 历史上由 JS 直接覆写各 img 的 inline filter，与 HDR 层的
+                // inline 写入互相踩踏，改走变量解耦（HDR 层读 computed 值）。
+                .titleicon,
+                .artisticon,
+                .albumTitleicon {
+                    filter: drop-shadow(
+                        0 10240px rgb(var(--player-icon-color, var(--player-color)))
+                    );
+                }
+
                 .title {
                     padding-top: 0.1em;
                     font-size: 0.45em;

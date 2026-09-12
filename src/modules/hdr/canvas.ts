@@ -10,6 +10,15 @@
  *   0.75 以上即高亮区，配合 shader 输出可实现真 HDR 亮度（Chrome 121+ 起）。
  *
  * WE 的 CEF 版本无任何记录，两者都必须运行时探测；不支持时调用方回退 sRGB。
+ *
+ * ── 结论（2026-09，用户 HDR 屏目视 + 教程作者结论）：不做 canvas 迁移 ──
+ * 教程（flyhigher.top/develop/2693.html「HDR 画布」节）明确：所有浏览器的
+ * HDR 画布都在初级阶段，当前只有 Chrome 且需 enable-experimental-web-platform-
+ * features flag 才部分可用，且存在「无法导入 HDR 纹理」等生产级阻断。WE 的 CEF
+ * 版本不可控也开不了 flag，目视对比（hdr-test/canvas-hdr.html）未见 hlg 亮度差。
+ * 故樱花/天气特效/音频可视化保留各自原渲染器，不迁 WebGL。
+ * 本文件的探测与上下文助手保留：HDR 调试器展示支持状态，未来 CEF 落地后
+ * 可按同一入口接入。
  */
 
 export interface HDRCanvasSupport {

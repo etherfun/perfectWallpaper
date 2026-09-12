@@ -46,18 +46,9 @@ const HDR_TARGET_SELECTORS = [
     '#weatherFeels',
     '#weatherCity',
     // 图片信息（yakeli 板在 .info 容器上，文字 span 自身无背景）
-    '#picture_info .info .title span.right',
-    '#picture_info .info .title span.left',
-    '#picture_info .info .author span.right',
-    '#picture_info .info .author span.left',
-    '#picture_info .info .description',
     // 播放器（.title/.artist/.albumTitle 内是 span + svg 图标，只取文字 span）
-    '#player_control .info .title span.right',
-    '#player_control .info .title span.left',
-    '#player_control .info .artist span.right',
-    '#player_control .info .artist span.left',
-    '#player_control .info .albumTitle span.right',
-    '#player_control .info .albumTitle span.left',
+    // ↑ 两处文字色来自取色主题（--picture-info-color / --player-color），
+    //   会随歌曲/壁纸变成深色 → 移入下方 THEME 列表跳过亮度门槛
     // 系统监控（rows 与 cards 两种模式；排除自带徽章底的 .tag）
     '#system-monitor .sysmon-label',
     '#system-monitor .sysmon-value',
@@ -71,6 +62,27 @@ const HDR_TARGET_SELECTORS = [
     '#fullscreen-lyrics .lyric-line .translation',
     '#fullscreen-lyrics .lyric-line .roman',
     '#lyrics-clock',
+];
+
+/**
+ * 主题驱动的文字目标：颜色来自取色主题（随歌曲/壁纸变成任意深浅），
+ * 不做亮度门槛——用户确认「不用管亮度，HDR 倍率自己会映射」，
+ * 深色主题色同样跟随面板发光（同 img 图标的处理原则）。
+ */
+const HDR_THEME_TARGET_SELECTORS = [
+    // 图片信息（取色主题 --picture-info-color）
+    '#picture_info .info .title span.right',
+    '#picture_info .info .title span.left',
+    '#picture_info .info .author span.right',
+    '#picture_info .info .author span.left',
+    '#picture_info .info .description',
+    // 播放器（取色主题 --player-color）
+    '#player_control .info .title span.right',
+    '#player_control .info .title span.left',
+    '#player_control .info .artist span.right',
+    '#player_control .info .artist span.left',
+    '#player_control .info .albumTitle span.right',
+    '#player_control .info .albumTitle span.left',
 ];
 
 /**
@@ -189,23 +201,26 @@ interface CollectedTarget {
     el: Element;
     selector: string;
     kind: 'text' | 'icon';
+    /** 主题驱动（取色主题色，可为任意深浅）：跳过亮度门槛 */
+    theme?: boolean;
 }
 
 function collectTargets(kind: 'text' | 'icon' | 'all' = 'all'): CollectedTarget[] {
     const out: CollectedTarget[] = [];
     const seen = new Set<Element>();
-    const scan = (selectors: string[], targetKind: 'text' | 'icon'): void => {
+    const scan = (selectors: string[], targetKind: 'text' | 'icon', theme = false): void => {
         if (kind !== 'all' && kind !== targetKind) return;
         for (const selector of selectors) {
             document.querySelectorAll(selector).forEach(el => {
                 if (!seen.has(el)) {
                     seen.add(el);
-                    out.push({ el, selector, kind: targetKind });
+                    out.push({ el, selector, kind: targetKind, theme });
                 }
             });
         }
     };
     scan(HDR_TARGET_SELECTORS, 'text');
+    scan(HDR_THEME_TARGET_SELECTORS, 'text', true);
     scan(HDR_ICON_TARGET_SELECTORS, 'icon');
     return out;
 }
@@ -459,15 +474,20 @@ function refresh(multiplier: number, compatMode: boolean): void {
 }
 
 function refreshTextTargets(multiplier: number, compatMode: boolean): void {
-    for (const { el } of collectTargets('text')) {
+    for (const { el, theme } of collectTargets('text')) {
         const textEl = el as HTMLElement;
         if (applied.has(textEl)) clearInlineHDR(textEl);
         const rgb = parseRgb(readColor(textEl));
         let eligible = false;
         if (rgb) {
-            const [r, g, b] = rgb;
-            const luminance = 0.2126 * (r / 255) + 0.7152 * (g / 255) + 0.0722 * (b / 255);
-            eligible = luminance >= LUMINANCE_THRESHOLD;
+            if (theme) {
+                // 主题驱动目标跳过亮度门槛（同 img 图标原则：HDR 倍率自己映射）
+                eligible = true;
+            } else {
+                const [r, g, b] = rgb;
+                const luminance = 0.2126 * (r / 255) + 0.7152 * (g / 255) + 0.0722 * (b / 255);
+                eligible = luminance >= LUMINANCE_THRESHOLD;
+            }
         }
         if (eligible && rgb) {
             // 目标自己带一张 ICC 探针（背景层），祖先建层就不再有害，
@@ -560,6 +580,15 @@ function setObserverEnabled(enabled: boolean): void {
                     childList: true,
                     subtree: true,
                 });
+            });
+        }
+        // body 的 inline style 是取色主题变量的挂载点（--player-color /
+        // --picture-info-color 等）：换歌/换壁纸只改这里，组件根无任何
+        // mutation，不观察 body 的话钉住的 HDR 颜色不会跟随主题更新
+        if (document.body) {
+            observer?.observe(document.body, {
+                attributes: true,
+                attributeFilter: ['style'],
             });
         }
     } else {

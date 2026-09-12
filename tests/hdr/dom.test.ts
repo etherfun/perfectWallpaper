@@ -409,3 +409,49 @@ describe('HDR img 图标（drop-shadow 位移换色）', () => {
         );
     });
 });
+
+describe('主题驱动文字目标（取色主题，跳过亮度门槛）', () => {
+    test('深色主题色（如取色蓝 #2C5F8A）也应用 HDR', () => {
+        document.body.innerHTML = `
+            <div id="player_control">
+                <div class="info">
+                    <div class="title"><span class="left" style="color: rgb(44, 95, 138)">晴天</span></div>
+                </div>
+            </div>`;
+        const span = document.querySelector('#player_control .title span.left') as HTMLElement;
+        applyHDREffect(1.5);
+
+        expect(span.getAttribute('data-hdr-text')).toBe('1');
+        expect(span.style.getPropertyValue('background-color')).toBe(
+            'color(display-p3 0.259 0.559 0.812)'
+        );
+    });
+
+    test('主题色变化后（body CSS 变量更新）重算跟随新颜色', () => {
+        document.body.innerHTML = `
+            <div id="player_control">
+                <div class="info">
+                    <div class="title"><span class="left" style="color: rgb(44, 95, 138)">晴天</span></div>
+                </div>
+            </div>`;
+        const span = document.querySelector('#player_control .title span.left') as HTMLElement;
+        applyHDREffect(1.5);
+        expect(span.style.getPropertyValue('background-color')).toBe(
+            'color(display-p3 0.259 0.559 0.812)'
+        );
+
+        // 模拟换歌：handler 改 span 颜色（observer 在 refresh 之外启用中），
+        // rAF 去抖后应重算出新的 HDR 值
+        span.style.color = 'rgb(45, 107, 63)';
+        return new Promise<void>(resolve => {
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                    expect(span.style.getPropertyValue('background-color')).toBe(
+                        'color(display-p3 0.265 0.629 0.371)'
+                    );
+                    resolve();
+                });
+            });
+        });
+    });
+});

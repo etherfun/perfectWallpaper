@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>SVG 图标 HDR 路径实验</title>
+<style>
+    body {
+        margin: 0;
+        padding: 32px;
+        background: #111;
+        color: #ddd;
+        font: 14px/1.6 system-ui, sans-serif;
+    }
+    h1 { font-size: 18px; }
+    p.note { color: #9ad; max-width: 760px; }
+    .row {
+        display: flex;
+        gap: 28px;
+        align-items: flex-end;
+        flex-wrap: wrap;
+        margin: 26px 0;
+    }
+    .cell { text-align: center; }
+    .cell .tag { display: block; margin-top: 8px; font-size: 12px; color: #8af; }
+    .cell .cap { display: block; font-size: 11px; color: #777; max-width: 170px; }
+
+    /* 页面级 Rec2020 探针（与内容同在 body 层，独立页已验证有效） */
+    #probe { width: 24px; height: 24px; display: block; }
+
+    /* 0. 文字参照：已验证的 background-clip: text 路径 */
+    .ref-hdr {
+        font: bold 42px system-ui;
+        background-color: color(display-p3 2.5 2.5 2.5);
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+    }
+    .ref-sdr { font: bold 42px system-ui; color: #fff; }
+
+    /* 1. currentColor 路径：svg fill="currentColor" + 容器 color 超范围 */
+    .cur-hdr { color: color(display-p3 2.5 2.5 2.5); }
+    .cur-sdr { color: #fff; }
+    .cur-hdr svg, .cur-sdr svg, .fill-hdr svg, .fill-sdr svg { width: 64px; height: 64px; display: block; }
+
+    /* 2. CSS fill 直写路径：标记 fill="#000"，CSS fill 优先级更高 */
+    .fill-hdr svg { fill: color(display-p3 2.5 2.5 2.5); }
+    .fill-sdr svg { fill: #fff; }
+
+    /* 3. mask 方案：超范围 background-color + SVG 数据 URL 作遮罩
+      （矩阵实测 mask-image 不阻断，background >1 是被保留的路径 → 理论最稳） */
+    .mask-hdr, .mask-sdr {
+        width: 64px; height: 64px;
+        -webkit-mask-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M8 5v14l11-7z'/></svg>");
+        -webkit-mask-size: contain;
+        -webkit-mask-repeat: no-repeat;
+        mask-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M8 5v14l11-7z'/></svg>");
+        mask-size: contain;
+        mask-repeat: no-repeat;
+    }
+    .mask-hdr { background-color: color(display-p3 2.5 2.5 2.5); }
+    .mask-sdr { background-color: #fff; }
+
+    /* 4. filter brightness 对照：预期被钳制（SDR 白提亮后仍 255） */
+    .bri-hdr { width: 64px; height: 64px; filter: brightness(2.5); }
+</style>
+</head>
+<body>
+<h1>SVG 图标 HDR 路径实验</h1>
+<p class="note">
+    HDR 屏上逐格对比：<b>0 号文字参照</b>应当发光（已验证路径）。若 1（currentColor）或
+    2（CSS fill）与 SDR 同亮度，说明 Chrome 对 SVG 着色走的是被钳制路径；若 3（mask）发光
+    而它们不发光，图标 HDR 就走 mask 方案。4 号 brightness 预期与 SDR 一样亮（提亮被钳到白）。
+</p>
+<img id="probe" src="probe-white.png" alt="Rec2020 ICC probe" />
+
+<div class="row">
+    <div class="cell">
+        <span class="ref-hdr">HDR</span>
+        <span class="tag">0a 文字参照（应最亮）</span>
+        <span class="cap">background-clip: text + color() 2.5</span>
+    </div>
+    <div class="cell">
+        <span class="ref-sdr">SDR</span>
+        <span class="tag">0b 文字对照</span>
+        <span class="cap">普通 #fff</span>
+    </div>
+    <div class="cell">
+        <div class="cur-hdr">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+        </div>
+        <span class="tag">1 currentColor</span>
+        <span class="cap">容器 color: color() 2.5，svg fill="currentColor"</span>
+    </div>
+    <div class="cell">
+        <div class="cur-sdr">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+        </div>
+        <span class="tag">1b currentColor 对照</span>
+        <span class="cap">color: #fff</span>
+    </div>
+    <div class="cell">
+        <div class="fill-hdr">
+            <svg viewBox="0 0 24 24" fill="#000"><path d="M8 5v14l11-7z"/></svg>
+        </div>
+        <span class="tag">2 CSS fill 直写</span>
+        <span class="cap">fill: color() 2.5（覆盖 fill 属性）</span>
+    </div>
+    <div class="cell">
+        <div class="fill-sdr">
+            <svg viewBox="0 0 24 24" fill="#000"><path d="M8 5v14l11-7z"/></svg>
+        </div>
+        <span class="tag">2b fill 对照</span>
+        <span class="cap">fill: #fff</span>
+    </div>
+    <div class="cell">
+        <div class="mask-hdr"></div>
+        <span class="tag">3 mask 方案</span>
+        <span class="cap">background-color: color() 2.5 + SVG 遮罩</span>
+    </div>
+    <div class="cell">
+        <div class="mask-sdr"></div>
+        <span class="tag">3b mask 对照</span>
+        <span class="cap">background-color: #fff + SVG 遮罩</span>
+    </div>
+    <div class="cell">
+        <svg class="bri-hdr" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z"/></svg>
+        <span class="tag">4 brightness(2.5) 对照</span>
+        <span class="cap">预期被钳到白，与 SDR 一样</span>
+    </div>
+</div>
+
+<p class="note" id="cap"></p>
+<script>
+    document.getElementById('cap').textContent =
+        'dynamic-range: high = ' + matchMedia('(dynamic-range: high)').matches;
+</script>
+</body>
+</html>

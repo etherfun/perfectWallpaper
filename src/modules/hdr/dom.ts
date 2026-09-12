@@ -68,7 +68,30 @@ const HDR_TARGET_SELECTORS = [
     '#system-monitor .sysmon-card__label',
     // 全屏歌词（.word.active 的高亮色由 _fullscreen-lyrics.scss 的 hdr-active 规则保留）
     '#fullscreen-lyrics .lyric-line .original',
+    '#fullscreen-lyrics .lyric-line .translation',
+    '#fullscreen-lyrics .lyric-line .roman',
     '#lyrics-clock',
+];
+
+/**
+ * HDR 图标目标（内联 SVG，fill="currentColor" 跟随 CSS color）。
+ *
+ * SVG 路径用不上文字方案的 background-clip: text，改为把超范围值**双写**到
+ * CSS `color`（currentColor 图标跟随它）与 SVG `fill`（优先级高于标记里的
+ * fill 属性）：哪条路径 Chrome 保留超范围值哪条生效，被钳回白色的一侧就是
+ * 图标现状——最坏情况「无变化」，无害探测。
+ *
+ * 层里的探针仍来自 index.ts 的宿主注入（HDR_PROBE_HOST_SELECTORS）：
+ * 这些容器没有 overflow 裁剪，视口外探针与图标同层（同 #clock 的已验证模式）。
+ * 图标本身不做亮度门槛以外的任何视觉改动，深色图标（如预警红色）自动跳过。
+ */
+const HDR_ICON_TARGET_SELECTORS = [
+    '#weatherIcon', // 天气主图标（qweather svg，scss 设 color: white）
+    '#pIconImg', // 天气逐小时面板大图标
+    '#weatherMoonphase .moon-lit', // 月相亮面（.moon-dark 保持 0.25 透明度不发光）
+    '#player_control .pause-overlay', // 封面暂停遮罩图标
+    '#player_control .control-btn', // 上一首 / 播放暂停 / 下一首
+    '.dockbar-add-btn', // Dock「添加项目」按钮
 ];
 
 /** observer 挂载的容器根（覆盖目标元素及其运行时替换/变色） */
@@ -142,6 +165,10 @@ const HDR_PROPS = [
 ] as const;
 
 const applied = new Set<HTMLElement>();
+/** 已应用 HDR 的图标目标（容器 HTML 元素或 SVG 形状元素） */
+const appliedIcons = new Set<HDRStyledElement>();
+/** 图标应用前的 inline color/fill 记录（每轮 refresh 开头还原基色用） */
+const iconOverrides = new Map<HDRStyledElement, Map<string, string | null>>();
 let observer: MutationObserver | undefined;
 let currentMultiplier = 1;
 /** 兼容模式（scheduleRefresh 的 rAF 重放也要沿用同一状态） */
@@ -150,22 +177,91 @@ let refreshQueued = false;
 
 /** 单个目标的匹配信息（调试器展示选择器用） */
 interface CollectedTarget {
-    el: HTMLElement;
+    el: Element;
     selector: string;
+    kind: 'text' | 'icon';
 }
 
-function collectTargets(): CollectedTarget[] {
+function collectTargets(kind: 'text' | 'icon' | 'all' = 'all'): CollectedTarget[] {
     const out: CollectedTarget[] = [];
-    const seen = new Set<HTMLElement>();
-    for (const selector of HDR_TARGET_SELECTORS) {
-        document.querySelectorAll<HTMLElement>(selector).forEach(el => {
-            if (!seen.has(el)) {
-                seen.add(el);
-                out.push({ el, selector });
-            }
-        });
-    }
+    const seen = new Set<Element>();
+    const scan = (selectors: string[], targetKind: 'text' | 'icon'): void => {
+        if (kind !== 'all' && kind !== targetKind) return;
+        for (const selector of selectors) {
+            document.querySelectorAll(selector).forEach(el => {
+                if (!seen.has(el)) {
+                    seen.add(el);
+                    out.push({ el, selector, kind: targetKind });
+                }
+            });
+        }
+    };
+    scan(HDR_TARGET_SELECTORS, 'text');
+    scan(HDR_ICON_TARGET_SELECTORS, 'icon');
     return out;
+}
+
+function isSvgElement(el: Element): el is SVGElement {
+    return typeof SVGElement !== 'undefined' && el instanceof SVGElement;
+}
+
+/** 图标目标必然是其一：HTML 容器宿主或 SVG 形状元素（两者都有 style） */
+type HDRStyledElement = HTMLElement | SVGElement;
+
+/** 生成超范围 color() 值（文字背景色与图标 color/fill 共用） */
+function hdrColorValue(rgb: [number, number, number], multiplier: number): string {
+    const [r, g, b] = rgb;
+    const f = (v: number): string => String(Math.round((v / 255) * multiplier * 1000) / 1000);
+    return `color(display-p3 ${f(r)} ${f(g)} ${f(b)})`;
+}
+
+/** SVG 图标当前的着色：优先 fill（显式指定时），currentColor/未指定回落到 color */
+function readIconPaintColor(el: Element): string {
+    const cs = getComputedStyle(el);
+    if (isSvgElement(el)) {
+        const fill = cs.getPropertyValue('fill');
+        if (fill && fill !== 'none' && !/currentcolor/i.test(fill)) return fill;
+    }
+    return cs.getPropertyValue('color') || '';
+}
+
+/** 记录原值并写入 inline（value 传 undefined 表示移除） */
+function setIconInline(
+    el: HDRStyledElement,
+    prop: 'color' | 'fill',
+    value: string | undefined
+): void {
+    let record = iconOverrides.get(el);
+    if (!record) {
+        record = new Map();
+        iconOverrides.set(el, record);
+    }
+    if (!record.has(prop)) record.set(prop, el.style.getPropertyValue(prop) || null);
+    if (value === undefined) el.style.removeProperty(prop);
+    else el.style.setProperty(prop, value);
+}
+
+/** 还原单个元素的 iconOverrides 记录 */
+function restoreIconRecord(el: HDRStyledElement): void {
+    const record = iconOverrides.get(el);
+    if (record) {
+        for (const [prop, prev] of record) {
+            if (prev) el.style.setProperty(prop, prev);
+            else el.style.removeProperty(prop);
+        }
+        iconOverrides.delete(el);
+    }
+}
+
+/** 还原图标目标的 inline color/fill（移除效果 / 每轮 refresh 重算前）。
+ * 容器宿主会连带还原其子 SVG 的 fill 记录——它们不在 appliedIcons 里，
+ * 只走宿主自身的话 fill 会永远留在 HDR 值上。 */
+function restoreIconInline(el: HDRStyledElement): void {
+    restoreIconRecord(el);
+    el.removeAttribute('data-hdr-icon');
+    if (!isSvgElement(el)) {
+        el.querySelectorAll<SVGElement>('svg').forEach(restoreIconRecord);
+    }
 }
 
 /** 解析 rgb()/rgba() 计算值（兼容逗号与空格 + `/` 两种现代语法、百分比分量） */
@@ -240,10 +336,10 @@ interface OverrideEntry {
     /** 覆盖前的 computed 值（调试器扫描要看到「真凶」而不是被我们清掉后的样子） */
     original: string;
 }
-/** node → (被清除的属性 → 原始值记录) */
-const overrides = new Map<HTMLElement, Map<string, OverrideEntry>>();
+/** node → (被清除的属性 → 原始值记录)；图标目标可能是 SVG 元素，故键为 Element */
+const overrides = new Map<Element, Map<string, OverrideEntry>>();
 
-function setOverride(node: HTMLElement, prop: string, value: string, original: string): void {
+function setOverride(node: HDRStyledElement, prop: string, value: string, original: string): void {
     let record = overrides.get(node);
     if (!record) {
         record = new Map();
@@ -259,9 +355,10 @@ function setOverride(node: HTMLElement, prop: string, value: string, original: s
 const WILL_CHANGE_BLOCKING = /transform|opacity|filter/;
 
 /** 该节点所在的绘制层里是否已经有 ICC 探针（节点自身是目标，或子树里有目标） */
-function layerHasProbeImage(node: HTMLElement): boolean {
+function layerHasProbeImage(node: Element): boolean {
     if (node.getAttribute('data-hdr-text') === '1') return true;
-    return !!node.querySelector('[data-hdr-text="1"]');
+    if (node.getAttribute('data-hdr-icon') === '1') return true;
+    return !!node.querySelector('[data-hdr-text="1"], [data-hdr-icon="1"]');
 }
 
 /**
@@ -273,19 +370,20 @@ function layerHasProbeImage(node: HTMLElement): boolean {
  * 被提升的层里，所以层提升不再有害。于是 yakeli 亚克力、毛玻璃这类壁纸效果在
  * HDR 模式下可以原样保留。
  */
-function suppressCompositorLayers(el: HTMLElement, compatMode: boolean): void {
-    let node: HTMLElement | null = el;
+function suppressCompositorLayers(el: Element, compatMode: boolean): void {
+    let node: Element | null = el;
     while (node && node !== document.body) {
         const cs = getComputedStyle(node);
         if (compatMode) {
             const backdrop = cs.getPropertyValue('backdrop-filter');
             if (backdrop && backdrop !== 'none') {
-                setOverride(node, 'backdrop-filter', 'none', backdrop);
+                // 链上都是 HTML 元素（svg 形状无子元素链），收窄安全
+                setOverride(node as HDRStyledElement, 'backdrop-filter', 'none', backdrop);
             }
         }
         const willChange = cs.getPropertyValue('will-change');
         if (willChange && WILL_CHANGE_BLOCKING.test(willChange)) {
-            setOverride(node, 'will-change', 'auto', willChange);
+            setOverride(node as HDRStyledElement, 'will-change', 'auto', willChange);
         }
         node = node.parentElement;
     }
@@ -294,9 +392,11 @@ function suppressCompositorLayers(el: HTMLElement, compatMode: boolean): void {
 /** 还原所有被临时清除的属性（移除效果 / 每轮 refresh 开头调用） */
 function restoreOverrides(): void {
     for (const [node, record] of overrides) {
+        // setOverride 只在 HTML 容器链上调用（svg 形状不进 overrides），收窄安全
+        const styled = node as HDRStyledElement;
         for (const [prop, entry] of record) {
-            if (entry.prev) node.style.setProperty(prop, entry.prev);
-            else node.style.removeProperty(prop);
+            if (entry.prev) styled.style.setProperty(prop, entry.prev);
+            else styled.style.removeProperty(prop);
         }
     }
     overrides.clear();
@@ -313,42 +413,75 @@ function refresh(multiplier: number, compatMode: boolean): void {
         // 节奏逐帧变色），若只加不减，兼容模式下祖先的 backdrop-filter 会永远停在
         // none（毛玻璃失效）。还原与重新应用都在同一帧内同步完成，不会闪。
         restoreOverrides();
-        for (const { el } of collectTargets()) {
-            if (applied.has(el)) clearInlineHDR(el);
-            const rgb = parseRgb(readColor(el));
-            let eligible = false;
-            if (rgb) {
-                const [r, g, b] = rgb;
-                const luminance = 0.2126 * (r / 255) + 0.7152 * (g / 255) + 0.0722 * (b / 255);
-                eligible = luminance >= LUMINANCE_THRESHOLD;
-            }
-            if (eligible && rgb) {
-                const [r, g, b] = rgb;
-                // 目标自己带一张 ICC 探针（背景层），祖先建层就不再有害，
-                // 于是 yakeli 亚克力这类壁纸效果可以原样保留
-                for (const [prop] of PROBE_BACKGROUND) {
-                    el.style.setProperty(prop, probeBackgroundValue(prop));
-                }
-                // 先打标记：suppressCompositorLayers 据此判断「本层已有探针」
-                el.setAttribute('data-hdr-text', '1');
-                // 兼容模式下回退到清零祖先的合成器属性（保守机制）
-                suppressCompositorLayers(el, compatMode);
-                const f = (v: number): string =>
-                    String(Math.round((v / 255) * multiplier * 1000) / 1000);
-                el.style.setProperty(
-                    'background-color',
-                    `color(display-p3 ${f(r)} ${f(g)} ${f(b)})`
-                );
-                el.style.setProperty('-webkit-text-fill-color', 'transparent');
-                // 面板继承下来的深色阴影会透过透明字形显形，把 HDR 文字压脏
-                el.style.setProperty('text-shadow', 'none');
-                applied.add(el);
-            } else {
-                applied.delete(el);
-            }
-        }
+        refreshTextTargets(multiplier, compatMode);
+        refreshIconTargets(multiplier, compatMode);
     } finally {
         setObserverEnabled(true);
+    }
+}
+
+function refreshTextTargets(multiplier: number, compatMode: boolean): void {
+    for (const { el } of collectTargets('text')) {
+        const textEl = el as HTMLElement;
+        if (applied.has(textEl)) clearInlineHDR(textEl);
+        const rgb = parseRgb(readColor(textEl));
+        let eligible = false;
+        if (rgb) {
+            const [r, g, b] = rgb;
+            const luminance = 0.2126 * (r / 255) + 0.7152 * (g / 255) + 0.0722 * (b / 255);
+            eligible = luminance >= LUMINANCE_THRESHOLD;
+        }
+        if (eligible && rgb) {
+            // 目标自己带一张 ICC 探针（背景层），祖先建层就不再有害，
+            // 于是 yakeli 亚克力这类壁纸效果可以原样保留
+            for (const [prop] of PROBE_BACKGROUND) {
+                textEl.style.setProperty(prop, probeBackgroundValue(prop));
+            }
+            // 先打标记：suppressCompositorLayers 据此判断「本层已有探针」
+            textEl.setAttribute('data-hdr-text', '1');
+            // 兼容模式下回退到清零祖先的合成器属性（保守机制）
+            suppressCompositorLayers(textEl, compatMode);
+            textEl.style.setProperty('background-color', hdrColorValue(rgb, multiplier));
+            textEl.style.setProperty('-webkit-text-fill-color', 'transparent');
+            // 面板继承下来的深色阴影会透过透明字形显形，把 HDR 文字压脏
+            textEl.style.setProperty('text-shadow', 'none');
+            applied.add(textEl);
+        } else {
+            applied.delete(textEl);
+        }
+    }
+}
+
+function refreshIconTargets(multiplier: number, compatMode: boolean): void {
+    for (const { el } of collectTargets('icon')) {
+        const iconEl = el as HDRStyledElement;
+        if (appliedIcons.has(iconEl)) restoreIconInline(iconEl);
+        const rgb = parseRgb(readIconPaintColor(iconEl));
+        let eligible = false;
+        if (rgb) {
+            const [r, g, b] = rgb;
+            const luminance = 0.2126 * (r / 255) + 0.7152 * (g / 255) + 0.0722 * (b / 255);
+            eligible = luminance >= LUMINANCE_THRESHOLD;
+        }
+        if (eligible && rgb) {
+            const value = hdrColorValue(rgb, multiplier);
+            if (isSvgElement(iconEl)) {
+                // 选择器直接命中 SVG 形状（如月相亮面 path）：只写 fill
+                setIconInline(iconEl, 'fill', value);
+            } else {
+                // 容器宿主：color 走 currentColor 图标，fill 直写子 SVG
+                // （CSS fill 优先级高于标记里的 fill 属性）
+                setIconInline(iconEl, 'color', value);
+                iconEl
+                    .querySelectorAll<SVGElement>('svg')
+                    .forEach(svg => setIconInline(svg, 'fill', value));
+                suppressCompositorLayers(iconEl, compatMode);
+            }
+            iconEl.setAttribute('data-hdr-icon', '1');
+            appliedIcons.add(iconEl);
+        } else {
+            appliedIcons.delete(iconEl);
+        }
     }
 }
 
@@ -402,6 +535,8 @@ export function removeHDREffect(): void {
     restoreOverrides();
     for (const el of Array.from(applied)) clearInlineHDR(el);
     applied.clear();
+    for (const el of Array.from(appliedIcons)) restoreIconInline(el);
+    appliedIcons.clear();
 }
 
 /** 调试器用的目标元素快照 */
@@ -425,13 +560,53 @@ export interface HDRTargetInfo {
 /** 只读枚举当前目标状态，不做任何修改（调试器面板展示用） */
 export function inspectHDRTargets(): HDRTargetInfo[] {
     const result: HDRTargetInfo[] = [];
-    for (const { el, selector } of collectTargets()) {
-        // 已应用元素先摘除 inline 才能读到基础色；摘除前先记下原内联背景色，
+    for (const { el, selector, kind } of collectTargets('all')) {
+        // 已应用元素先摘除 inline 才能读到基础色；摘除前先记下原内联值，
         // 读完原样恢复，避免 inspector 本身改变视觉
-        const wasApplied = applied.has(el);
-        const inlineColor = wasApplied ? el.style.getPropertyValue('background-color') : '';
-        if (wasApplied) clearInlineHDR(el);
-        const color = readColor(el);
+        if (kind === 'icon') {
+            const iconEl = el as HDRStyledElement;
+            const wasApplied = appliedIcons.has(iconEl);
+            const inlineValue =
+                iconEl.style.getPropertyValue('fill') || iconEl.style.getPropertyValue('color');
+            if (wasApplied) restoreIconInline(iconEl);
+            const color = readIconPaintColor(iconEl);
+            const rgb = parseRgb(color);
+            let luminance = 0;
+            let eligible = false;
+            if (rgb) {
+                const [r, g, b] = rgb;
+                luminance =
+                    Math.round(
+                        (0.2126 * (r / 255) + 0.7152 * (g / 255) + 0.0722 * (b / 255)) * 1000
+                    ) / 1000;
+                eligible = luminance >= LUMINANCE_THRESHOLD;
+            }
+            if (wasApplied) {
+                if (isSvgElement(iconEl)) setIconInline(iconEl, 'fill', inlineValue || undefined);
+                else {
+                    setIconInline(iconEl, 'color', inlineValue || undefined);
+                    iconEl
+                        .querySelectorAll<SVGElement>('svg')
+                        .forEach(svg => setIconInline(svg, 'fill', inlineValue || undefined));
+                }
+                iconEl.setAttribute('data-hdr-icon', '1');
+            }
+            result.push({
+                selector,
+                text: '(svg icon)',
+                color,
+                luminance,
+                eligible,
+                applied: wasApplied,
+                inlineColor: wasApplied ? inlineValue : '',
+            });
+            continue;
+        }
+        const textEl = el as HTMLElement;
+        const wasApplied = applied.has(textEl);
+        const inlineColor = wasApplied ? textEl.style.getPropertyValue('background-color') : '';
+        if (wasApplied) clearInlineHDR(textEl);
+        const color = readColor(textEl);
         const rgb = parseRgb(color);
         let luminance = 0;
         let eligible = false;
@@ -443,15 +618,15 @@ export function inspectHDRTargets(): HDRTargetInfo[] {
             eligible = luminance >= LUMINANCE_THRESHOLD;
         }
         if (wasApplied) {
-            el.style.setProperty('background-color', inlineColor);
-            el.style.setProperty('-webkit-background-clip', 'text');
-            el.style.setProperty('background-clip', 'text');
-            el.style.setProperty('-webkit-text-fill-color', 'transparent');
-            el.setAttribute('data-hdr-text', '1');
+            textEl.style.setProperty('background-color', inlineColor);
+            textEl.style.setProperty('-webkit-background-clip', 'text');
+            textEl.style.setProperty('background-clip', 'text');
+            textEl.style.setProperty('-webkit-text-fill-color', 'transparent');
+            textEl.setAttribute('data-hdr-text', '1');
         }
         result.push({
             selector,
-            text: (el.textContent ?? '').trim().slice(0, 24),
+            text: (textEl.textContent ?? '').trim().slice(0, 24),
             color,
             luminance,
             eligible,
@@ -643,7 +818,7 @@ export interface HDRBlockerInfo {
     selectors: string[];
 }
 
-function describeNode(node: HTMLElement): string {
+function describeNode(node: Element): string {
     const tag = node.tagName.toLowerCase();
     const id = node.id ? `#${node.id}` : '';
     const cls =
@@ -669,10 +844,10 @@ export function inspectCompositingBlockers(): HDRBlockerInfo[] {
     const grouped = new Map<string, HDRBlockerInfo>();
     // 同一 tag+class 的不同节点（如各组件里的 div.text）必须分开成行，
     // 故用节点身份而非描述串做键
-    const nodeIds = new WeakMap<HTMLElement, number>();
+    const nodeIds = new WeakMap<Element, number>();
     let nextNodeId = 0;
-    for (const { el, selector } of collectTargets()) {
-        let node: HTMLElement | null = el;
+    for (const { el, selector } of collectTargets('all')) {
+        let node: Element | null = el;
         while (node && node !== document.body) {
             const cs = getComputedStyle(node);
             const record = overrides.get(node);

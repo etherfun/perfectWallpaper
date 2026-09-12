@@ -41,6 +41,16 @@ const HDR_PROBE_HOST_SELECTORS: { selector: string; pinned?: boolean }[] = [
     { selector: '#oDate' },
     { selector: '#countdown' },
     { selector: '#hitokoto' },
+    // 图标目标（dom.ts HDR_ICON_TARGET_SELECTORS）自身带不了探针——
+    // background-clip: text 对 SVG 路径无效，层里的 Rec2020 图只能靠宿主注入。
+    // 这些容器没有 overflow 裁剪，视口外探针与图标同层（同 #clock 已验证模式）。
+    // 月相的探针放外层 #weatherMoonphase（.moon-lit 是 path，不能塞子元素）。
+    { selector: '#weatherIcon' },
+    { selector: '#pIconImg' },
+    { selector: '#weatherMoonphase' },
+    { selector: '#player_control .pause-overlay' },
+    { selector: '#player_control .aubar-controls' },
+    { selector: '.dockbar-add-btn' },
     // 调试器面板的 demo 色块全部位于 .hdr-debugger-body（overflow-y:auto 的
     // 滚动容器，Chrome 给它独立的栅格层）。探针挂在面板根上时与 demo 内容
     // 不同层，面板内的 HDR 样例仍被钳制（实测：模板内的 ICC 样例图被移除后

@@ -297,3 +297,60 @@ describe('inspectCompositingBlockers', () => {
         expect(inspectCompositingBlockers()).toEqual([]);
     });
 });
+
+describe('HDR 图标目标（SVG color/fill 双写）', () => {
+    function buildIconHost(color = 'rgb(255, 255, 255)'): {
+        host: HTMLElement;
+        svg: SVGElement;
+    } {
+        document.body.innerHTML = `
+            <div id="weatherIcon" style="color: ${color}">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+            </div>`;
+        const host = document.getElementById('weatherIcon') as HTMLElement;
+        const svg = host.querySelector('svg') as SVGElement;
+        // jsdom 算不出 fill/computed 继承，把着色同时写在 svg inline 上供读取
+        svg.style.color = color;
+        return { host, svg };
+    }
+
+    test('白色图标容器：color 与子 SVG fill 都写入超范围值并打标记', () => {
+        const { host, svg } = buildIconHost();
+        applyHDREffect(1.5);
+
+        expect(host.getAttribute('data-hdr-icon')).toBe('1');
+        expect(host.style.getPropertyValue('color')).toBe('color(display-p3 1.5 1.5 1.5)');
+        expect(svg.style.getPropertyValue('fill')).toBe('color(display-p3 1.5 1.5 1.5)');
+    });
+
+    test('removeHDREffect 还原图标 inline：容器恢复原色、子 SVG 摘除 fill', () => {
+        const { host, svg } = buildIconHost();
+        applyHDREffect(1.5);
+        removeHDREffect();
+
+        expect(host.hasAttribute('data-hdr-icon')).toBe(false);
+        expect(host.style.getPropertyValue('color')).toBe('rgb(255, 255, 255)');
+        expect(svg.style.getPropertyValue('fill')).toBe('');
+    });
+
+    test('深色图标自动跳过（亮度门槛）', () => {
+        const { host, svg } = buildIconHost('rgb(20, 20, 20)');
+        applyHDREffect(1.5);
+
+        expect(host.hasAttribute('data-hdr-icon')).toBe(false);
+        expect(svg.style.getPropertyValue('fill')).toBe('');
+    });
+
+    test('选择器直接命中 SVG 形状时只写 fill（月相亮面场景）', () => {
+        document.body.innerHTML = `
+            <div id="weatherMoonphase" style="color: rgb(255, 255, 255)">
+                <svg viewBox="0 0 100 100"><path class="moon-lit" d="M50 2a48 48 0 010 96z"/></svg>
+            </div>`;
+        const lit = document.querySelector('.moon-lit') as SVGElement;
+        lit.style.color = 'rgb(255, 255, 255)';
+        applyHDREffect(1.5);
+
+        expect(lit.getAttribute('data-hdr-icon')).toBe('1');
+        expect(lit.style.getPropertyValue('fill')).toBe('color(display-p3 1.5 1.5 1.5)');
+    });
+});

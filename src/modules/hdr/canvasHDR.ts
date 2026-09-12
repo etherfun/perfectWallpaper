@@ -154,6 +154,13 @@ function syncStyle(layer: Layer): void {
     layer.canvas.style.pointerEvents = 'none';
 }
 
+/** 隐藏源画布（显示层接管后避免同一内容双绘）；恢复时清空标记 */
+function setSourceHidden(layer: Layer, hidden: boolean): void {
+    layer.source.style.visibility = hidden ? 'hidden' : '';
+    // 自己改的 cssText 不算「源外部变化」，刷新基线避免 tick 空转一次
+    layer.lastCssText = layer.source.style.cssText;
+}
+
 /**
  * 为源画布注册/激活 HDR 显示层（幂等，可重复调用）。
  * key 唯一标识一层（如 'sakura'、'weather-background'）。
@@ -206,6 +213,9 @@ export async function ensureHDRCanvas(key: string, source: HTMLCanvasElement): P
         recreateTexture(layer, source.width, source.height);
         source.insertAdjacentElement('afterend', canvas);
         configureLayer(layer);
+        // 显示层接管显示：隐藏源避免同一内容双绘（渲染循环照常跑，
+        // copyExternalImageToTexture 读的是 drawing buffer 不受影响）
+        setSourceHidden(layer, true);
         pending.delete(key);
         devLog(`${key}: 已激活 ${source.width}x${source.height}`);
         debugLogger.info(`[HDR] canvas 显示层已激活: ${key}`);
@@ -266,10 +276,17 @@ export function tickHDRCanvas(key: string): void {
 
 function destroyLayer(key: string): void {
     const layer = layers.get(key);
-    if (!layer) return;
-    layer.canvas.remove();
-    layer.texture.destroy();
+    // 先出 map：保证任何后续抛错都不会把半死 layer 留在 map 里
+    // （卡在 map 的 layer 会让 ensure 的 existing 检查短路、pending 重试失效）
     layers.delete(key);
+    if (!layer) return;
+    try {
+        setSourceHidden(layer, false);
+        layer.canvas.remove();
+        layer.texture?.destroy();
+    } catch (e) {
+        debugLogger.warn(`[HDR] canvas 显示层清理异常: ${key}`, e);
+    }
 }
 
 /**
@@ -288,12 +305,50 @@ export function removeHDRCanvas(key: string): void {
     pending.delete(key);
 }
 
-/** 拆除全部已激活显示层（HDR 功能关闭时调用）；pending 保留以便重新开启时重试恢复 */
+/** 拆除全部已激活显示层（HDR 功能关闭时调用）；拆除的层重新入队 pending，
+ * HDR 重新开启时由 retryHDRCanvasLayers 恢复（激活成功会清出 pending，
+ * 所以必须在这里重新入队而不是指望它还在） */
 export function removeAllHDRCanvasLayers(): void {
-    for (const key of Array.from(layers.keys())) destroyLayer(key);
+    for (const key of Array.from(layers.keys())) {
+        const layer = layers.get(key);
+        if (layer) pending.set(key, layer.source);
+        destroyLayer(key);
+    }
 }
 
 /** 该 key 的显示层当前是否激活 */
 export function isHDRCanvasActive(key: string): boolean {
     return layers.has(key);
+}
+
+/** 单层状态快照（调试器展示用） */
+export interface HDRCanvasLayerStatus {
+    key: string;
+    active: boolean;
+    sourceSize: string;
+}
+
+/** 采集全部层的激活状态 + pending 数（HDR 调试器「canvas HDR 层」行） */
+export function getHDRCanvasLayerStatus(): {
+    layers: HDRCanvasLayerStatus[];
+    pendingCount: number;
+} {
+    const list: HDRCanvasLayerStatus[] = [];
+    for (const [key, layer] of layers) {
+        list.push({
+            key,
+            active: true,
+            sourceSize: `${layer.source.width}x${layer.source.height}`,
+        });
+    }
+    for (const [key, source] of pending) {
+        if (!layers.has(key)) {
+            list.push({
+                key,
+                active: false,
+                sourceSize: `${source.width}x${source.height}`,
+            });
+        }
+    }
+    return { layers: list, pendingCount: pending.size };
 }

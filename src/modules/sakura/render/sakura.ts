@@ -141,11 +141,7 @@ export function applySakuraTransparency(): void {
     if (canvas) {
         canvas.style.opacity = String(transparency);
     }
-    // HDR 显示层接管时透明度同步到 #sakura-hdr
-    const hdrCanvas = document.getElementById('sakura-hdr');
-    if (hdrCanvas) {
-        hdrCanvas.style.opacity = String(transparency);
-    }
+    // HDR 显示层（hdr-sakura）的透明度由 canvasHDR 管理器的 cssText 同步自动跟随
 }
 
 // 保留 canvas 显隐工具的对外可访问性（propertyHandler 也用得到）

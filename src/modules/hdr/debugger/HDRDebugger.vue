@@ -226,6 +226,10 @@
                         <span class="v" :class="dbg.info.compatMode ? 'warn-soft' : ''">
                             {{ dbg.info.compatMode ? '开（保守回退）' : '关' }}
                         </span>
+                        <span class="k">canvas HDR 层</span>
+                        <span class="v" :class="canvasLayerSummary.active ? 'ok' : ''">
+                            {{ canvasLayerSummary.text }}
+                        </span>
                     </div>
                 </section>
 
@@ -450,12 +454,28 @@ import {
     whiteSwatchCssText,
 } from './demo';
 import { getHDRCanvasSupport } from '../canvas';
+import { getHDRCanvasLayerStatus } from '../canvasHDR';
 import { useHDRDebuggerStore } from './store';
 
 const dbg = useHDRDebuggerStore();
 
 /** canvas HDR 能力（进程内缓存，首次取值后不再变化） */
 const canvasSupport = getHDRCanvasSupport();
+
+/** canvas HDR 显示层状态摘要（每次快照刷新时重算） */
+const canvasLayerSummary = computed(() => {
+    const { layers, pendingCount } = getHDRCanvasLayerStatus();
+    if (layers.length === 0) {
+        return {
+            active: false,
+            text: pendingCount > 0 ? `未激活（${pendingCount} 层待重试）` : '无注册层',
+        };
+    }
+    const on = layers.filter(l => l.active);
+    const detail = on.map(l => `${l.key}${l.sourceSize}`).join('、');
+    const pend = pendingCount > 0 ? `（另 ${pendingCount} 层待重试）` : '';
+    return { active: on.length > 0, text: `${on.length}/${layers.length} 激活: ${detail}${pend}` };
+});
 
 /** 激活状态徽章（标题栏） */
 const activeBadge = computed(() => {

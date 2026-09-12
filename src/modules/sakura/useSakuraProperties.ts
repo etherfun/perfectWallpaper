@@ -106,11 +106,7 @@ export function useSakuraProperties(properties: WallpaperProperties, FirstLoad: 
         if (canvas) {
             canvas.style.opacity = String(transparency);
         }
-        // HDR 显示层接管显示时同步透明度
-        const hdrCanvas = document.getElementById('sakura-hdr');
-        if (hdrCanvas) {
-            hdrCanvas.style.opacity = String(transparency);
-        }
+        // HDR 显示层（hdr-sakura）的透明度由 canvasHDR 管理器的 cssText 同步自动跟随
     }
 
     // 妯辫姳鏁伴噺 鈫?resize scene

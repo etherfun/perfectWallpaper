@@ -2,20 +2,19 @@
  * canvas HDR 显示层管理器（WebGPU rgba16float + extended toneMapping）
  *
  * 樱花 hdrDisplay.ts 方案的通用化：任意 2D/WebGL 源画布注册一个 HDR 显示层，
- * 每帧把源内容拷入 rgba16float 纹理（自动 sRGB→线性），按「亮度/透明度软膝
- * 增益」提升高亮后经 extended toneMapping 直出 HDR。源画布保持原渲染路径，
- * 探测不过/中途失败自动停用，回到源直显。
+ * 每帧把源内容拷入 rgba16float 纹理（自动 sRGB→线性），增益后经 extended
+ * toneMapping 直出 HDR。源画布保持原渲染路径，探测不过/中途失败自动停用，
+ * 回到源直显。
  *
  * 共享资源：全部显示层共用一个 GPUDevice、一条管线、一个采样器
  * （管线用 uniform 传尺寸，与画布分辨率无关）；每层独享画布/纹理/uniform。
  *
- * 增益度量：max(亮度, alpha)。花瓣等不透明高亮体走亮度；雨丝等半透明
- * 描边 premultiplied rgb 低但 alpha 显著，走 alpha——两类内容同一条曲线。
- *
- * 接入方式：
- *   1. 源画布创建后 `void ensureHDRCanvas(key, canvas)`（幂等，异步探测）；
- *   2. 每帧渲染后 `tickHDRCanvas(key)`；
- *   3. 源销毁时 `removeHDRCanvas(key)`（不调也会在源断连后自动停渲染）。
+ * 两种增益模式（ensureHDRCanvas 的 opts.mode）：
+ * - 'uniform'（默认）：rgb × 倍率，与文字 HDR 的变换完全一致——音频条、
+ *   天气特效、可视化等内容色与面板文字同源，必须逐通道等比才不偏色
+ *   （按亮度软膝会把橙色的满格 R 钳在 1、抬 G，橙变黄）；
+ * - 'highlight'：亮度/透明度软膝增益（m < 0.35 不动，0.35→0.95 升到
+ *   GAIN 倍）——樱花夜景专用，暗部（夜空）保持原样、花瓣提亮。
  */
 
 import { useConfigStore } from '@/stores/config';
@@ -31,7 +30,7 @@ import {
     type GPUBufferLike,
 } from './canvas';
 
-/** 高亮增益曲线：m = max(亮度, alpha)，m < 0.35 不动，0.35→0.95 升到 GAIN 倍 */
+/** highlight 模式软膝增益倍数 */
 const GAIN = 2.2;
 const KNEE_START = 0.35;
 const KNEE_END = 0.95;
@@ -42,7 +41,7 @@ const TEXTURE_USAGE =
 const BUFFER_USAGE = 0x40 /* UNIFORM */ | 0x08; /* COPY_DST */
 
 const WGSL = `
-struct U { size: vec2f, }
+struct U { size: vec2f, mode: f32, mult: f32 }
 @group(0) @binding(0) var s: sampler;
 @group(0) @binding(1) var t: texture_2d<f32>;
 @group(0) @binding(2) var<uniform> u: U;
@@ -54,9 +53,11 @@ struct U { size: vec2f, }
 @fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     let uv = pos.xy / u.size;
     var c = textureSample(t, s, uv);
+    // mode > 0.5 = highlight（软膝）；否则 uniform（× mult，与文字一致）
     let lum = dot(c.rgb, vec3f(0.2126, 0.7152, 0.0722));
     let m = max(lum, c.a);
-    let gain = 1.0 + ${GAIN.toFixed(4)} * smoothstep(${KNEE_START.toFixed(4)}, ${KNEE_END.toFixed(4)}, m);
+    let knee = 1.0 + ${GAIN.toFixed(4)} * smoothstep(${KNEE_START.toFixed(4)}, ${KNEE_END.toFixed(4)}, m);
+    let gain = select(u.mult, knee, u.mode > 0.5);
     return vec4f(c.rgb * gain, c.a);
 }`;
 
@@ -74,6 +75,8 @@ interface Layer {
     bindGroup: unknown;
     texWidth: number;
     texHeight: number;
+    /** 增益模式：0 = uniform（× mult），1 = highlight（软膝） */
+    mode: number;
     /** 上次同步的源 inline cssText（变化时重拷样式，如天气面板模式切换） */
     lastCssText: string;
 }
@@ -130,7 +133,11 @@ function recreateTexture(layer: Layer, width: number, height: number): void {
         format: 'rgba16float',
         usage: TEXTURE_USAGE,
     });
-    device.queue.writeBuffer(layer.uniformBuffer, 0, new Float32Array([width, height]));
+    device.queue.writeBuffer(
+        layer.uniformBuffer,
+        0,
+        new Float32Array([width, height, layer.mode, currentMultiplier()])
+    );
     layer.bindGroup = device.createBindGroup({
         layout: pipeline.getBindGroupLayout(0),
         entries: [
@@ -161,13 +168,33 @@ function setSourceHidden(layer: Layer, hidden: boolean): void {
     layer.lastCssText = layer.source.style.cssText;
 }
 
+/** 增益模式选项：uniform（默认，× 倍率，与文字一致）/ highlight（软膝提亮） */
+export interface HDRCanvasLayerOptions {
+    mode?: 'uniform' | 'highlight';
+}
+
+/** 当前 HDR 倍率（与文字 --hdr-level 同源：intensity/100 钳 1..4） */
+function currentMultiplier(): number {
+    try {
+        const config = useConfigStore();
+        const intensity = typeof config.hdr_intensity === 'number' ? config.hdr_intensity : 150;
+        return Math.min(4, Math.max(1, intensity / 100));
+    } catch {
+        return 1.5;
+    }
+}
+
 /**
  * 为源画布注册/激活 HDR 显示层（幂等，可重复调用）。
  * key 唯一标识一层（如 'sakura'、'weather-background'）。
  * 激活失败的 key 进入 pending：HDR 开关变化时由 retryHDRCanvasLayers 重试，
  * 因此「先加载画布、后开 HDR」的时序无需接入方自行处理。
  */
-export async function ensureHDRCanvas(key: string, source: HTMLCanvasElement): Promise<boolean> {
+export async function ensureHDRCanvas(
+    key: string,
+    source: HTMLCanvasElement,
+    opts: HDRCanvasLayerOptions = {}
+): Promise<boolean> {
     const existing = layers.get(key);
     if (existing) return true;
     pending.set(key, source);
@@ -199,10 +226,11 @@ export async function ensureHDRCanvas(key: string, source: HTMLCanvasElement): P
             canvas,
             ctx: null as unknown as GPULayerContext,
             texture: null as unknown as GPUTextureLike,
-            uniformBuffer: device!.createBuffer({ size: 8, usage: BUFFER_USAGE }),
+            uniformBuffer: device!.createBuffer({ size: 16, usage: BUFFER_USAGE }),
             bindGroup: null,
             texWidth: 0,
             texHeight: 0,
+            mode: opts.mode === 'highlight' ? 1 : 0,
             lastCssText: '',
         };
         layers.set(key, layer);
@@ -245,6 +273,13 @@ export function tickHDRCanvas(key: string): void {
         layer.canvas.height = src.height;
         recreateTexture(layer, src.width, src.height);
         configureLayer(layer);
+    } else {
+        // 倍率每帧同步（用户改 HDR 强度立即生效，不必等重建纹理）
+        device.queue.writeBuffer(
+            layer.uniformBuffer,
+            0,
+            new Float32Array([layer.texWidth, layer.texHeight, layer.mode, currentMultiplier()])
+        );
     }
     try {
         device.queue.copyExternalImageToTexture(

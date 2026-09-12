@@ -455,3 +455,49 @@ describe('主题驱动文字目标（取色主题，跳过亮度门槛）', () =
         });
     });
 });
+
+describe('img 图标基色被应用覆写（换歌取色更新）', () => {
+    function buildImg(): HTMLImageElement {
+        document.body.innerHTML = `
+            <div id="player_control">
+                <img
+                    class="titleicon"
+                    data-css="filter: drop-shadow(rgb(44, 95, 138) 0px 10240px 0px)"
+                    style="filter: drop-shadow(0 10240px rgb(44, 95, 138))"
+                    src="data:image/svg+xml;base64,PHN2Zy8+"
+                    alt=""
+                />
+            </div>`;
+        return document.querySelector('.titleicon') as HTMLImageElement;
+    }
+
+    test('应用覆写新基色后，刷新以新色重放 HDR 且 prev 同步更新', () => {
+        const img = buildImg();
+        applyHDREffect(1.5);
+        const hdrV1 = img.style.getPropertyValue('filter');
+        expect(hdrV1).toContain('color(display-p3 0.259 0.559 0.812)');
+
+        // 模拟换歌：应用直接覆写 inline filter（thumbnailColor.applyIconColor）
+        img.style.filter = 'drop-shadow(0 10240px rgb(160, 60, 200))';
+        img.setAttribute('data-css', 'filter: drop-shadow(rgb(160, 60, 200) 0px 10240px 0px)');
+        applyHDREffect(1.5);
+
+        expect(img.style.getPropertyValue('filter')).toBe(
+            'drop-shadow(0px 10240px 0px color(display-p3 0.941 0.353 1.176))'
+        );
+
+        // 拆除后恢复的是应用**最新**写入（紫色），不是首次的蓝色
+        removeHDREffect();
+        expect(img.style.getPropertyValue('filter')).toBe(
+            'drop-shadow(0 10240px rgb(160, 60, 200))'
+        );
+    });
+
+    test('应用未覆写时，重复刷新保持 HDR 值不回退', () => {
+        const img = buildImg();
+        applyHDREffect(1.5);
+        const once = img.style.getPropertyValue('filter');
+        applyHDREffect(1.5);
+        expect(img.style.getPropertyValue('filter')).toBe(once);
+    });
+});

@@ -510,12 +510,53 @@ function refreshTextTargets(multiplier: number, compatMode: boolean): void {
     }
 }
 
+/** img 图标上一次写入的 inline filter 值（用于识别应用是否覆写了新基色） */
+const iconAppliedFilter = new WeakMap<HTMLImageElement, string>();
+
+/** 更新 iconOverrides 记录里某属性的「原始值」（应用覆写后 prev 要跟着新值走） */
+function updateIconPrev(
+    el: HDRStyledElement,
+    prop: 'color' | 'fill' | 'filter',
+    appValue: string
+): void {
+    const record = iconOverrides.get(el);
+    if (record) record.set(prop, appValue);
+}
+
 function refreshIconTargets(multiplier: number, compatMode: boolean): void {
     for (const { el } of collectTargets('icon')) {
         const iconEl = el as HDRStyledElement;
-        if (appliedIcons.has(iconEl)) restoreIconInline(iconEl);
-        // 取色与写入值：img 图标取 drop-shadow 颜色，其余取 color/fill
         const isImg = isImgElement(iconEl);
+
+        // img 位移换色图标的基色由**应用直接写 inline filter**（thumbnailColor
+        // 的 applyIconColor，换歌即覆写）。若走「还原 prev 再重读」，prev 是
+        // 应用第一次写的旧色——还原动作会把应用刚写的新色盖回旧色，图标永远
+        // 停在旧主题。改为：inline 与我们上次写入的一致 → 未变，跳过；不一致
+        // → 应用覆写了新基色，更新 prev 为应用新值并以它重放 HDR。
+        if (appliedIcons.has(iconEl) && isImg) {
+            const img = iconEl as HTMLImageElement;
+            const appliedFilter = iconAppliedFilter.get(img);
+            const cur = img.style.getPropertyValue('filter');
+            if (appliedFilter !== undefined && cur === appliedFilter) continue;
+            if (appliedFilter !== undefined && cur) {
+                updateIconPrev(iconEl, 'filter', cur);
+                const base = parseRgb(cur.match(/rgba?\([^)]+\)/)?.[0] ?? '');
+                if (base) {
+                    const filter = buildShadowFilter(img, hdrColorValue(base, multiplier));
+                    if (filter) {
+                        setIconInline(img, 'filter', filter);
+                        iconAppliedFilter.set(img, filter);
+                        continue;
+                    }
+                }
+            }
+            restoreIconInline(iconEl);
+            iconAppliedFilter.delete(img);
+        } else if (appliedIcons.has(iconEl)) {
+            restoreIconInline(iconEl);
+        }
+
+        // 取色与写入值：img 图标取 drop-shadow 颜色，其余取 color/fill
         const rgb = isImg ? readShadowIconColor(iconEl) : parseRgb(readIconPaintColor(iconEl));
         let eligible = false;
         if (rgb) {
@@ -534,7 +575,10 @@ function refreshIconTargets(multiplier: number, compatMode: boolean): void {
             if (isImgElement(iconEl)) {
                 // 位移换色法：只换阴影色，位移/模糊原样保留
                 const filter = buildShadowFilter(iconEl, value);
-                if (filter) setIconInline(iconEl, 'filter', filter);
+                if (filter) {
+                    setIconInline(iconEl, 'filter', filter);
+                    iconAppliedFilter.set(iconEl, filter);
+                }
             } else if (isSvgElement(iconEl)) {
                 // 选择器直接命中 SVG 形状（如月相亮面 path）：只写 fill
                 setIconInline(iconEl, 'fill', value);

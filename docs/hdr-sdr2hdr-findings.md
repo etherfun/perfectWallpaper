@@ -76,7 +76,37 @@ gain = 1 + h × (strength − 1)            （strength 1.0–4.0）
 HDR = RGB × gain                         （线性域；可选编码域：sRGB 解码→×gain→编码）
 ```
 
-## 三、测试步骤
+## 三、v3：文献驱动的参数修订（2026-09，两个研读 subagent 的结论）
+
+### 采用的改动
+
+| 改动 | v2 | v3 | 依据 |
+|---|---|---|---|
+| 膝点 | 自适应 P85/P98 | **ITU 固定 0.80**（默认）/自适应 P95→P98 夹 [0.72,0.88]/手动 三档 | BT.2446-1 Method B：~80% 信号位是 75 个节目统计的平均断点，膝下严格 1:1；Eilertsen 2017：τ=0.95 以下保持不动是用户偏好 |
+| 去饱和默认 | 60% | **25%** | Apple（无去饱和，逐通道等增益）、libultrahdr（无）、ITU 反而 +7.5% 饱和度补偿；60% 远超所有参考实现 |
+| 大亮区限幅 | 无 | **局部平均亮度 >0.4~0.8 渐入时高光权重减半**（1/8 分辨率盒式模糊 + 双线性采样；WGSL 用 8-tap 圆形采样） | Luzardo 2020 P_ov 全局负反馈的局部化 + Rempel 2007"峰值只出现在小饱和区" |
+| 默认增益 | — | 保持 1.5×；ITU "subtle"=2.3×、手机实测 max boost 2.16 档(≈4.5×)、8-bit 精度建议 ≤2.2 档 | BT.2446-B、Ultra HDR 实测样张、ShareX-HDR 文档 |
+
+### 研究过但不采用（含原因）
+
+- **Lottes/Luzardo filmic 双锚点曲线**（`f(L)=L^a/(L^(a·d)·b+c)`，a=1.25/d=4.0）：`f(1)=Lmax` 锚点会把漫射白（lum=1.0）直接推到峰值，与 BT.2408"漫射白≈203nits"冲突；且我们"膝下 gain=1"的结构已天然锚定中间调。保留 v2 的 smoothstep+C1 指数肩部——与 ITU Method B 自己描述的结构（膝点导数连续的指数函数）一致。
+- **Luzardo m_o 中间调回归**（`m_o=0.017+0.097L_h+0.008C−0.028P_ov`）：其价值在"亮图压中间调"，但 BT.2446-B 的"膝下 1:1"原则下中间调本就不动，结构上无需回归；若将来做整体提亮版可再引入。
+- **增益图金字塔模糊/边缘停止**（Rempel 2007 全套）：以"局部均值限幅"部分实现其平滑意图；完整金字塔 + flood-fill 边缘停止列为后续项（需要多 pass，复杂度收益比当前阶段低）。
+- **Huo 2014 双边环绕局部增强**：文献结论"局部增强最后做、只做环绕式"，v3 暂不做。
+- **暗部保护**（libultrahdr：SDR<2/255 时 gain 截 2^2.3）：本工具 strength≤4，条件恒不触发，无需实现。
+
+### 参考实现参数速查（subagent 实测/原文）
+
+参数与公式的来源链接见"四、来源"小节（ITU 报告 PDF、libultrahdr 源码、Apple 开发者文档、Android 规范）。
+
+- BT.2446-B：断点 80% 信号（≈60 cd/m²）、高光扩展 2.3×（"subtle without banding"）、gamma 补偿 `1.111^(log2(boost))`
+- libultrahdr：`kSdrWhiteNits=203`、暗部 `sdr<2/255 → gain≤2^2.3`、gain map 1/4 分辨率、Gamma=1
+- Apple 自适应 HDR：`hdr = sdr*(1+(headroom-1)*gainmap)`，headroom 元数据 1.6~3 档（3~8×）
+- 实机 Ultra HDR 样张：GainMapMax=2.16 档（≈4.47×）；行业区间 2~8×，主流 3~5×
+
+
+
+## 四、测试步骤（v2 时期撰写，仍适用）
 
 ### Chrome / Edge（先做）
 
@@ -101,7 +131,7 @@ HDR = RGB × gain                         （线性域；可选编码域：sRGB 
 3. 两通道都不亮但媒体查询 high → CEF 合成器/交换链未放行 HDR（离屏合成 + 无 HDR swap chain），需要 WE 侧支持，网页端无解。
 4. 诊断表 Chrome 主版本远低于 113 → CEF 太老，WebGPU/HDR 均无望。
 
-## 四、来源
+## 五、来源
 
 - [Ultra HDR Image Format v1.1（Android 官方规范）](https://developer.android.com/media/platform/hdr-image-format)
 - [Report ITU-R BT.2408（HDR 制作运营实践，HDR Reference White 203 nits）](https://www.itu.int/dms_pub/itu-r/opb/rep/R-REP-BT.2408-9-2026-PDF-E.pdf)

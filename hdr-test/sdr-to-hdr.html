@@ -1,0 +1,1431 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>SDR → HDR 显示测试（WebGPU / Ultra HDR img / SDR 对照）</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 14px 16px 80px; background: #0d0d0d; color: #ddd;
+    font: 13px/1.6 Consolas, Monaco, monospace;
+  }
+  h1 { font-size: 17px; color: #fff; margin: 0 0 6px; }
+  h2 { font-size: 14px; color: #fff; margin: 18px 0 6px; }
+  p.hint { color: #4ec9b0; font-size: 12px; margin: 0 0 10px; }
+  code { color: #ce9178; }
+  .warn { color: #d7ba7d; }
+  .ok { color: #4ec9b0; }
+  .bad { color: #f48771; }
+  .dim { color: #808080; }
+
+  /* ── 参照行（DOM 路径基准） ── */
+  .ref-row { display: flex; gap: 18px; align-items: flex-end; flex-wrap: wrap; margin: 0 0 14px; }
+  .cell { text-align: center; font-size: 11px; color: #808080; }
+  .chip { display: inline-block; padding: 10px 16px; border-radius: 3px; }
+  .chip.hdr-chip { background: color(display-p3 2 1 2); color: #fff; }
+  .chip.sdr-chip { background: #fff; color: #111; }
+  .cell img.pq { width: 84px; height: 42px; display: block; margin: 0 auto 4px; image-rendering: pixelated; border: 1px solid #555; }
+
+  /* ── 控制区 ── */
+  /* 多列瀑布式：各面板按列纵向堆叠、自动均衡，避免等高行产生的大片空隙 */
+  #controls { border: 1px solid #333; padding: 10px 12px; margin: 0 0 12px; columns: 320px 3; column-gap: 14px; }
+  #controls > fieldset { break-inside: avoid; margin: 0 0 10px; }
+  fieldset { border: 1px solid #2a2a2a; margin: 0 0 10px; padding: 6px 10px 8px; min-width: 0; }
+  legend { color: #808080; font-size: 11px; padding: 0 4px; }
+  label.line { display: block; cursor: pointer; white-space: nowrap; }
+  label.line input { vertical-align: -2px; margin-right: 5px; }
+  button {
+    background: #2d2d2d; color: #ddd; border: 1px solid #444; border-radius: 3px;
+    font: 12px Consolas, monospace; padding: 3px 10px; cursor: pointer;
+  }
+  button:hover { background: #3a3a3a; }
+  button.preset.active, button.active { border-color: #4ec9b0; color: #4ec9b0; }
+  select { background: #1e1e1e; color: #ddd; border: 1px solid #444; font: 12px Consolas, monospace; padding: 2px 4px; }
+  input[type=range] { width: 150px; vertical-align: middle; }
+  .kval { color: #4ec9b0; min-width: 42px; display: inline-block; }
+
+  /* ── 画布区 ── */
+  #stage { position: relative; border: 1px solid #555; background: #000; max-width: 100%; margin: 0 0 4px; }
+  #stage canvas { display: block; }
+  #stage img { display: block; width: auto; max-width: 100%; max-height: 640px; margin: 0 auto; }
+  #stageNote { color: #808080; font-size: 11px; margin: 0 0 6px; min-height: 16px; }
+  /* HDR Window 标注：叠加在画布上，对齐色块带（v 35%~65%），每格对应一个色块 */
+  #winLegend { position: absolute; left: 0; right: 0; top: 35%; height: 30%; display: flex; align-items: center; pointer-events: none; }
+  #winLegend span { flex: 1; text-align: center; }
+  #winLegend b { display: inline-block; background: #161616; border: 1px solid #555; color: #fff; font-weight: normal; font-size: 12px; padding: 1px 8px; border-radius: 2px; }
+  #dropHint { color: #d7ba7d; font-size: 11px; }
+
+  /* ── 诊断 ── */
+  table { border-collapse: collapse; font-size: 12px; margin: 0 0 14px; }
+  td, th { text-align: left; padding: 4px 12px 4px 0; border-bottom: 1px solid #2a2a2a; vertical-align: top; }
+  th { color: #808080; font-weight: normal; white-space: nowrap; }
+  td.val { min-width: 340px; }
+
+  footer { border-top: 1px solid #333; margin-top: 20px; padding-top: 10px; color: #808080; font-size: 12px; }
+  footer ol { margin: 4px 0; padding-left: 22px; }
+  footer li { margin: 3px 0; }
+</style>
+</head>
+<body>
+<h1>SDR → HDR 显示测试</h1>
+<p class="hint">
+  三种模式（SDR / HDR Test / SDR→HDR）× 三条显示通道（WebGPU canvas / HDR &lt;img&gt; / SDR 2D）。
+  <b>先看「HDR Test」的 HDR Window 图案：若 2x/3x/4x 块不比 1x 块亮，先解决输出链路，不要调 Gain 算法。</b>
+</p>
+
+<h2>参照行（DOM 路径基准，不依赖任何 canvas）</h2>
+<div class="ref-row">
+  <div class="cell"><span class="chip hdr-chip">HDR 参照<br>color(display-p3 2 1 2)</span></div>
+  <div class="cell"><span class="chip sdr-chip">SDR 白<br>#fff</span></div>
+  <div class="cell"><img class="pq" src="probe-white.png" alt="PQ ICC 探针">Rec2020 PQ ICC 探针图</div>
+</div>
+<p class="hint">
+  要求：左块（紫）明显比右块（白）亮，PQ 探针块发亮。若都不亮 → Windows HDR 未开或显示器/浏览器不支持，本页其余结论全部无效。
+</p>
+
+<h2>控制</h2>
+<div id="controls">
+  <fieldset>
+    <legend>模式</legend>
+    <label class="line"><input type="radio" name="mode" value="test" checked>HDR Test（内置图案）</label>
+    <label class="line"><input type="radio" name="mode" value="s2h">SDR → HDR（图片+Gain）</label>
+    <label class="line"><input type="radio" name="mode" value="sdr">SDR（原图原样）</label>
+  </fieldset>
+  <fieldset>
+    <legend>显示通道</legend>
+    <label class="line"><input type="radio" name="channel" value="webgpu" checked>WebGPU canvas（实时）</label>
+    <label class="line"><input type="radio" name="channel" value="img">HDR &lt;img&gt;（Ultra HDR 合成）</label>
+    <label class="line"><input type="radio" name="channel" value="sdr2d">SDR 2D canvas（对照/兜底）</label>
+    <label class="line"><input type="radio" name="channel" value="sdr2df16">2D float16 实验通道</label>
+  </fieldset>
+    <fieldset id="fsPattern">
+      <legend>测试图案（HDR Test 模式）</legend>
+    <select id="patternSel">
+      <option value="window" selected>HDR Window（1x/1.5x/2x/3x/4x 色块）</option>
+      <option value="ramp">线性渐变 0 → 4.0</option>
+      <option value="w400">HDR 白 4.0x</option>
+      <option value="w200">HDR 白 2.0x</option>
+      <option value="w150">HDR 白 1.5x</option>
+      <option value="w100">SDR 白 1.0x（对照）</option>
+    </select>
+    <div class="dim" style="font-size:11px;margin-top:2px">HDR Window 的亮度标注直接标在画布色块上</div>
+  </fieldset>
+    <fieldset id="fsGain">
+      <legend>Gain（SDR→HDR 模式）</legend>
+    <div>强度 <input type="range" id="strength" min="100" max="400" value="150">
+      <span class="kval" id="strengthVal">1.50x</span></div>
+    <div style="margin-top:4px">
+      <button class="preset" data-s="100">1x</button>
+      <button class="preset" data-s="150">1.5x</button>
+      <button class="preset" data-s="200">2x</button>
+      <button class="preset" data-s="300">3x</button>
+      <button class="preset" data-s="400">4x</button>
+    </div>
+    <div style="margin-top:6px">低膝 <input type="range" id="lowKnee" min="0" max="90" value="60" disabled>
+      <span class="kval" id="lowKneeVal">0.60</span></div>
+    <div>高膝 <input type="range" id="highKnee" min="10" max="100" value="90" disabled>
+      <span class="kval" id="highKneeVal">0.90</span></div>
+    <div style="margin-top:6px">
+      <label class="line" style="display:inline"><input type="checkbox" id="autoKneeChk" checked>自适应膝点（P85/P98）</label>
+      <label class="line" style="display:inline"><input type="checkbox" id="shoulderChk" checked>肩部压缩</label>
+    </div>
+    <div style="margin-top:4px">高光去饱和 <input type="range" id="desat" min="0" max="100" value="60">
+      <span class="kval" id="desatVal">60%</span></div>
+    <div style="margin-top:6px">增益作用域
+      <label class="line" style="display:inline"><input type="radio" name="domain" value="linear" checked>线性域</label>
+      <label class="line" style="display:inline"><input type="radio" name="domain" value="encoded">编码域</label>
+    </div>
+    <div style="margin-top:6px"><button id="compareBtn">左右对比</button>
+      <select id="compareModeSel" style="margin-left:4px"><option value="split">分隔</option><option value="dup">复制并排</option></select>
+      <div class="dim" style="font-size:11px;margin-top:2px">仅 SDR→HDR。分隔：线左原图/线右 HDR，绿线可拖；复制：整图双份并排（左 SDR 右 HDR），对比同一处细节。</div></div>
+    <div class="dim" style="font-size:11px;margin-top:6px;max-width:230px">
+      依 BT.2408：漫射白保持 SDR 白，仅最亮镜面高光上探。肩部压缩让峰值平滑收敛防大面积过曝；去饱和防通道裁剪偏色；自适应膝点只让最亮 ~2% 像素获得全额增益。
+    </div>
+  </fieldset>
+    <fieldset id="fsImage">
+      <legend>图片（SDR→HDR / SDR 模式）</legend>
+    <button id="pickBtn">选择图片</button>
+    <button id="sampleBtn">内置样例图</button>
+    <input type="file" id="fileInput" accept="image/*" style="display:none">
+    <div id="dropHint" style="margin-top:6px">或把图片拖进下方画布区域</div>
+    <div id="imgStatus" class="dim" style="margin-top:6px;max-width:220px">未加载图片</div>
+  </fieldset>
+</div>
+
+<h2>画布</h2>
+  <div id="stage">
+    <canvas id="gpuCanvas" width="960" height="540"></canvas>
+    <img id="hdrImg" alt="" style="display:none">
+    <canvas id="sdrCanvas" width="960" height="540" style="display:none"></canvas>
+    <div id="winLegend" style="visibility: hidden;">
+      <span><b>1x</b></span><span><b>1.5x</b></span><span><b>2x</b></span><span><b>3x</b></span><span><b>4x</b></span>
+    </div>
+  </div>
+<div id="stageNote"></div>
+<div id="imgChannelBox" style="display:none">
+  <button id="genImgBtn">生成 HDR img（Ultra HDR，内存合成，不落盘）</button>
+  <span id="genImgStatus" class="dim"></span>
+</div>
+
+<h2>诊断</h2>
+<p class="hint">探针均为运行时实测（创建真实上下文 / 真实 configure），不是查 API 是否存在。<button id="diagRefresh">刷新诊断</button></p>
+<table id="diagTable"></table>
+
+<footer>
+  <b>验证步骤（重要：最终以肉眼为准，截图/录屏管道常把 HDR 压回 SDR，不可作为判据）</b>
+  <ol>
+    <li>Windows 设置 → 系统 → 屏幕 → 打开「HDR」；记下 SDR 内容亮度滑块位置。</li>
+    <li>模式=HDR Test，通道=WebGPU，图案=HDR Window：<b>2x/3x/4x 块应明显比 1x 块亮（刺眼）</b>。
+        若五块一样亮 → 浏览器 HDR 输出链路未生效：检查诊断表 dynamic-range 是否为 high、WebGPU 探针是否通过。</li>
+    <li>模式=SDR→HDR，加载图片，调 Gain：高光（天空、灯光、金属）应变亮，暗部不变。
+        若第 2 步都不亮，此处不亮是必然，不要调算法。</li>
+    <li>通道=HDR &lt;img&gt; → 生成：验证解码器路径（Chrome 116+ 支持 Ultra HDR JPEG）。
+        注意 img 通道按规范做 headroom 插值：显示器峰值不足 GainMapMax 时提升会打折，比 WebGPU 通道略暗属正常。</li>
+    <li>Wallpaper Engine：把整个 hdr-test 目录作为「网页」类型壁纸加载（网页地址填 index.html 或本文件路径），对比诊断表与 Chrome 的差异。
+        若 Chrome/Edge 正常而 WE 不正常 → 查 WE 的 CEF 版本是否开放 WebGPU、合成器是否放行 HDR 输出，而不是改 Gain。</li>
+  </ol>
+</footer>
+
+<script>
+'use strict';
+/* ============================================================
+ * SDR → HDR 显示测试页
+ *
+ * 实测前提（src/modules/hdr/canvas.ts:5-17，Chrome 146 / Edge，2026-09）：
+ *   canvas 真 HDR 唯一稳定路径 = WebGPU rgba16float + colorSpace:'display-p3'
+ *   + toneMapping:{mode:'extended'}，线性值 >1 直出 HDR 亮度，无需 flag。
+ *   Canvas2D display-p3 只扩色域；WebGL rec2100-hlg 稳定版抛 TypeError。
+ *
+ * 本页所有 HDR 数值均为线性光（linear light）值，1.0 = SDR 白。
+ * ============================================================ */
+
+/* ───────────────────────── 全局状态 ───────────────────────── */
+const state = {
+  mode: 'test',            // test | s2h | sdr
+  channel: 'webgpu',       // webgpu | img | sdr2d | sdr2df16
+  pattern: 'window',
+  strength: 1.5,           // 1.0 ~ 4.0（最大增益，即输出亮度上限 Lmax）
+  lowKnee: 0.6,
+  highKnee: 0.9,
+  autoKnee: true,          // 按直方图分位数自适应膝点（图片模式）
+  shoulderOn: true,        // 高光肩部压缩（指数收敛，防大面积过曝）
+  desat: 0.6,              // 高光去饱和量 0~1
+  domainEncoded: false,    // false=线性域增益 true=编码域增益
+  compare: false,          // 左右对比（左=SDR 原图，右=HDR），仅 s2h 模式
+  compareDup: false,       // false=分隔（线切图） true=复制并排（整图双份）
+  splitX: 0.5,             // 对比分隔线位置 0.05~0.95
+  bitmap: null,            // createImageBitmap 结果
+  bitmapName: '',
+  bitmapRev: 0,            // 位图换代计数（驱动 GPU 纹理重传）
+  procLinear: null,        // JS 通道用：Float32Array [r,g,b,...] 线性值
+  procW: 0, procH: 0,
+};
+
+const $ = (id) => document.getElementById(id);
+const stage = $('stage');
+const gpuCanvas = $('gpuCanvas');
+const sdrCanvas = $('sdrCanvas');
+const hdrImg = $('hdrImg');
+
+/* ───────────────────────── 数学工具 ───────────────────────── */
+// CSS Color 4 分段 sRGB（与 src/modules/hdr/canvasHDR.ts 同款；>1 走 pow 分支扩展）
+function srgbToLinearC(x) {
+  return x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+}
+function linearToSrgbC(x) {
+  return x <= 0.0031308 ? 12.92 * x : 1.055 * Math.pow(x, 1 / 2.4) - 0.055;
+}
+function smoothstep(a, b, x) {
+  const t = Math.min(Math.max((x - a) / (b - a), 0), 1);
+  return t * t * (3 - 2 * t);
+}
+// 高光肩部压缩：x ≤ t 恒等；x > t 指数收敛于 lmax（t 处导数连续，无可见折点）
+// 依据 BT.2408 漫射白原则：限制大片亮部整体上探，峰值只为最亮镜面高光保留
+function shoulderC(x, lmax, t) {
+  return x <= t ? x : t + (lmax - t) * (1 - Math.exp(-(x - t) / (lmax - t)));
+}
+// 单像素 Gain Map v2（与 WGSL 严格一致）：linear rgb → hdr linear rgb
+// v2：亮度守恒缩放（保色相）+ 肩部压缩 + 接近峰值时向自身亮度去饱和（防通道裁剪偏色）
+function gainPixel(r, g, b) {
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const h = smoothstep(state.lowKnee, state.highKnee, lum);
+  const gain = 1 + h * (state.strength - 1);
+  let lout = lum * gain;
+  if (state.shoulderOn) lout = shoulderC(lout, state.strength, 0.75 * state.strength);
+  const k = lout / Math.max(lum, 1e-4);
+  let R, G, B;
+  if (state.domainEncoded) {
+    R = srgbToLinearC(linearToSrgbC(r) * k);
+    G = srgbToLinearC(linearToSrgbC(g) * k);
+    B = srgbToLinearC(linearToSrgbC(b) * k);
+  } else {
+    R = r * k; G = g * k; B = b * k;
+  }
+  if (state.desat > 0) {
+    const td = smoothstep(0.75 * state.strength, state.strength, lout) * state.desat;
+    const l2 = 0.2126 * R + 0.7152 * G + 0.0722 * B;
+    R += (l2 - R) * td; G += (l2 - G) * td; B += (l2 - B) * td;
+  }
+  return [R, G, B];
+}
+// 自适应膝点：亮度直方图分位数（P85 → 低膝、P98 → 高膝）。
+// 只让最亮一小部分像素获得全额增益（Banterle 2007 高光扩展实践；深色图膝点下限 0.35 兜底）
+function computeAutoKnees() {
+  if (!state.autoKnee || !state.procLinear) return;
+  const N = state.procW * state.procH;
+  const bins = new Float64Array(256);
+  const step = Math.max(1, Math.floor(N / 200000));
+  let count = 0;
+  for (let i = 0; i < N; i += step) {
+    const j = i * 3;
+    const lum = 0.2126 * state.procLinear[j] + 0.7152 * state.procLinear[j + 1] + 0.0722 * state.procLinear[j + 2];
+    bins[Math.min(255, Math.max(0, Math.floor(lum * 255)))]++;
+    count++;
+  }
+  const pct = (p) => {
+    let acc = 0;
+    const target = count * p;
+    for (let b = 0; b < 256; b++) { acc += bins[b]; if (acc >= target) return b / 255; }
+    return 1;
+  };
+  const lo = Math.min(0.8, Math.max(0.35, pct(0.85)));
+  const hi = Math.min(0.97, Math.max(lo + 0.1, pct(0.98)));
+  state.lowKnee = lo; state.highKnee = hi;
+  $('lowKnee').value = Math.round(lo * 100); $('lowKneeVal').textContent = lo.toFixed(2);
+  $('highKnee').value = Math.round(hi * 100); $('highKneeVal').textContent = hi.toFixed(2);
+}
+// float32 → float16（bit 操作），2D float16 实验通道用
+function f32ToF16(val) {
+  const f32 = new Float32Array(1), i32 = new Int32Array(f32.buffer);
+  f32[0] = val;
+  const x = i32[0];
+  let bits = (x >> 16) & 0x8000;
+  let m = (x >> 12) & 0x07ff;
+  const e = (x >> 23) & 0xff;
+  if (e < 103) return bits;
+  if (e > 142) { bits |= 0x7c00; bits |= (e === 255 ? 0 : 1) && (x & 0x007fffff); return bits; }
+  if (e < 113) { m |= 0x0800; bits |= (m >> (114 - e)) + ((m >> (113 - e)) & 1); return bits; }
+  bits |= ((e - 112) << 10) | (m >> 1);
+  bits += m & 1;
+  return bits;
+}
+
+/* ───────────────────── 测试图案（线性光定义） ───────────────────── */
+// 返回线性 rgb；uv ∈ [0,1]，y 向下（与屏幕一致）
+function patternLinear(u, v, id) {
+  switch (id) {
+    case 'w100': return [1, 1, 1];
+    case 'w150': return [1.5, 1.5, 1.5];
+    case 'w200': return [2, 2, 2];
+    case 'w400': return [4, 4, 4];
+    case 'ramp': {
+      const t = u * 4; // 0 → 4.0
+      return [t, t, t];
+    }
+    case 'window': {
+      if (v < 0.35 || v > 0.65) return [0, 0, 0];
+      const t = Math.min(Math.max(u, 0), 1);
+      const f = t * 5;
+      const seg = f - Math.floor(f);
+      if (seg < 0.02 || seg > 0.98) return [0, 0, 0]; // 块间黑缝
+      const vals = [1, 1.5, 2, 3, 4];
+      const val = vals[Math.min(Math.floor(f), 4)];
+      return [val, val, val];
+    }
+  }
+  return [0, 0, 0];
+}
+function patternMaxLinear(id) {
+  return { w100: 1, w150: 1.5, w200: 2, w400: 4, ramp: 4, window: 4 }[id] || 1;
+}
+
+/* ───────────────────── WGSL（WebGPU 通道） ───────────────────── */
+const WGSL = /* wgsl */ `
+struct U {
+  mode: u32,            // 0=sdr 1=test 2=s2h
+  pattern: u32,         // 0..5，对应 PATTERN_IDS 顺序
+  domainEncoded: u32,   // 0/1
+  shoulderOn: u32,      // 0/1 高光肩部压缩
+  strength: f32,        // 最大增益 = 输出亮度上限 Lmax
+  lowKnee: f32,
+  highKnee: f32,
+  desat: f32,           // 高光去饱和量 0~1
+  canvasSize: vec2f,
+  imgScale: vec2f,      // 图片适配占比（分隔/普通=整幅；复制=按半幅 fit）
+  imgOffset: vec2f,     // 图片左上角偏移
+  compareOn: u32,       // 0/1 左右对比
+  splitX: f32,          // 分隔线位置（分隔模式）
+  compareDup: u32,      // 0=分隔 1=复制并排（两半各自显示完整图片）
+  pad2: u32,
+};
+@group(0) @binding(0) var samp: sampler;
+@group(0) @binding(1) var tex: texture_2d<f32>;
+@group(0) @binding(2) var<uniform> u: U;
+
+fn s2l(x: f32) -> f32 { return select(1.055 * pow(x, 1.0 / 2.4) - 0.055, x / 12.92, x <= 0.04045); }
+fn l2s(x: f32) -> f32 { return select(pow(x, 1.0 / 2.4) * 1.055 - 0.055, 12.92 * x, x <= 0.0031308); }
+fn s2l3(c: vec3f) -> vec3f { return vec3f(s2l(c.r), s2l(c.g), s2l(c.b)); }
+fn l2s3(c: vec3f) -> vec3f { return vec3f(l2s(c.r), l2s(c.g), l2s(c.b)); }
+
+// 肩部压缩：x ≤ t 恒等；x > t 指数收敛于 lmax（t 处导数连续）
+fn shoulderC(x: f32, lmax: f32, t: f32) -> f32 {
+  return select(t + (lmax - t) * (1.0 - exp(-(x - t) / (lmax - t))), x, x <= t);
+}
+
+fn patternColor(uv: vec2f) -> vec3f {
+  if (u.pattern == 0u) { return vec3f(1.0); }
+  if (u.pattern == 1u) { return vec3f(1.5); }
+  if (u.pattern == 2u) { return vec3f(2.0); }
+  if (u.pattern == 3u) { return vec3f(4.0); }
+  if (u.pattern == 4u) { let t = uv.x * 4.0; return vec3f(t); }
+  // HDR Window
+  if (uv.y < 0.35 || uv.y > 0.65) { return vec3f(0.0); }
+  let t = clamp(uv.x, 0.0, 1.0);
+  let f = t * 5.0;
+  let seg = f - floor(f);
+  if (seg < 0.02 || seg > 0.98) { return vec3f(0.0); }
+  var vals = array<vec3f, 5>(vec3f(1.0), vec3f(1.5), vec3f(2.0), vec3f(3.0), vec3f(4.0));
+  let idx = min(u32(floor(f)), 4u);
+  return vals[idx];
+}
+
+fn applyGain(rgb: vec3f) -> vec3f {
+  let lum = dot(rgb, vec3f(0.2126, 0.7152, 0.0722));
+  let h = smoothstep(u.lowKnee, u.highKnee, lum);
+  let gain = 1.0 + h * (u.strength - 1.0);
+  var lout = lum * gain;
+  if (u.shoulderOn == 1u) { lout = shoulderC(lout, u.strength, 0.75 * u.strength); }
+  // 亮度守恒缩放：只乘亮度比 k，保持色相
+  let k = lout / max(lum, 1e-4);
+  var c = rgb * k;
+  if (u.domainEncoded == 1u) { c = s2l3(l2s3(rgb) * k); }
+  // 接近峰值时向自身亮度去饱和（防单通道裁剪偏色，模拟光源频谱）
+  if (u.desat > 0.0) {
+    let td = smoothstep(0.75 * u.strength, u.strength, lout) * u.desat;
+    let l2 = dot(c, vec3f(0.2126, 0.7152, 0.0722));
+    c = mix(c, vec3f(l2), vec3f(td));
+  }
+  return c;
+}
+
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+  var p = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
+  return vec4f(p[i], 0.0, 1.0);
+}
+
+@fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let uv = pos.xy / u.canvasSize;   // y 向下，与纹理原点一致
+  if (u.mode == 1u) { return vec4f(patternColor(uv), 1.0); }
+  // 对比映射：分隔=整幅 fit、splitX 分界；复制=两半各自 fit 完整图片（fract 重映射）
+  var u2 = uv;
+  var onLeft = uv.x < u.splitX;
+  if (u.compareOn == 1u && u.compareDup == 1u) {
+    u2.x = fract(uv.x * 2.0);
+    onLeft = uv.x < 0.5;
+  }
+  let iuv = (u2 - u.imgOffset) / u.imgScale;
+  var rgb = vec3f(0.0, 0.0, 0.0);
+  if (iuv.x >= 0.0 && iuv.x <= 1.0 && iuv.y >= 0.0 && iuv.y <= 1.0) {
+    rgb = textureSampleLevel(tex, samp, iuv, 0.0).rgb;  // copyExternalImageToTexture 已转线性
+  }
+  if (u.mode == 0u) { return vec4f(rgb, 1.0); }
+  var out = applyGain(rgb);
+  let divX = select(u.splitX, 0.5, u.compareDup == 1u);
+  if (u.compareOn == 1u && onLeft) { out = rgb; }        // 左侧显示 SDR 原图
+  if (u.compareOn == 1u && abs(uv.x - divX) < 1.5 / u.canvasSize.x) { out = vec3f(0.0, 1.0, 0.0); }
+  return vec4f(out, 1.0);
+}
+`;
+
+/* ───────────────────── WebGPU 通道 ───────────────────── */
+const wgpu = {
+  state: 'unprobed',   // unprobed | probing | ok | fail
+  failReason: '',
+  device: null, adapterInfo: null, features: '',
+  pipeline: null, sampler: null, uniformBuf: null, bindGroup: null,
+  texture: null, texW: 0, texH: 0, context: null, configured: false,
+};
+const PATTERN_IDS = ['w100', 'w150', 'w200', 'w400', 'ramp', 'window'];
+
+async function probeWebGPU() {
+  if (wgpu.state === 'ok' || wgpu.state === 'fail') return wgpu.state;
+  wgpu.state = 'probing';
+  try {
+    if (!('gpu' in navigator)) { wgpu.state = 'fail'; wgpu.failReason = '无 navigator.gpu'; return wgpu.state; }
+    const adapter = await navigator.gpu.requestAdapter();
+    if (!adapter) { wgpu.state = 'fail'; wgpu.failReason = 'requestAdapter 为空'; return wgpu.state; }
+    const info = adapter.info || (adapter.requestAdapterInfo ? await adapter.requestAdapterInfo() : null);
+    wgpu.adapterInfo = info ? (info.vendor || info.architecture || info.description ?
+      `vendor=${info.vendor || '?'} arch=${info.architecture || '?'} dev=${info.device || '?'}` : '(无 info)') : '(不支持 info)';
+    wgpu.features = [...(adapter.features || [])].join(', ') || '(无)';
+    const device = await adapter.requestDevice();
+    // 真探测：离屏 4×4 configure rgba16float + display-p3 + extended（与 src/modules/hdr/canvas.ts:141-166 同款）
+    const off = document.createElement('canvas');
+    off.width = off.height = 4;
+    const ctx = off.getContext('webgpu');
+    device.pushErrorScope('validation');
+    ctx.configure({
+      device, format: 'rgba16float', colorSpace: 'display-p3',
+      toneMapping: { mode: 'extended' }, alphaMode: 'opaque',
+    });
+    const err = await device.popErrorScope();
+    if (err) { wgpu.state = 'fail'; wgpu.failReason = 'configure 校验失败: ' + err.message.slice(0, 120); device.destroy(); return wgpu.state; }
+    wgpu.device = device;
+    wgpu.state = 'ok';
+  } catch (e) {
+    wgpu.state = 'fail';
+    wgpu.failReason = (e && e.message ? e.message : String(e)).slice(0, 160);
+  }
+  return wgpu.state;
+}
+
+async function initWebGPURenderer() {
+  if (wgpu.pipeline) return true;
+  const st = await probeWebGPU();
+  if (st !== 'ok') return false;
+  const device = wgpu.device;
+  wgpu.context = gpuCanvas.getContext('webgpu');
+  wgpu.context.configure({
+    device, format: 'rgba16float', colorSpace: 'display-p3',
+    toneMapping: { mode: 'extended' }, alphaMode: 'opaque',
+  });
+  wgpu.configured = true;
+  wgpu.uniformBuf = device.createBuffer({ size: 80, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  wgpu.sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+  const module = device.createShaderModule({ code: WGSL });
+  wgpu.pipeline = device.createRenderPipeline({
+    layout: 'auto',
+    vertex: { module, entryPoint: 'vs' },
+    fragment: { module, entryPoint: 'fs', targets: [{ format: 'rgba16float' }] },
+  });
+  return true;
+}
+
+// 画布逻辑尺寸：图片模式跟随图片纵横比（限制在 960×640 盒内，不放大小图），
+// 图案/无图固定 16:9。纵横比始终与图片一致 → 满幅显示、无黑边无裁切。
+function renderLogicalSize() {
+  if (state.mode !== 'test' && state.bitmap) {
+    const maxW = 960, maxH = 640;
+    const aspect = state.bitmap.width / state.bitmap.height;
+    // 复制并排：画布放宽为两份宽度，两半各自完整显示图片
+    if (state.compare && state.compareDup && state.mode === 's2h') {
+      const h2 = Math.min(maxH, state.bitmap.height);
+      const w2 = Math.min(maxW, Math.max(2, Math.round(2 * aspect * h2)));
+      return [w2, h2];
+    }
+    const tW = Math.min(maxW, state.bitmap.width);
+    const tH = Math.min(maxH, state.bitmap.height);
+    return aspect >= tW / tH
+      ? [tW, Math.max(2, Math.round(tW / aspect))]
+      : [Math.max(2, Math.round(tH * aspect)), tH];
+  }
+  return [960, 540];
+}
+
+function ensureGpuTexture() {
+  const device = wgpu.device;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const [lw, lh] = renderLogicalSize();
+  const cw = Math.round(lw * dpr), ch = Math.round(lh * dpr);
+  if (gpuCanvas.width !== cw || gpuCanvas.height !== ch) { gpuCanvas.width = cw; gpuCanvas.height = ch; }
+  if (!state.bitmap) return true;
+  // 位图换代即重传（同尺寸换图若只比尺寸会漏刷——画布不刷新的根源之一）
+  const needUpload = wgpu.uploadedRev !== state.bitmapRev;
+  if (!needUpload && wgpu.texture && wgpu.texW === state.bitmap.width && wgpu.texH === state.bitmap.height) return true;
+  if (wgpu.texture) wgpu.texture.destroy();
+  const cap = 3840;
+  let iw = state.bitmap.width, ih = state.bitmap.height;
+  if (Math.max(iw, ih) > cap) { const k = cap / Math.max(iw, ih); iw = Math.round(iw * k); ih = Math.round(ih * k); }
+  wgpu.texture = device.createTexture({
+    size: [iw, ih], format: 'rgba16float',
+    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
+  });
+  wgpu.texW = iw; wgpu.texH = ih;
+  try {
+    device.queue.copyExternalImageToTexture(
+      { source: state.bitmap },
+      { texture: wgpu.texture },   // 默认 colorSpace:'srgb'，拷入 float 格式自动 sRGB→线性
+      [iw, ih]);
+  } catch (e) {
+    // file:// 下 <img> 同源受限时会到这里
+    setStageNote('图片拷入纹理被安全策略阻止（' + (e.message || e).slice(0, 80) + '）。请用「选择图片」按钮加载。', true);
+    return false;
+  }
+  wgpu.uploadedRev = state.bitmapRev; // 记账：本轮位图已上传，同 rev 不再重建纹理
+  wgpu.bindGroup = null; // 重建
+  return true;
+}
+
+async function drawWebGPU() {
+  if (state.channel !== 'webgpu') return;
+  if (!state.bitmap && state.mode !== 'test') {
+    setStageNote('未加载图片 —— HDR Test 模式无需图片；或先用「选择图片 / 样例 / 拖放」加载。', true);
+  }
+  // 自适应膝点需要像素统计（WebGPU 通道不经过 cacheProcLinear，这里补一次）
+  if (state.autoKnee && state.bitmap && !state.procLinear) {
+    try { await cacheProcLinear(); } catch (e) { /* 污染图放弃自适应，用手动膝点 */ }
+  }
+  if (!await initWebGPURenderer()) {
+    setStageNote('WebGPU 通道不可用：' + wgpu.failReason + ' —— 已显示 SDR 对照渲染。', true);
+    render2D(sdrCanvas, 'sdr2d'); // 降级显示
+    return;
+  }
+  if (!ensureGpuTexture()) return;
+  const device = wgpu.device;
+  if (!wgpu.bindGroup) {
+    // 占位纹理（test 模式无需图片）
+    if (!wgpu.placeholder) {
+      wgpu.placeholder = device.createTexture({
+        size: [1, 1], format: 'rgba16float',
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+      });
+      device.queue.copyExternalImageToTexture(
+        { source: new ImageData(new Uint8ClampedArray([0, 0, 0, 255]), 1, 1) },
+        { texture: wgpu.placeholder }, [1, 1]);
+    }
+    wgpu.bindGroup = device.createBindGroup({
+      layout: wgpu.pipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: wgpu.sampler },
+        { binding: 1, resource: (state.bitmap ? wgpu.texture : wgpu.placeholder).createView() },
+        { binding: 2, resource: { buffer: wgpu.uniformBuf } },
+      ],
+    });
+  }
+  // uniforms
+  const [lw, lh] = renderLogicalSize();
+  gpuCanvas.style.width = lw + 'px';
+  stage.style.width = lw + 'px';
+  const dpr = Math.round(gpuCanvas.width / lw);
+  let imgScale = [1, 1], imgOffset = [0, 0];
+  if (state.bitmap) {
+    // 复制并排：按半幅 fit（两半各自完整显示图片）；其余按整幅 fit
+    const viewW = (state.compare && state.compareDup && state.mode === 's2h') ? lw / 2 : lw;
+    const k = Math.min(viewW / state.bitmap.width, lh / state.bitmap.height);
+    const dw = state.bitmap.width * k, dh = state.bitmap.height * k;
+    imgScale = [dw / viewW, dh / lh];
+    imgOffset = [(viewW - dw) / 2 / viewW, (lh - dh) / 2 / lh];
+  }
+  // 单一 ArrayBuffer 双视图：u32 与 f32 各占自己的槽位，一次 writeBuffer 写入
+  const ubuf = new ArrayBuffer(80);
+  const u32 = new Uint32Array(ubuf), f32 = new Float32Array(ubuf);
+  u32[0] = state.mode === 'sdr' ? 0 : state.mode === 'test' ? 1 : 2;
+  u32[1] = PATTERN_IDS.indexOf(state.pattern);
+  u32[2] = state.domainEncoded ? 1 : 0;
+  u32[3] = state.shoulderOn ? 1 : 0;
+  f32[4] = state.strength; f32[5] = state.lowKnee; f32[6] = state.highKnee;
+  f32[7] = state.desat;
+  f32[8] = gpuCanvas.width; f32[9] = gpuCanvas.height;
+  f32.set(imgScale, 10); f32.set(imgOffset, 12);
+  u32[14] = (state.compare && state.mode === 's2h') ? 1 : 0;
+  f32[15] = state.splitX;
+  u32[16] = (state.compare && state.compareDup && state.mode === 's2h') ? 1 : 0;
+  device.queue.writeBuffer(wgpu.uniformBuf, 0, ubuf);
+  const enc = device.createCommandEncoder();
+  const pass = enc.beginRenderPass({
+    colorAttachments: [{
+      view: wgpu.context.getCurrentTexture().createView(),
+      loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 },
+    }],
+  });
+  pass.setPipeline(wgpu.pipeline);
+  pass.setBindGroup(0, wgpu.bindGroup);
+  pass.draw(3);
+  pass.end();
+  device.queue.submit([enc.finish()]);
+  let noteTxt =
+    (state.mode === 'sdr' ? 'SDR 模式：' : state.mode === 'test' ? 'HDR Test：' : 'SDR→HDR：') +
+    `rgba16float + display-p3 + toneMapping extended（${Math.round(dpr)}x DPR）—— >1 的线性值直出 HDR 亮度`;
+  if (state.compare && state.mode === 's2h') {
+    noteTxt += state.compareDup
+      ? '；复制并排：左=SDR 完整图，右=HDR 完整图（对比同一处细节）'
+      : '；左右对比：左=SDR 原图，右=HDR（拖动画布移动绿线）';
+  }
+  setStageNote(noteTxt);
+}
+
+/* ───────────────────── JS 像素计算（2D / img 通道共用） ───────────────────── */
+// 把当前图片缓存为线性浮点缓冲（上限 2048 长边）
+async function cacheProcLinear() {
+  if (!state.bitmap) return;
+  const cap = 2048;
+  const k = Math.min(1, cap / Math.max(state.bitmap.width, state.bitmap.height));
+  const w = Math.max(1, Math.round(state.bitmap.width * k));
+  const h = Math.max(1, Math.round(state.bitmap.height * k));
+  if (state.procLinear && state.procW === w && state.procH === h) return;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(state.bitmap, 0, 0, w, h);
+  const data = ctx.getImageData(0, 0, w, h).data; // 可能因 file:// 污染抛 SecurityError
+  const lin = new Float32Array(w * h * 3);
+  for (let i = 0, j = 0; i < data.length; i += 4, j += 3) {
+    lin[j] = srgbToLinearC(data[i] / 255);
+    lin[j + 1] = srgbToLinearC(data[i + 1] / 255);
+    lin[j + 2] = srgbToLinearC(data[i + 2] / 255);
+  }
+  state.procLinear = lin; state.procW = w; state.procH = h;
+  if (state.autoKnee) computeAutoKnees();
+}
+
+// 目标画布上的像素级计算：fnLinear(x,y,w,h) → [r,g,b] 线性；process: 'raw' | 'gain'
+function renderIntoImageData(ctx, w, h, fnLinear, process) {
+  const img = ctx.createImageData(w, h);
+  const d = img.data;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let [r, g, b] = fnLinear(x / w, y / h, w, h);
+      if (process === 'gain') { const o = gainPixel(r, g, b); r = o[0]; g = o[1]; b = o[2]; }
+      const i = (y * w + x) * 4;
+      d[i] = linearToSrgbC(Math.min(r, 1)) * 255 + 0.5 | 0;
+      d[i + 1] = linearToSrgbC(Math.min(g, 1)) * 255 + 0.5 | 0;
+      d[i + 2] = linearToSrgbC(Math.min(b, 1)) * 255 + 0.5 | 0;
+      d[i + 3] = 255;
+    }
+  }
+  return img;
+}
+
+// 2D 画布渲染（SDR 对照通道 + float16 实验通道）
+async function render2D(canvas, variant) {
+  const [lw, lh] = renderLogicalSize();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.round(lw * dpr), h = Math.round(lh * dpr);
+  canvas.width = w; canvas.height = h;
+  canvas.style.width = lw + 'px';
+  stage.style.width = lw + 'px';
+  // 图片模式需要线性像素缓存（file:// 污染图会在这里失败并提示）
+  if (state.mode !== 'test' && state.bitmap && !state.procLinear) {
+    try {
+      await cacheProcLinear();
+    } catch (e) {
+      setStageNote('图片像素读取被安全策略阻止（file:// 同源限制）——请用「选择图片」按钮加载', true);
+      return;
+    }
+  }
+  let ctx;
+  if (variant === 'sdr2df16') {
+    // 实验路径：Canvas Floating Point Color Types（Chrome 稳定版尚未默认开放，探测失败则降级）
+    try {
+      ctx = canvas.getContext('2d', { colorType: 'float16', colorSpace: 'rec2100-linear' });
+      const attrs = ctx && ctx.getContextAttributes ? ctx.getContextAttributes() : null;
+      if (!ctx || !attrs || attrs.colorType !== 'float16') throw new Error('float16/rec2100-linear 未生效');
+      setStageNote('2D float16 + rec2100-linear 实验通道生效（注意：Rec.2020 与 sRGB 原色不同，未做色域转换，色相可能微偏）');
+    } catch (e) {
+      setStageNote('2D float16 实验通道不可用（' + (e.message || e).slice(0, 60) + '）—— 改用 SDR 对照渲染。', true);
+      ctx = canvas.getContext('2d');
+      variant = 'sdr2d';
+    }
+  } else {
+    ctx = canvas.getContext('2d');
+  }
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, w, h);
+
+  const drawPixels = (fnLinear, process) => {
+    if (variant === 'sdr2df16') {
+      // float16 路径：写线性值（Uint16 half），不钳制
+      const img = ctx.createImageData(w, h);
+      const u16 = img.data; // Uint16Array（half）
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          let [r, g, b] = fnLinear(x / w, y / h, w, h);
+          if (process === 'gain') { const o = gainPixel(r, g, b); r = o[0]; g = o[1]; b = o[2]; }
+          const i = (y * w + x) * 4;
+          u16[i] = f32ToF16(r); u16[i + 1] = f32ToF16(g); u16[i + 2] = f32ToF16(b); u16[i + 3] = 0x3c00;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+    } else {
+      ctx.putImageData(renderIntoImageData(ctx, w, h, fnLinear, process), 0, 0);
+    }
+  };
+
+  const drawImagePixels = (process) => {
+    if (!state.procLinear) return false;
+    const { procW: iw, procH: ih } = state;
+    const dup = state.compare && state.compareDup && state.mode === 's2h';
+    // 视口 fit：复制模式按半幅（两半各自完整显示图片）；其余整幅
+    const viewW = dup ? w / 2 : w;
+    const k = Math.min(viewW / iw, h / ih);
+    const scaleX = (iw * k) / viewW, scaleY = (ih * k) / h;
+    const offX = (viewW - iw * k) / 2 / viewW, offY = (h - ih * k) / 2 / h;
+    const img = ctx.createImageData(w, h);
+    const d = img.data;
+    if (variant === 'sdr2df16') { for (let i = 3; i < d.length; i += 4) d[i] = 0x3c00; }
+    else { for (let i = 3; i < d.length; i += 4) d[i] = 255; }
+    const lin = state.procLinear;
+    for (let y = 0; y < h; y++) {
+      const iv = ((y + 0.5) / h - offY) / scaleY;
+      if (iv < 0 || iv >= 1) continue; // 上/下黑边
+      const sy = Math.min(ih - 1, Math.floor(iv * ih));
+      for (let x = 0; x < w; x++) {
+        const xf0 = (x + 0.5) / w;
+        const onLeft = dup ? x < w / 2 : xf0 < state.splitX;
+        const xf = dup ? (xf0 * 2) % 1 : xf0;
+        const iu = (xf - offX) / scaleX;
+        if (iu < 0 || iu >= 1) continue; // 左/右黑边
+        const sx = Math.min(iw - 1, Math.floor(iu * iw));
+        const j = (sy * iw + sx) * 3;
+        let r = lin[j], g = lin[j + 1], b = lin[j + 2];
+        const noGain = state.compare && state.mode === 's2h' && onLeft; // 对比：左侧原样
+        if (process === 'gain' && !noGain) { const o = gainPixel(r, g, b); r = o[0]; g = o[1]; b = o[2]; }
+        const i = (y * w + x) * 4;
+        if (variant === 'sdr2df16') {
+          d[i] = f32ToF16(r); d[i + 1] = f32ToF16(g); d[i + 2] = f32ToF16(b);
+        } else {
+          d[i] = linearToSrgbC(Math.min(r, 1)) * 255 + 0.5 | 0;
+          d[i + 1] = linearToSrgbC(Math.min(g, 1)) * 255 + 0.5 | 0;
+          d[i + 2] = linearToSrgbC(Math.min(b, 1)) * 255 + 0.5 | 0;
+        }
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    if (state.compare && state.mode === 's2h') {
+      ctx.fillStyle = '#00e676';
+      ctx.fillRect(Math.round((dup ? 0.5 : state.splitX) * w) - 1, 0, 2, h);
+    }
+    return true;
+  };
+
+  if (state.mode === 'test') {
+    const pid = state.pattern;
+    drawPixels((u, v) => patternLinear(u, v, pid), 'raw');
+    if (variant !== 'sdr2df16') setStageNote('SDR 2D 对照：图案已被钳到 ≤1.0（sRGB 画布无法保存 >1 的值）——仅验证算法形状，不代表 HDR。');
+  } else if (state.mode === 'sdr') {
+    if (!drawImagePixels('raw')) { drawPixels(() => [0.2, 0.2, 0.2], 'raw'); }
+    if (variant !== 'sdr2df16') setStageNote(state.bitmap ? 'SDR 模式：原图原样（钳制对原图无影响）。' : '未加载图片。');
+  } else {
+    if (!drawImagePixels('gain')) { drawPixels(() => [0.2, 0.2, 0.2], 'raw'); }
+    if (variant !== 'sdr2df16') setStageNote(state.bitmap ?
+      'SDR 2D：Gain 已按算法应用，但输出钳到 ≤1.0（高光提升全部被裁掉）——仅预览算法。' : '未加载图片。');
+  }
+}
+
+/* ───────────────────── Ultra HDR（img 通道，内存合成，不落盘） ─────────────────────
+ * 布局（对齐 libultrahdr 写入顺序，Chrome 116+ 原生解码）：
+ *   [SOI][APP1 主图XMP(GContainer)][APP2 MPF][主图剩余][EOI]
+ *   [SOI][APP1 gainmap XMP(hdrgm 元数据)][gainmap 剩余][EOI]
+ * MPF：全大端（MM），偏移基准 = TIFF 头起点（MPF\0 之后）。 */
+const OFF = 1 / 64; // 0.015625，规范建议值，编码/解码对称
+
+function u16be(v) { return [(v >> 8) & 255, v & 255]; }
+function u32be(v) { return [(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255]; }
+
+function jpegAppSegment(marker, payload) {
+  // payload 不含长度字段自身；marker 如 0xE1
+  return [0xFF, marker, ...u16be(payload.length + 2), ...payload];
+}
+const XMP_NS = [...'http://ns.adobe.com/xap/1.0/\0'].map((c) => c.charCodeAt(0));
+
+function buildMpf(primarySize, secondarySize, secondaryOffsetRel) {
+  // 86 字节 payload（MPF\0 + TIFF + 2×MP Entry），全大端
+  const b = [];
+  b.push(...[0x4D, 0x50, 0x46, 0x00]);            // "MPF\0"
+  b.push(...[0x4D, 0x4D, 0x00, 0x2A]);            // "MM" 00 2A（大端 TIFF）
+  b.push(...u32be(8));                             // Index IFD offset（TIFF 头起点起算）
+  b.push(...u16be(3));                             // tag 数
+  // MPFVersion 0xB000 UNDEFINED(7) count=4 "0100"
+  b.push(...u16be(0xB000), ...u16be(7), ...u32be(4), 0x30, 0x31, 0x30, 0x30);
+  // NumberOfImages 0xB001 LONG(4) count=1 value=2
+  b.push(...u16be(0xB001), ...u16be(4), ...u32be(1), ...u32be(2));
+  // MPEntry 0xB002 UNDEFINED(7) count=32 offset=50（TIFF 起点起算）
+  b.push(...u16be(0xB002), ...u16be(7), ...u32be(32), ...u32be(50));
+  b.push(...u32be(0));                             // next IFD
+  // MP Entry ×2（attr u32 | size u32 | offset u32 | dep u16 | dep u16）
+  b.push(...u32be(0x00030000));                    // primary：JPEG | TypePrimary
+  b.push(...u32be(primarySize), ...u32be(0), ...u16be(0), ...u16be(0));
+  b.push(...u32be(0));                             // secondary
+  b.push(...u32be(secondarySize), ...u32be(secondaryOffsetRel), ...u16be(0), ...u16be(0));
+  return jpegAppSegment(0xE2, b);
+}
+
+function xmlPrimary(gainItemLen) {
+  return '<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Adobe XMP Core 5.1.2">' +
+    '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">' +
+    '<rdf:Description' +
+    ' xmlns:Container="http://ns.google.com/photos/1.0/container/"' +
+    ' xmlns:Item="http://ns.google.com/photos/1.0/container/item/"' +
+    ' xmlns:hdrgm="http://ns.adobe.com/hdr-gain-map/1.0/"' +
+    ' hdrgm:Version="1.0">' +
+    '<Container:Directory><rdf:Seq>' +
+    '<rdf:li rdf:parseType="Resource"><Container:Item Item:Semantic="Primary" Item:Mime="image/jpeg"/></rdf:li>' +
+    '<rdf:li rdf:parseType="Resource"><Container:Item Item:Semantic="GainMap" Item:Mime="image/jpeg" Item:Length="' + gainItemLen + '"/></rdf:li>' +
+    '</rdf:Seq></Container:Directory>' +
+    '</rdf:Description></rdf:RDF></x:xmpmeta>';
+}
+function xmlSecondary(mapMax) {
+  // libultrahdr generateXmpForSecondaryImage：GainMapMin/Max、HDRCapacity* 均为 log2 域；
+  // Gamma 固定 1（recovery 直接线性归一），offset 用规范建议值 1/64
+  return '<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Adobe XMP Core 5.1.2">' +
+    '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">' +
+    '<rdf:Description rdf:about=""' +
+    ' xmlns:hdrgm="http://ns.adobe.com/hdr-gain-map/1.0/"' +
+    ' hdrgm:Version="1.0"' +
+    ' hdrgm:GainMapMin="0"' +
+    ' hdrgm:GainMapMax="' + mapMax + '"' +
+    ' hdrgm:Gamma="1"' +
+    ' hdrgm:OffsetSDR="' + OFF + '"' +
+    ' hdrgm:OffsetHDR="' + OFF + '"' +
+    ' hdrgm:HDRCapacityMin="0"' +
+    ' hdrgm:HDRCapacityMax="' + mapMax + '"' +
+    ' hdrgm:BaseRenditionIsHDR="False"' +
+    '/></rdf:RDF></x:xmpmeta>';
+}
+const te = new TextEncoder();
+
+async function canvasToBytes(canvas, quality) {
+  const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', quality || 0.92));
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+// 核心：把「SDR 底图 + 每像素 HDR 目标值」打包为 Ultra HDR（内存 Blob，不落盘）
+// 尺寸按依赖顺序精确计算：maxW → xml2 → gainSize → xml1 → primarySize → MPF 偏移
+async function buildUltraHDRFromLinear(fnHdrLinear, w, h) {
+  // 1) 遍历像素：底图 = 钳制 SDR；W = log2((H+off)/(S+off))
+  const baseC = document.createElement('canvas'); baseC.width = w; baseC.height = h;
+  const gmC = document.createElement('canvas'); gmC.width = w; gmC.height = h;
+  const baseCtx = baseC.getContext('2d', { willReadFrequently: true });
+  const gmCtx = gmC.getContext('2d', { willReadFrequently: true });
+  const baseImg = baseCtx.createImageData(w, h);
+  const gmImg = gmCtx.createImageData(w, h);
+  let maxW = 0;
+  const W = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const j = y * w + x;
+      const [hr, hg, hb] = fnHdrLinear(x / w, y / h, w, h);
+      const sr = Math.min(hr, 1), sg = Math.min(hg, 1), sb = Math.min(hb, 1);
+      baseImg.data[i] = linearToSrgbC(sr) * 255 + 0.5 | 0;
+      baseImg.data[i + 1] = linearToSrgbC(sg) * 255 + 0.5 | 0;
+      baseImg.data[i + 2] = linearToSrgbC(sb) * 255 + 0.5 | 0;
+      baseImg.data[i + 3] = 255;
+      const wch = Math.max(
+        Math.log2((hr + OFF) / (sr + OFF)),
+        Math.log2((hg + OFF) / (sg + OFF)),
+        Math.log2((hb + OFF) / (sb + OFF)));
+      W[j] = wch;
+      if (wch > maxW) maxW = wch;
+    }
+  }
+  if (maxW < 1e-4) return null; // 全图无增益 → 走纯 JPEG
+  for (let j = 0, i = 0; j < W.length; j++, i += 4) {
+    const rec = Math.min(Math.max(W[j] / maxW, 0), 1); // gamma=1
+    const v = Math.round(rec * 255);
+    gmImg.data[i] = v; gmImg.data[i + 1] = v; gmImg.data[i + 2] = v; gmImg.data[i + 3] = 255;
+  }
+  baseCtx.putImageData(baseImg, 0, 0);
+  gmCtx.putImageData(gmImg, 0, 0);
+  // 2) JPEG 编码（gainmap 略低质量，规范建议 85–90）
+  const [primary, gainFull] = await Promise.all([canvasToBytes(baseC, 0.92), canvasToBytes(gmC, 0.9)]);
+  const gainRest = gainFull.subarray(2); // 去 SOI
+
+  // 3) gainmap 流尺寸：SOI + APP1(xmp2) + gainRest
+  const mapMaxStr = String(Math.round(maxW * 1e6) / 1e6);
+  const xml2 = te.encode(xmlSecondary(mapMaxStr));
+  const app1bWire = 4 + XMP_NS.length + xml2.length; // marker(2)+len(2)+payload
+  const gainSize = 2 + app1bWire + gainRest.length;
+
+  // 4) 主图流尺寸：SOI + APP1(xmp1，含真实 Item:Length) + APP2(MPF 固定 90 wire) + primary[2..]
+  const xml1 = te.encode(xmlPrimary(gainSize));
+  const app1aWire = 4 + XMP_NS.length + xml1.length;
+  const app2Wire = 90; // buildMpf 固定 86 payload + 4
+  const primarySize = 2 + app1aWire + app2Wire + (primary.length - 2);
+
+  // 5) 绝对布局与 MPF 偏移（基准 = TIFF 头起点，即 MPF\0 之后）
+  const tiffBase = 2 + app1aWire + 4 + 4;   // SOI | APP1 | FF E2 len len | MPF\0 之后
+  const gainStart = 2 + app1aWire + app2Wire + (primary.length - 2);
+  const gainOffsetRel = gainStart - tiffBase;
+
+  const app1a = jpegAppSegment(0xE1, [...XMP_NS, ...xml1]);
+  const app2 = buildMpf(primarySize, gainSize, gainOffsetRel);
+  const app1b = jpegAppSegment(0xE1, [...XMP_NS, ...xml2]);
+  const out = new Uint8Array(gainStart + gainSize);
+  out.set([0xFF, 0xD8], 0);
+  out.set(app1a, 2);
+  out.set(app2, 2 + app1aWire);
+  out.set(primary.subarray(2), 2 + app1aWire + app2Wire);
+  out.set([0xFF, 0xD8], gainStart);
+  out.set(app1b, gainStart + 2);
+  out.set(gainRest, gainStart + 2 + app1b.length);
+  return new Blob([out], { type: 'image/jpeg' });
+}
+
+let hdrImgUrl = null;
+hdrImg.addEventListener('error', () => {
+  const st = $('genImgStatus');
+  st.textContent = 'img 解码失败（Blob 不是合法图片？）';
+  st.className = 'bad';
+});
+async function generateHdrImg() {
+  const t0 = performance.now();
+  const st = $('genImgStatus');
+  st.textContent = '合成中…'; st.className = 'dim';
+  try {
+    let blob = null, note = '';
+    if (state.mode === 'sdr') {
+      if (!state.bitmap) { st.textContent = '未加载图片'; return; }
+      await cacheProcLinear();
+      const c = document.createElement('canvas'); c.width = state.procW; c.height = state.procH;
+      c.getContext('2d').drawImage(state.bitmap, 0, 0, state.procW, state.procH);
+      blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.92));
+      note = '纯 SDR JPEG（SDR 模式无增益，不做 Ultra HDR 封装）';
+    } else if (state.mode === 'test') {
+      const pid = state.pattern;
+      const w = 960, h = 540;
+      const maxL = patternMaxLinear(pid);
+      if (maxL <= 1) {
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const ctx = c.getContext('2d');
+        ctx.putImageData(renderIntoImageData(ctx, w, h, (u, v) => patternLinear(u, v, pid), 'raw'), 0, 0);
+        blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.92));
+        note = '纯 SDR JPEG（图案峰值 ≤1.0，无 HDR 分量）';
+      } else {
+        blob = await buildUltraHDRFromLinear((u, v) => patternLinear(u, v, pid), w, h);
+        note = `Ultra HDR：gain map log2 上限 ${Math.log2(maxL).toFixed(3)}`;
+      }
+    } else { // s2h
+      if (!state.bitmap) { st.textContent = '未加载图片'; return; }
+      await cacheProcLinear();
+      const { procW: w, procH: h, procLinear: lin } = state;
+      const dup = state.compare && state.compareDup;
+      const wOut = dup ? Math.min(3072, w * 2) : w;
+      blob = await buildUltraHDRFromLinear((u, v) => {
+        const uf = dup ? (u * 2) % 1 : u;
+        const onLeft = u < (dup ? 0.5 : state.splitX);
+        const sx = Math.min(w - 1, Math.floor(uf * w));
+        const sy = Math.min(h - 1, Math.floor(v * h));
+        const j = (sy * w + sx) * 3;
+        const r = lin[j], g = lin[j + 1], b = lin[j + 2];
+        if (state.compare && onLeft) return [r, g, b]; // 对比：左侧原样（无增益）
+        return gainPixel(r, g, b);
+      }, wOut, h);
+      if (!blob) { st.textContent = '当前增益参数下全图无 >1 分量（Gain 太低）'; return; }
+      note = `Ultra HDR：底图 ${w}×${h} + gain map，强度 ${state.strength.toFixed(2)}x`;
+    }
+    // 隐藏文档（WE / 后台窗格）会推迟 <img> 解码与绘制——显式 decode() 强制立即解码，
+    // 否则换图后 img 标签会一直显示旧帧；新图就绪后再释放旧 URL
+    const newUrl = URL.createObjectURL(blob);
+    hdrImg.src = newUrl;
+    try { await Promise.race([hdrImg.decode(), new Promise(r => setTimeout(r, 8000))]); } catch (e) { /* 解码失败由 error 处理器提示 */ }
+    if (hdrImgUrl) URL.revokeObjectURL(hdrImgUrl);
+    hdrImgUrl = newUrl;
+    st.textContent = `${note}，${blob.size} 字节，${Math.round(performance.now() - t0)} ms。HDR 屏上应见 >SDR 亮度；headroom 不足时按规范插值打折。`;
+    st.className = 'ok';
+  } catch (e) {
+    st.textContent = '合成失败：' + (e.message || e).slice(0, 120);
+    st.className = 'bad';
+  }
+}
+
+/* ───────────────────── 图片来源 ───────────────────────── */
+function setImgStatus(text, cls) {
+  const el = $('imgStatus');
+  el.textContent = text;
+  el.className = cls || 'dim';
+}
+
+async function adoptBitmap(bitmap, name) {
+  state.bitmap = bitmap;
+  state.bitmapName = name;
+  state.bitmapRev++;
+  state.procLinear = null;
+  setImgStatus(`已加载：${name}（${bitmap.width}×${bitmap.height}）`, 'ok');
+  renderMain();
+}
+
+async function loadFromBlob(blob, name) {
+  const bitmap = await createImageBitmap(blob);
+  await adoptBitmap(bitmap, name);
+}
+
+async function loadFromFile(file) {
+  try {
+    await loadFromBlob(file, file.name);
+  } catch (e) {
+    setImgStatus('加载失败：' + (e.message || e), 'bad');
+  }
+}
+
+// 探测相对路径图片能否无污染读取（file:// 下 <img> 会污染，fetch 会被 CORS 拦）
+async function tryLoadRelative(url, name) {
+  try {
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    await loadFromBlob(await resp.blob(), name);
+    return true;
+  } catch (e1) {
+    // 退路：<img> 标签加载 + 污染测试
+    try {
+      const img = new Image();
+      await new Promise((res, rej) => {
+        img.onload = res;
+        img.onerror = () => rej({ silent: true }); // 纯 404：静默
+        img.src = url;
+      });
+      const bitmap = await createImageBitmap(img);
+      const c = document.createElement('canvas'); c.width = c.height = 1;
+      c.getContext('2d').drawImage(bitmap, 0, 0);
+      c.getContext('2d').getImageData(0, 0, 1, 1); // 污染则抛
+      await adoptBitmap(bitmap, name);
+      return true;
+    } catch (e2) {
+      if (e2 && e2.silent) {
+        setImgStatus(`（未找到同级 ${name}，可用「选择图片」加载）`);
+      } else {
+        setImgStatus(`${name} 可显示但无法读像素（${e1.message || e1}）——file:// 安全限制，请用「选择图片」按钮`, 'warn');
+      }
+      return false;
+    }
+  }
+}
+
+// 程序化生成判定用样例图（640×480）：天空渐变 + 高光太阳 + 灰阶条（线性 0.25/0.5/0.75/1.0）
+// 不依赖外部文件，file:// / WE 下均可直接用，亮度分布已知，便于观察 Gain 的作用区间
+async function generateSampleImage() {
+  const w = 640, h = 480;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(w, h);
+  const d = img.data;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let r, g, b;
+      const u = x / w, v = y / h;
+      if (v < 0.62) {
+        // 天空：编码域线性渐变（暗→亮）
+        const t = v / 0.62;
+        const e = 0.03 + t * 0.72; // sRGB 编码值
+        r = e; g = e * 0.98; b = Math.min(1, e * 1.06 + 0.02);
+      } else {
+        // 地面：中灰偏暖
+        r = 0.42; g = 0.38; b = 0.33;
+      }
+      // 太阳：圆盘中心接近 SDR 白
+      const dx = u - 0.72, dy = (v - 0.22) * (h / w);
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < 0.09) {
+        const k = 1 - smoothstep(0.06, 0.09, dist);
+        r = r * (1 - k) + k; g = g * (1 - k) + k; b = b * (1 - k) + k;
+      }
+      // 底部灰阶条：线性 0.25 / 0.5 / 0.75 / 1.0（Gain 膝点参考）
+      if (v > 0.78 && v < 0.94) {
+        const idx = Math.min(Math.floor(u * 4), 3);
+        const lin = [0.25, 0.5, 0.75, 1.0][idx];
+        r = g = b = lin;
+      }
+      const i = (y * w + x) * 4;
+      d[i] = linearToSrgbC(Math.min(r, 1)) * 255 + 0.5 | 0;
+      d[i + 1] = linearToSrgbC(Math.min(g, 1)) * 255 + 0.5 | 0;
+      d[i + 2] = linearToSrgbC(Math.min(b, 1)) * 255 + 0.5 | 0;
+      d[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const bitmap = await createImageBitmap(c);
+  await adoptBitmap(bitmap, '内置样例（灰阶条+太阳）');
+}
+
+$('pickBtn').addEventListener('click', () => $('fileInput').click());
+$('fileInput').addEventListener('change', (e) => { if (e.target.files[0]) loadFromFile(e.target.files[0]); });
+$('sampleBtn').addEventListener('click', () => generateSampleImage());
+stage.addEventListener('dragover', (e) => { e.preventDefault(); });
+stage.addEventListener('drop', (e) => {
+  e.preventDefault();
+  const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (f && f.type.startsWith('image/')) loadFromFile(f);
+});
+
+/* ───────────────────── 主渲染调度 ───────────────────────── */
+let renderPending = false;
+function renderMain() {
+  if (renderPending) return;
+  renderPending = true;
+  const draw = async () => {
+    renderPending = false;
+    showChannel();
+    // 按模式显隐对应选项面板：测试→图案；SDR→HDR→Gain+图片；SDR→图片
+    $('fsPattern').style.display = state.mode === 'test' ? '' : 'none';
+    $('fsGain').style.display = state.mode === 's2h' ? '' : 'none';
+    $('fsImage').style.display = (state.mode === 's2h' || state.mode === 'sdr') ? '' : 'none';
+    $('winLegend').style.visibility = (state.mode === 'test' && state.pattern === 'window') ? 'visible' : 'hidden';
+    $('imgChannelBox').style.display = state.channel === 'img' ? 'block' : 'none';
+    $('genImgBtn').disabled = false;
+    if (state.channel === 'img') {
+      stage.style.width = 'fit-content'; // img 按图片纵横比自适应，stage 跟随
+      setStageNote('img 通道：点击下方按钮生成（每次改 Gain 需重新合成；HDR Test 模式也可生成，用于单独验证解码器路径）');
+      return;
+    }
+    if (state.channel === 'webgpu') {
+      sdrCanvas.style.display = 'none';
+      hdrImg.style.display = 'none';
+      gpuCanvas.style.display = 'block';
+      await drawWebGPU();
+    } else {
+      gpuCanvas.style.display = 'none';
+      hdrImg.style.display = 'none';
+      sdrCanvas.style.display = 'block';
+      await render2D(sdrCanvas, state.channel);
+    }
+    updateDiagLive();
+  };
+  // 隐藏标签页（WE / 后台窗口）的 rAF 会暂停；同步绘制保证缓冲区始终是最新的，
+  // 否则防抖标志挂起后所有后续刷新都会被跳过（画布"卡死"的根源）
+  if (document.hidden) draw();
+  else requestAnimationFrame(draw);
+}
+// 从后台切回前台时补一次渲染（后台期间可能改过图片/参数）
+document.addEventListener('visibilitychange', () => { if (!document.hidden) renderMain(); });
+
+function showChannel() {
+  gpuCanvas.style.display = state.channel === 'webgpu' ? 'block' : 'none';
+  sdrCanvas.style.display = (state.channel === 'sdr2d' || state.channel === 'sdr2df16') ? 'block' : 'none';
+  hdrImg.style.display = state.channel === 'img' ? 'block' : 'none';
+}
+
+function setStageNote(text, isWarn) {
+  const el = $('stageNote');
+  el.textContent = text || '';
+  el.className = isWarn ? 'warn' : 'dim';
+}
+
+/* ───────────────────── 控件接线 ───────────────────────── */
+document.querySelectorAll('input[name=mode]').forEach((el) =>
+  el.addEventListener('change', () => { state.mode = el.value; renderMain(); }));
+document.querySelectorAll('input[name=channel]').forEach((el) =>
+  el.addEventListener('change', () => { state.channel = el.value; renderMain(); }));
+document.querySelectorAll('input[name=domain]').forEach((el) =>
+  el.addEventListener('change', () => { state.domainEncoded = el.value === 'encoded'; renderMain(); }));
+$('patternSel').addEventListener('change', (e) => { state.pattern = e.target.value; renderMain(); });
+
+function setStrength(v) {
+  v = Math.min(4, Math.max(1, v));
+  state.strength = v;
+  $('strength').value = Math.round(v * 100);
+  $('strengthVal').textContent = v.toFixed(2) + 'x';
+  document.querySelectorAll('button.preset').forEach((b) =>
+    b.classList.toggle('active', Math.abs(parseFloat(b.dataset.s) - v) < 0.005));
+  renderMain();
+}
+$('strength').addEventListener('input', (e) => setStrength(e.target.value / 100));
+document.querySelectorAll('button.preset').forEach((b) =>
+  b.addEventListener('click', () => setStrength(parseFloat(b.dataset.s) / 100)));
+
+$('lowKnee').addEventListener('input', (e) => {
+  state.lowKnee = e.target.value / 100;
+  if (state.lowKnee > state.highKnee - 0.05) {
+    state.highKnee = Math.min(1, state.lowKnee + 0.05);
+    $('highKnee').value = Math.round(state.highKnee * 100);
+    $('highKneeVal').textContent = state.highKnee.toFixed(2);
+  }
+  $('lowKneeVal').textContent = state.lowKnee.toFixed(2);
+  renderMain();
+});
+$('highKnee').addEventListener('input', (e) => {
+  state.highKnee = e.target.value / 100;
+  if (state.highKnee < state.lowKnee + 0.05) {
+    state.lowKnee = Math.max(0, state.highKnee - 0.05);
+    $('lowKnee').value = Math.round(state.lowKnee * 100);
+    $('lowKneeVal').textContent = state.lowKnee.toFixed(2);
+  }
+  $('highKneeVal').textContent = state.highKnee.toFixed(2);
+  renderMain();
+});
+$('genImgBtn').addEventListener('click', generateHdrImg);
+$('shoulderChk').addEventListener('change', (e) => { state.shoulderOn = e.target.checked; renderMain(); });
+$('desat').addEventListener('input', (e) => {
+  state.desat = e.target.value / 100;
+  $('desatVal').textContent = e.target.value + '%';
+  renderMain();
+});
+$('autoKneeChk').addEventListener('change', async (e) => {
+  state.autoKnee = e.target.checked;
+  $('lowKnee').disabled = state.autoKnee;
+  $('highKnee').disabled = state.autoKnee;
+  if (state.autoKnee) {
+    if (!state.procLinear && state.bitmap) { try { await cacheProcLinear(); } catch (err) { /* 污染图 */ } }
+    computeAutoKnees();
+  }
+  renderMain();
+});
+$('compareBtn').addEventListener('click', () => {
+  if (!state.bitmap) { setStageNote('对比需先加载图片（左右对比仅用于 SDR→HDR 模式）。', true); return; }
+  state.compare = !state.compare;
+  $('compareBtn').classList.toggle('active', state.compare);
+  if (state.compare && state.mode !== 's2h') {
+    state.mode = 's2h';
+    document.querySelector('input[name=mode][value=s2h]').checked = true;
+  }
+  renderMain();
+});
+$('compareModeSel').addEventListener('change', (e) => {
+  state.compareDup = e.target.value === 'dup';
+  renderMain();
+});
+// 对比分隔线拖动（仅分隔模式；WebGPU/2D 通道实时，img 通道在下次生成时生效）
+let dragSplit = false;
+function setSplitFromEvent(e) {
+  const target = state.channel === 'img' ? hdrImg :
+    (state.channel === 'webgpu' ? gpuCanvas : sdrCanvas);
+  const r = target.getBoundingClientRect();
+  state.splitX = Math.min(0.95, Math.max(0.05, (e.clientX - r.left) / r.width));
+  if (state.channel !== 'img') renderMain();
+}
+stage.addEventListener('pointerdown', (e) => {
+  if (!state.compare || state.mode !== 's2h' || state.compareDup) return;
+  dragSplit = true; setSplitFromEvent(e); e.preventDefault();
+});
+window.addEventListener('pointermove', (e) => { if (dragSplit) setSplitFromEvent(e); });
+window.addEventListener('pointerup', () => { dragSplit = false; });
+
+/* ───────────────────── 诊断面板 ───────────────────────── */
+const diag = { rows: [] };
+function addDiag(cap, value, note) {
+  diag.rows.push([cap, value, note || '']);
+}
+function renderDiagTable() {
+  const t = $('diagTable');
+  t.innerHTML = '';
+  for (const [cap, val, note] of diag.rows) {
+    const tr = document.createElement('tr');
+    const th = document.createElement('th'); th.textContent = cap;
+    const td = document.createElement('td'); td.className = 'val'; td.textContent = val;
+    const tn = document.createElement('td'); tn.textContent = note; tn.className = 'dim';
+    tr.append(th, td, tn);
+    t.appendChild(tr);
+  }
+}
+
+function gainDiagText() {
+  return `${state.strength.toFixed(2)}x（膝 ${state.lowKnee.toFixed(2)}→${state.highKnee.toFixed(2)}${state.autoKnee ? '/自适应' : ''}，肩部${state.shoulderOn ? '开' : '关'}，去饱和 ${Math.round(state.desat * 100)}%，${state.domainEncoded ? '编码域' : '线性域'}）`;
+}
+
+function detect2DAttrs(extra) {
+  try {
+    const c = document.createElement('canvas');
+    const ctx = c.getContext('2d', extra);
+    if (!ctx || !ctx.getContextAttributes) return null;
+    return ctx.getContextAttributes();
+  } catch (e) { return null; }
+}
+
+async function runDiagnostics() {
+  diag.rows = [];
+  // 浏览器
+  const ua = navigator.userAgent || '';
+  const chromeM = /Chrome\/(\d+)/.exec(ua);
+  const edge = /Edg\//.test(ua);
+  let brands = '';
+  try {
+    if (navigator.userAgentData) brands = navigator.userAgentData.brands.map((b) => b.brand + ' ' + b.version).join(' | ');
+  } catch (e) { /* 忽略 */ }
+  addDiag('Browser',
+    (edge ? 'Edge ' : '') + 'Chrome ' + (chromeM ? chromeM[1] : '(?)'),
+    brands || ua.slice(0, 90));
+  addDiag('UA', ua, 'CEF 环境看 Chrome/ 主版本');
+
+  // WebGPU（异步真探测）
+  addDiag('WebGPU', wgpu.state === 'unprobed' || wgpu.state === 'probing' ? '探测中…' :
+    wgpu.state === 'ok' ? '支持（rgba16float + display-p3 + extended 已验证）' : '不支持：' + wgpu.failReason,
+    wgpu.adapterInfo || '离屏 4×4 真实 configure 探测');
+  if (wgpu.features) addDiag('WebGPU features', wgpu.features, '');
+
+  // 媒体查询（live）
+  const mq = (q) => window.matchMedia(q).matches;
+  const dynHigh = mq('(dynamic-range: high)');
+  const vidHigh = mq('(video-dynamic-range: high)');
+  addDiag('HDR Media Query',
+    `dynamic-range: ${dynHigh ? 'high' : 'standard'}`,
+    `video-dynamic-range: ${vidHigh ? 'high' : 'standard'}（变化时本表自动刷新）`);
+  addDiag('Dynamic Range', dynHigh ? 'high' : 'standard',
+    dynHigh ? '系统已处于 HDR 会话' : '标准动态范围 —— Windows HDR 未开或显示器不支持，一切 >1 输出都会被压回 SDR');
+  addDiag('Color Gamut (p3)', mq('(color-gamut: p3)') ? 'p3' : 'srgb', '');
+
+  // CSS
+  addDiag('CSS color() 超范围', String(CSS.supports('color', 'color(display-p3 2 1 2)')),
+    '解析支持 ≠ 输出 HDR（参照行左块亮不亮才是判定）');
+  addDiag('CSS dynamic-range-limit', String(CSS.supports('dynamic-range-limit', 'no-limit')), 'Chrome ~134+');
+
+  // Canvas 2D
+  const attrsP3 = detect2DAttrs({ colorSpace: 'display-p3' });
+  addDiag('Canvas 2D colorSpace', attrsP3 && attrsP3.colorSpace === 'display-p3' ? 'display-p3 可用' : '不可用',
+    '只扩色域，无亮度增益');
+  const attrsF16 = detect2DAttrs({ colorType: 'float16', colorSpace: 'rec2100-linear' });
+  addDiag('Canvas 2D colorType float16',
+    attrsF16 && attrsF16.colorType === 'float16' ? 'float16 + rec2100-linear 可用（实验）' : '不可用',
+    'Canvas Floating Point Color Types，稳定版未默认开放');
+  // WebGL
+  let webglHlg = false, webglNote = '';
+  try {
+    const c = document.createElement('canvas');
+    const gl = c.getContext('webgl2') || c.getContext('webgl');
+    if (gl && 'drawingBufferColorSpace' in gl) {
+      gl.drawingBufferColorSpace = 'rec2100-hlg';
+      webglHlg = gl.drawingBufferColorSpace === 'rec2100-hlg';
+      webglNote = webglHlg ? 'rec2100-hlg 写入生效' : '赋值被忽略（稳定版 PredefinedColorSpace 只有 srgb/display-p3）';
+    } else webglNote = 'drawingBufferColorSpace 属性不存在';
+  } catch (e) { webglNote = '探测异常: ' + (e.message || e); }
+  addDiag('WebGL rec2100-hlg', String(webglHlg), webglNote);
+
+  // 屏幕
+  addDiag('Screen', `${screen.width}×${screen.height} @ DPR ${window.devicePixelRatio}`,
+    `colorDepth=${screen.colorDepth}`);
+
+  // 当前通道配置
+  const chanName = { webgpu: 'WebGPU canvas', img: 'HDR <img>', sdr2d: 'SDR 2D canvas', sdr2df16: '2D float16 实验' }[state.channel];
+  const chanCfg = {
+    webgpu: 'Color Space: display-p3 / Color Type: rgba16float / toneMapping: extended',
+    img: 'Color Space: 由 Ultra HDR 元数据（Rec.2020 假设）/ Color Type: JPEG 8bit + gain map',
+    sdr2d: 'Color Space: srgb / Color Type: uint8（SDR 钳制）',
+    sdr2df16: 'Color Space: rec2100-linear / Color Type: float16（实验）',
+  }[state.channel];
+  addDiag('Canvas（当前通道）', chanName, chanCfg);
+
+  // Gain（live）
+  addDiag('Gain', gainDiagText(),
+    '模式 ' + { sdr: 'SDR', test: 'HDR Test', s2h: 'SDR→HDR' }[state.mode]);
+
+  // img 通道
+  addDiag('HDR <img> 通道', $('genImgStatus').textContent || '未生成',
+    'Chrome 116+ 原生解码 Ultra HDR JPEG（内存合成，不落盘）');
+
+  // HDR Output
+  addDiag('HDR Output', 'Unknown（需目视）',
+    '看 HDR Window：2x/3x/4x 是否明显比 1x 亮；截图不可靠');
+
+  renderDiagTable();
+}
+
+$('diagRefresh').addEventListener('click', runDiagnostics);
+// 媒体查询变化自动刷新（Windows HDR 热切换）
+['(dynamic-range: high)', '(video-dynamic-range: high)'].forEach((q) => {
+  try { window.matchMedia(q).addEventListener('change', runDiagnostics); } catch (e) { /* 旧浏览器 */ }
+});
+function updateDiagLive() {
+  // 滑杆/模式变化时只更新 Gain 行，避免整表重排
+  for (const row of diag.rows) {
+    if (row[0] === 'Gain') {
+      row[1] = gainDiagText();
+      row[2] = '模式 ' + { sdr: 'SDR', test: 'HDR Test', s2h: 'SDR→HDR' }[state.mode];
+    }
+  }
+  renderDiagTable();
+}
+
+/* ───────────────────── 启动 ───────────────────────── */
+(async function boot() {
+  renderDiagTable();
+  addDiag('…', '诊断探测中…', '');
+  renderDiagTable();
+  await probeWebGPU();     // 先探测，结果进诊断表
+  await runDiagnostics();
+  setStrength(state.strength); // 同步滑杆/预设按钮 UI 与默认值
+  // 尝试自动加载同级 image.jpg（有则直接进入 SDR→HDR 素材位）
+  tryLoadRelative('image.jpg', 'image.jpg').then((ok) => {
+    if (ok) { state.mode = 's2h'; document.querySelector('input[name=mode][value=s2h]').checked = true; renderMain(); }
+  });
+  renderMain();
+})();
+</script>
+</body>
+</html>

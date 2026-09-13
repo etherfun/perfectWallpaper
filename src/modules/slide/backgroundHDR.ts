@@ -251,21 +251,23 @@ function mirror(): void {
     tickHDRCanvas(KEY);
 }
 
-/** 循环调度：前台 rAF；页面隐藏（rAF 暂停）时退化为 500ms 轮询 */
+/** 循环调度：前台 rAF；同时挂 setTimeout 兜底——非活动标签页/隐藏页的 rAF 会被
+ * 暂停（visibilityState 仍可能报 visible），无兜底时循环整体停摆、层永远待重试。
+ * fire 用 loopScheduled 防双触发；后台标签的 setTimeout 被 Chrome 钳到 ≥1s，仅影响镜像频率。 */
 let loopScheduled = false;
 function scheduleLoop(): void {
     if (loopScheduled) return;
     loopScheduled = true;
-    if (document.hidden) {
-        setTimeout(() => {
-            loopScheduled = false;
-            loop();
-        }, 500);
+    const fire = () => {
+        if (!loopScheduled) return;
+        loopScheduled = false;
+        loop();
+    };
+    if (typeof document !== 'undefined' && document.hidden) {
+        setTimeout(fire, 500);
     } else {
-        requestAnimationFrame(() => {
-            loopScheduled = false;
-            loop();
-        });
+        requestAnimationFrame(fire);
+        setTimeout(fire, 250);
     }
 }
 function loop(): void {

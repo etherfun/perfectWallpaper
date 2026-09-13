@@ -20,7 +20,7 @@ import {
     removeAllHDRCanvasLayers,
     retryHDRCanvasLayers,
 } from './canvasHDR';
-import { detectHDRSupport, watchHDRSupport } from './detect';
+import { detectHDRSupport, setHDRForceDetected, watchHDRSupport } from './detect';
 import { applyHDREffect, removeHDREffect } from './dom';
 import { HDR_PROBE_PNG_BASE64 } from './probe';
 
@@ -314,6 +314,9 @@ export function setHDRCompatMode(on: boolean): void {
 /** 调试器强制覆盖检测结果（关闭传 false） */
 export function setHDRForceSupported(force: boolean): void {
     forceSupported = force;
+    // 同步下沉到 detect 层：canvas 层门禁（canvasHDR ensure）也必须生效，
+    // 否则调试器强制模式下樱花/音频/背景层依然全部待重试
+    setHDRForceDetected(force);
     debugLogger.info(`[HDR] 调试器强制视为支持: ${force}`);
     syncHDREffect();
 }

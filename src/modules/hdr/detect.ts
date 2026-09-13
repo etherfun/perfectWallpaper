@@ -8,8 +8,15 @@
  *   不要用 `(dynamic-range: high) and (color-gamut: p3)` 联合判断（教程指出的错误做法）。
  */
 
+/** 调试器「强制视为支持」覆盖（写入后 detectHDRSupport 恒真；canvas 层门禁同样生效） */
+let forceDetected = false;
+export function setHDRForceDetected(force: boolean): void {
+    forceDetected = force;
+}
+
 /** 当前环境是否支持 HDR 输出（每次调用实时探测，代价是一次 matchMedia 查询） */
 export function detectHDRSupport(): boolean {
+    if (forceDetected) return true;
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
         return false;
     }

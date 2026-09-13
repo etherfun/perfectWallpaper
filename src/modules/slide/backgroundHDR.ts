@@ -1,0 +1,271 @@
+/**
+ * 背景图片 HDR 增益层（bg-image）
+ *
+ * 壁纸背景是 CSS background-image 双层交叉淡化（transition.ts），没有像素级
+ * canvas 可接 HDR 管线。这里用一块离屏源画布**逐帧镜像背景合成**（双层
+ * 透明度 / background-size / position / 容器底色），接入 canvasHDR 增益管线
+ * （v3 增益图算法，与樱花/音频可视化同一条 shader），显示画布挂载到
+ * #background-container 覆盖整个背景。
+ *
+ * 镜像在快照（背景 URL / 透明度 / 尺寸 / 视口）变化时才重绘；透明度在
+ * 交叉淡化期间逐帧变化，会自动跟随 CSS 过渡。壁纸模式切到无图模式
+ * （视频/纯色等）时自动拆除，切回时自动恢复（HDR 开关热切换同理由
+ * canvasHDR 的 pending/retry 机制 + 本循环的重试节流覆盖）。
+ *
+ * 显示样式（bg_style）支持 cover / stretch / contain / center / 百分比；
+ * tile(repeat) 回退为 center 单幅（HDR 层不复制平铺）。
+ */
+import { useConfigStore } from '@/stores/config';
+
+import {
+    ensureHDRCanvas,
+    isHDRCanvasActive,
+    removeHDRCanvas,
+    tickHDRCanvas,
+} from '@/modules/hdr/canvasHDR';
+
+import { backgroundLayers, WALLPAPER_MODE } from './types';
+
+const KEY = 'bg-image';
+// 有背景图像的壁纸模式（视频 3 / 纯色 4 / NASA 6 / 自定义 URL 9 不走图像增益）
+const IMAGE_MODES = new Set<number>([
+    WALLPAPER_MODE.SINGLE,
+    WALLPAPER_MODE.RANDOM,
+    WALLPAPER_MODE.LOREM_PICSUM,
+    WALLPAPER_MODE.CIYUAN,
+    WALLPAPER_MODE.WINDOWS,
+]);
+
+let source: HTMLCanvasElement | null = null;
+let lastSnapshot = '';
+let lastActivateAt = 0;
+const imgCache = new Map<string, HTMLImageElement>();
+
+/** 从 background-image 样式解析 url（transition 写入格式 url('...')） */
+function imageUrlOf(layer: HTMLElement): string | null {
+    const m = /url\(['"]?([^'")]+)['"]?\)/.exec(layer.style.backgroundImage);
+    return m ? (m[1] ?? null) : null;
+}
+
+/** 图片缓存：同一 URL 只解码一次；onload 后置 dirty 触发重绘 */
+function loadImage(url: string): HTMLImageElement {
+    const hit = imgCache.get(url);
+    if (hit) return hit;
+    const img = new Image();
+    let done = false;
+    img.onload = () => {
+        if (!done) {
+            done = true;
+            lastSnapshot = ''; // 解码完成，下一帧强制重绘
+        }
+    };
+    img.src = url;
+    imgCache.set(url, img);
+    return img;
+}
+
+/** CSS background-size/position → drawImage 参数（cover/stretch/contain/百分比/center） */
+function drawFit(
+    ctx: CanvasRenderingContext2D,
+    img: HTMLImageElement,
+    w: number,
+    h: number,
+    size: string,
+    position: string
+): void {
+    const iw = img.naturalWidth || 1;
+    const ih = img.naturalHeight || 1;
+    let dw = w;
+    let dh = h;
+    if (size === 'cover') {
+        const k = Math.max(w / iw, h / ih);
+        dw = iw * k;
+        dh = ih * k;
+    } else if (size === 'contain') {
+        const k = Math.min(w / iw, h / ih);
+        dw = iw * k;
+        dh = ih * k;
+    } else if (size === '100% 100%') {
+        dw = w;
+        dh = h;
+    } else {
+        // 百分比/像素/auto：解析宽度（单值时按纵横比），相对元素尺寸
+        const parts = size.trim().split(/\s+/);
+        const wPart: string | undefined = parts[0];
+        const wNum = wPart !== undefined ? parseFloat(wPart) : NaN;
+        const hPart: string | undefined = parts.length > 1 ? parts[1] : undefined;
+        const hNum = hPart !== undefined ? parseFloat(hPart) : NaN;
+        if (isFinite(wNum)) {
+            dw = wPart !== undefined && wPart.endsWith('%') ? (wNum / 100) * w : wNum;
+            if (isFinite(hNum) && hPart !== undefined) {
+                dh = hPart.endsWith('%') ? (hNum / 100) * h : hNum;
+            } else {
+                dh = dw * (ih / iw); // 单值：保持纵横比
+            }
+        } else {
+            dh = (dw * ih) / iw; // auto：保持纵横比
+        }
+    }
+    // position：百分比按 CSS 语义（图的 X% 对齐区域的 X%），center=50%
+    const posParts = position.trim().split(/\s+/);
+    const xPart: string | undefined = posParts[0];
+    const xNum = xPart !== undefined ? parseFloat(xPart) : NaN;
+    const posX = isFinite(xNum) ? (xPart !== undefined && xPart.endsWith('%') ? (w - dw) * (xNum / 100) : xNum) : (w - dw) / 2;
+    const yPart: string | undefined = posParts.length > 1 ? posParts[1] : undefined;
+    const yNum = yPart !== undefined ? parseFloat(yPart) : NaN;
+    const posY = isFinite(yNum) ? (yPart !== undefined && yPart.endsWith('%') ? (h - dh) * (yNum / 100) : yNum) : (h - dh) / 2;
+    ctx.drawImage(img, posX, posY, dw, dh);
+}
+
+/** 把当前背景合成状态画进离屏源画布（双层透明度 + 容器底色 + Fit 模式模糊背板） */
+function composite(): void {
+    if (!source) return;
+    const ctx = source.getContext('2d');
+    if (!ctx) return;
+    const w = source.width;
+    const h = source.height;
+    const container = backgroundLayers.container;
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = container.style.backgroundColor || '#000';
+    ctx.fillRect(0, 0, w, h);
+    for (const layer of [backgroundLayers.layer1, backgroundLayers.layer2]) {
+        if (!layer) continue;
+        const cs = getComputedStyle(layer);
+        const alpha = parseFloat(cs.opacity);
+        if (!(alpha > 0.01)) continue;
+        const url = imageUrlOf(layer);
+        if (!url) continue;
+        const img = loadImage(url);
+        if (!img.complete || !img.naturalWidth) continue;
+        ctx.globalAlpha = alpha;
+        // Fit 模式的模糊背板：容器有底色且主层为 contain 时，先画 cover 模糊层近似
+        if (cs.backgroundSize === 'contain' && container.style.backgroundColor) {
+            const saved = ctx.filter;
+            try {
+                ctx.filter = 'blur(24px)';
+                drawFit(ctx, img, w, h, 'cover', 'center');
+            } finally {
+                ctx.filter = saved;
+            }
+        }
+        drawFit(ctx, img, w, h, cs.backgroundSize, cs.backgroundPosition);
+    }
+    ctx.globalAlpha = 1;
+}
+
+/** 视口尺寸（DPR 上限 2、像素上限 3840，与樱花层同量级） */
+function sourceSize(): [number, number] {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.min(3840, Math.round(window.innerWidth * dpr));
+    const h = Math.min(3840, Math.round(window.innerHeight * dpr));
+    return [Math.max(2, w), Math.max(2, h)];
+}
+
+async function activate(): Promise<boolean> {
+    if (!source) source = document.createElement('canvas');
+    const [w, h] = sourceSize();
+    source.width = w;
+    source.height = h;
+    lastSnapshot = ''; // 尺寸变化，强制重绘
+    return ensureHDRCanvas(KEY, source, {
+        skipStyleSync: true,
+        mount: (canvas) => {
+            const container = backgroundLayers.container;
+            if (container) container.appendChild(canvas);
+            canvas.style.position = 'absolute';
+            canvas.style.top = '0';
+            canvas.style.left = '0';
+            canvas.style.width = '100%';
+            canvas.style.height = '100%';
+            canvas.style.pointerEvents = 'none';
+        },
+    });
+}
+
+/** 每帧镜像：快照变化重绘 + 激活/重试 + 喂 tick（不自调度，由 scheduleLoop 驱动） */
+function mirror(): void {
+    let mode = 1;
+    let hdrOn = false;
+    try {
+        const config = useConfigStore();
+        mode = Number(config.wallpaper_mode ?? 1);
+        hdrOn = config.hdr_enabled === true;
+    } catch {
+        return; // pinia 未就绪
+    }
+    if (!hdrOn || !IMAGE_MODES.has(mode)) {
+        if (isHDRCanvasActive(KEY)) removeHDRCanvas(KEY);
+        return;
+    }
+    const l1 = backgroundLayers.layer1;
+    const l2 = backgroundLayers.layer2;
+    if (!l1 || !l2 || !backgroundLayers.container) return;
+
+    const cs1 = getComputedStyle(l1);
+    const cs2 = getComputedStyle(l2);
+    const container = backgroundLayers.container;
+    const snapshot = [
+        cs1.backgroundImage,
+        cs1.opacity,
+        cs1.backgroundSize,
+        cs1.backgroundPosition,
+        cs2.backgroundImage,
+        cs2.opacity,
+        cs2.backgroundSize,
+        cs2.backgroundPosition,
+        container.style.backgroundColor,
+        String(window.innerWidth),
+        String(window.innerHeight),
+        String(window.devicePixelRatio),
+    ].join('|');
+    if (snapshot !== lastSnapshot) {
+        lastSnapshot = snapshot;
+        composite();
+    }
+    if (!isHDRCanvasActive(KEY)) {
+        // 重试节流 1s（ensure 内部有探测缓存，代价可控）
+        const now = performance.now();
+        if (now - lastActivateAt > 1000) {
+            lastActivateAt = now;
+            void activate();
+        }
+        return;
+    }
+    tickHDRCanvas(KEY);
+}
+
+/** 循环调度：前台 rAF；页面隐藏（rAF 暂停）时退化为 500ms 轮询 */
+let loopScheduled = false;
+function scheduleLoop(): void {
+    if (loopScheduled) return;
+    loopScheduled = true;
+    if (document.hidden) {
+        setTimeout(() => {
+            loopScheduled = false;
+            loop();
+        }, 500);
+    } else {
+        requestAnimationFrame(() => {
+            loopScheduled = false;
+            loop();
+        });
+    }
+}
+function loop(): void {
+    try {
+        mirror();
+    } catch {
+        // 单帧异常不终止循环
+    }
+    scheduleLoop();
+}
+
+// 模块加载即启动镜像循环（bundle.ts 聚合 import；无 DOM 的测试环境跳过）
+if (typeof document !== 'undefined') {
+    scheduleLoop();
+}
+
+export function stopBackgroundHDR(): void {
+    loopScheduled = true; // 停止调度
+    removeHDRCanvas(KEY);
+}

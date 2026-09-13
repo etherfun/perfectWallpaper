@@ -14,6 +14,8 @@ import { timerManager } from '@/utils/timer';
 import { shouldShow } from './sources';
 import { applyBackgroundStyle, getSwitchInterval, TransitionSwith } from './styles';
 
+import './backgroundHDR'; // 背景图片 HDR 增益层（自启动镜像循环，仅 hdr_enabled 时激活）
+
 const config = useConfigStore();
 const runtimeStore = useRuntimeStore();
 

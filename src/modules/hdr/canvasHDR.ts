@@ -135,6 +135,17 @@ interface Layer {
     texHeight: number;
     /** 上次同步的源 inline cssText（变化时重拷样式，如天气面板模式切换） */
     lastCssText: string;
+    /** 源为离屏画布时跳过样式同步/源定位（显示画布由 placement 自行挂载） */
+    noStyleSync: boolean;
+}
+
+/**
+ * 显示画布的自定义挂载（源为离屏画布等无法"插到源之后"定位的场景）。
+ * 提供后：显示画布由 mount 挂载定位，并跳过源样式同步与源位置跟随。
+ */
+export interface HDRCanvasPlacement {
+    mount: (canvas: HTMLCanvasElement) => void;
+    skipStyleSync?: boolean;
 }
 
 /** HDR 强度百分比 → 生效倍率（DOM 文字与 canvas 层共用的单点换算，index.ts 同源复用） */
@@ -273,7 +284,11 @@ function setSourceHidden(layer: Layer, hidden: boolean): void {
  * 激活失败的 key 进入 pending：HDR 开关变化时由 retryHDRCanvasLayers 重试，
  * 因此「先加载画布、后开 HDR」的时序无需接入方自行处理。
  */
-export async function ensureHDRCanvas(key: string, source: HTMLCanvasElement): Promise<boolean> {
+export async function ensureHDRCanvas(
+    key: string,
+    source: HTMLCanvasElement,
+    placement?: HDRCanvasPlacement
+): Promise<boolean> {
     const existing = layers.get(key);
     if (existing) return true;
     pending.set(key, source);
@@ -310,18 +325,23 @@ export async function ensureHDRCanvas(key: string, source: HTMLCanvasElement): P
             texWidth: 0,
             texHeight: 0,
             lastCssText: '',
+            noStyleSync: placement?.skipStyleSync === true,
         };
         layers.set(key, layer);
-        syncStyle(layer);
+        if (!layer.noStyleSync) syncStyle(layer);
         const ctx = canvas.getContext('webgpu') as GPULayerContext | null;
         if (!ctx) throw new Error('getContext(webgpu) 为空');
         layer.ctx = ctx;
         recreateTexture(layer, source.width, source.height);
-        source.insertAdjacentElement('afterend', canvas);
+        if (placement?.mount) {
+            placement.mount(canvas);
+        } else {
+            source.insertAdjacentElement('afterend', canvas);
+        }
         configureLayer(layer);
         // 显示层接管显示：隐藏源避免同一内容双绘（渲染循环照常跑，
         // copyExternalImageToTexture 读的是 drawing buffer 不受影响）
-        setSourceHidden(layer, true);
+        if (!layer.noStyleSync) setSourceHidden(layer, true);
         pending.delete(key);
         devLog(`${key}: 已激活 ${source.width}x${source.height}`);
         debugLogger.info(`[HDR] canvas 显示层已激活: ${key}`);
@@ -341,9 +361,14 @@ export function tickHDRCanvas(key: string): void {
     const src = layer.source;
     if (!src.isConnected || src.width === 0 || src.height === 0) return;
 
-    // 源样式/宿主变化（天气面板模式切换会改 cssText 并移动宿主）
-    if (src.style.cssText !== layer.lastCssText) syncStyle(layer);
-    if (layer.canvas.parentElement !== src.parentElement && src.parentElement) {
+    // 源样式/宿主变化（天气面板模式切换会改 cssText 并移动宿主）；
+    // 离屏源（noStyleSync）的显示画布由 placement 自行挂载，跳过这些同步
+    if (!layer.noStyleSync && src.style.cssText !== layer.lastCssText) syncStyle(layer);
+    if (
+        !layer.noStyleSync &&
+        layer.canvas.parentElement !== src.parentElement &&
+        src.parentElement
+    ) {
         src.parentElement.insertBefore(layer.canvas, src.nextSibling);
     }
     if (src.width !== layer.texWidth || src.height !== layer.texHeight) {

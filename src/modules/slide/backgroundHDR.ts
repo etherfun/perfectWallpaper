@@ -219,6 +219,14 @@ function mirror(): void {
         String(window.devicePixelRatio),
     ].join('|');
     if (snapshot !== lastSnapshot) {
+        // 视口尺寸变化时同步源画布尺寸（tick 会自动重建纹理）
+        if (source) {
+            const [nw, nh] = sourceSize();
+            if (source.width !== nw || source.height !== nh) {
+                source.width = nw;
+                source.height = nh;
+            }
+        }
         lastSnapshot = snapshot;
         composite();
     }

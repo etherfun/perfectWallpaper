@@ -137,6 +137,8 @@ interface Layer {
     lastCssText: string;
     /** 源为离屏画布时跳过样式同步/源定位（显示画布由 placement 自行挂载） */
     noStyleSync: boolean;
+    /** 显示画布的自定义挂载（重试/重开 HDR 时需原样重放） */
+    placement?: HDRCanvasPlacement;
 }
 
 /**
@@ -192,7 +194,7 @@ function uniformArray(width: number, height: number): Float32Array {
 const layers = new Map<string, Layer>();
 
 /** 注册了但尚未激活成功的层（HDR 后开/画布暂不可达等），状态变化时统一重试 */
-const pending = new Map<string, HTMLCanvasElement>();
+const pending = new Map<string, { source: HTMLCanvasElement; placement?: HDRCanvasPlacement }>();
 
 let device: GPUDeviceLike | null = null;
 let pipeline: GPUPipelineLike | null = null;
@@ -291,7 +293,7 @@ export async function ensureHDRCanvas(
 ): Promise<boolean> {
     const existing = layers.get(key);
     if (existing) return true;
-    pending.set(key, source);
+    pending.set(key, { source, placement });
     const config = useConfigStore();
     if (config.hdr_enabled !== true || !detectHDRSupport()) {
         devLog(`${key}: gate hdr_enabled=${config.hdr_enabled} detect=${detectHDRSupport()}`);
@@ -301,8 +303,10 @@ export async function ensureHDRCanvas(
         devLog(`${key}: gate WebGPU 探测未通过`);
         return false;
     }
-    if (!source.isConnected || source.width === 0 || source.height === 0) {
-        devLog(`${key}: gate source ${source.isConnected} ${source.width}x${source.height}`);
+    // 离屏源（skipStyleSync）不要求连接 DOM——它只是像素供给方，显示画布由 placement 挂载
+    const needsAttach = placement?.skipStyleSync !== true;
+    if ((needsAttach && !source.isConnected) || source.width === 0 || source.height === 0) {
+        devLog(`${key}: gate source attached=${source.isConnected} ${source.width}x${source.height}`);
         return false;
     }
     if (!(await ensureShared())) {
@@ -326,6 +330,7 @@ export async function ensureHDRCanvas(
             texHeight: 0,
             lastCssText: '',
             noStyleSync: placement?.skipStyleSync === true,
+            placement,
         };
         layers.set(key, layer);
         if (!layer.noStyleSync) syncStyle(layer);
@@ -428,8 +433,8 @@ function destroyLayer(key: string): void {
  * 激活成功即从 pending 移除；仍失败的留在 pending 等待下次重试。
  */
 export function retryHDRCanvasLayers(): void {
-    for (const [key, source] of Array.from(pending)) {
-        void ensureHDRCanvas(key, source);
+    for (const [key, entry] of Array.from(pending)) {
+        void ensureHDRCanvas(key, entry.source, entry.placement);
     }
 }
 
@@ -445,7 +450,7 @@ export function removeHDRCanvas(key: string): void {
 export function removeAllHDRCanvasLayers(): void {
     for (const key of Array.from(layers.keys())) {
         const layer = layers.get(key);
-        if (layer) pending.set(key, layer.source);
+        if (layer) pending.set(key, { source: layer.source, placement: layer.placement });
         destroyLayer(key);
     }
 }
@@ -475,12 +480,12 @@ export function getHDRCanvasLayerStatus(): {
             sourceSize: `${layer.source.width}x${layer.source.height}`,
         });
     }
-    for (const [key, source] of pending) {
+    for (const [key, entry] of pending) {
         if (!layers.has(key)) {
             list.push({
                 key,
                 active: false,
-                sourceSize: `${source.width}x${source.height}`,
+                sourceSize: `${entry.source.width}x${entry.source.height}`,
             });
         }
     }

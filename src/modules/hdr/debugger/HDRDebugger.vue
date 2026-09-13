@@ -226,6 +226,20 @@
                         <span class="v" :class="dbg.info.compatMode ? 'warn-soft' : ''">
                             {{ dbg.info.compatMode ? '开（保守回退）' : '关' }}
                         </span>
+                        <span class="k">增益算法</span>
+                        <span class="v">
+                            {{
+                                dbg.info.gainMode === 'gain_map'
+                                    ? '增益图（v3：仅高光）'
+                                    : '均匀倍率（v2 兼容）'
+                            }}
+                        </span>
+                        <span class="k">大亮区限幅</span>
+                        <span class="v">{{ dbg.info.areaCap ? '开' : '关' }}</span>
+                        <span class="k">肩部压缩</span>
+                        <span class="v">{{ dbg.info.shoulder ? '开' : '关' }}</span>
+                        <span class="k">去饱和</span>
+                        <span class="v">{{ dbg.info.desat }}%</span>
                         <span class="k">canvas HDR 层</span>
                         <span class="v" :class="canvasLayerSummary.active ? 'ok' : ''">
                             {{ canvasLayerSummary.text }}

@@ -81,4 +81,12 @@ export interface WallpaperPropertiesExtra {
     hdr_debug?: { value: boolean };
     /** 兼容模式：回退到保守机制（清零 backdrop-filter、探针留在组件内），用于 WE 的 CEF 表现与浏览器不一致时自救 */
     hdr_compat_mode?: { value: boolean };
+    /** 增益算法：gain_map = v3 增益图（仅高光，推荐），uniform = 均匀倍率（v2 兼容） */
+    hdr_gain_mode?: { value: string };
+    /** 大亮区限幅：天空/白墙等大面积亮区增益减半（仅增益图模式） */
+    hdr_area_cap?: { value: boolean };
+    /** 高光去饱和（%）：max 通道超过 SDR 白后向亮度收敛，防通道裁剪偏色 */
+    hdr_desat?: { value: number };
+    /** 高光肩部压缩：输出亮度指数收敛于上限，防大面积过曝（仅增益图模式） */
+    hdr_shoulder?: { value: boolean };
 }

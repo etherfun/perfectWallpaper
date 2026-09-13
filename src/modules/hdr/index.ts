@@ -211,6 +211,14 @@ export interface HDRStateInfo {
      * 真正让 HDR 静默失效的是未注入、display:none、opacity:0、尺寸为 0、解码失败。
      */
     probeReady: boolean;
+    /** canvas 层增益算法：gain_map = v3 增益图，uniform = 均匀倍率（v2 兼容） */
+    gainMode: string;
+    /** 大亮区限幅（仅增益图模式生效） */
+    areaCap: boolean;
+    /** 高光去饱和 %（仅增益图模式生效） */
+    desat: number;
+    /** 高光肩部压缩（仅增益图模式生效） */
+    shoulder: boolean;
 }
 
 /**
@@ -254,11 +262,19 @@ export function getHDRDebugState(): HDRStateInfo {
     let enabled = false;
     let intensity = DEFAULT_INTENSITY;
     let compat = false;
+    let gainMode = 'gain_map';
+    let areaCap = true;
+    let desat = 25;
+    let shoulder = true;
     try {
         const store = useConfigStore();
         enabled = store.hdr_enabled === true;
         if (typeof store.hdr_intensity === 'number') intensity = store.hdr_intensity;
         compat = store.hdr_compat_mode === true;
+        gainMode = store.hdr_gain_mode === 'uniform' ? 'uniform' : 'gain_map';
+        areaCap = store.hdr_area_cap === true;
+        if (typeof store.hdr_desat === 'number') desat = store.hdr_desat;
+        shoulder = store.hdr_shoulder === true;
     } catch {
         // pinia 未就绪 → 与 syncHDREffect 同样按默认关闭处理
     }
@@ -277,6 +293,10 @@ export function getHDRDebugState(): HDRStateInfo {
         probeInjected: probe.injected,
         probeHosts: probe.hosts,
         probeReady: probe.ready,
+        gainMode,
+        areaCap,
+        desat,
+        shoulder,
     };
 }
 

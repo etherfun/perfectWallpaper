@@ -45,7 +45,17 @@ const TEXTURE_USAGE =
 const BUFFER_USAGE = 0x40 /* UNIFORM */ | 0x08; /* COPY_DST */
 
 const WGSL = `
-struct U { size: vec2f, mult: f32, pad: f32 }
+struct U {
+    size: vec2f,
+    mult: f32,        // 生效倍率（v3 语义 = 输出亮度上限 Lmax；v2 = 均匀倍率）
+    mode: f32,        // 0 = 均匀倍率(v2 兼容)，1 = 增益图(v3)
+    kneeLow: f32,     // ITU 固定 0.80（max 通道，BT.2446-B）
+    kneeHigh: f32,    // 1.00
+    areaCapOn: f32,   // 大亮区限幅 0/1
+    desat: f32,       // 峰值去饱和 0~1
+    shoulderOn: f32,  // 指数肩部 0/1
+    pad: f32,
+}
 @group(0) @binding(0) var s: sampler;
 @group(0) @binding(1) var t: texture_2d<f32>;
 @group(0) @binding(2) var<uniform> u: U;
@@ -57,6 +67,13 @@ fn srgbToLinear(c: vec3f) -> vec3f {
 fn linearToSrgb(c: vec3f) -> vec3f {
     return select(c * vec3f(12.92), pow(c, vec3f(1.0 / 2.4)) * vec3f(1.055) - vec3f(0.055), c > vec3f(0.0031308));
 }
+fn lumaE(c: vec3f) -> f32 {
+    return dot(linearToSrgb(c), vec3f(0.2126, 0.7152, 0.0722));
+}
+// 高光肩部：x ≤ t 恒等；x > t 指数收敛于 lmax（t 处导数连续，BT.2446-B 同构）
+fn shoulderC(x: f32, lmax: f32, t: f32) -> f32 {
+    return select(t + (lmax - t) * (1.0 - exp(-(x - t) / (lmax - t))), x, x <= t);
+}
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
     // 单个大三角形覆盖全屏（无条带共享斜边，避免两三角形接缝类渲染错误）
     var p = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
@@ -65,11 +82,40 @@ fn linearToSrgb(c: vec3f) -> vec3f {
 @fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     let uv = pos.xy / u.size;
     let c = textureSample(t, s, uv);
-    // 拷贝已把源（sRGB 编码）转线性；重编码回编码域 × 倍率再解码——
-    // 与文字 HDR（编码值 × 倍率）同一域、同一条分段曲线、同一倍率，
-    // 逐通道严格一致（线性域直接乘会推偏色相；pow 2.2 近似会在暗 toe
-    // 区与高亮区偏离文字的观感倍率）
-    let boosted = linearToSrgb(c.rgb) * u.mult;
+    if (u.mode < 0.5) {
+        // v2 兼容：均匀倍率（编码域 × mult 再解码）
+        let boosted0 = linearToSrgb(c.rgb) * u.mult;
+        return vec4f(srgbToLinear(boosted0), c.a);
+    }
+    // v3 增益图（hdr-test/sdr-to-hdr.html 同款算法）：
+    // 膝点判据用 max(R,G,B)——饱和彩色的亮度天然低于膝点，亮度判据会让彩色无效果
+    let m = max(c.r, max(c.g, c.b));
+    var h = smoothstep(u.kneeLow, u.kneeHigh, m);
+    if (u.areaCapOn > 0.5) {
+        // 大亮区限幅：8-tap 圆形采样局部均值（sRGB 编码域，半径=短边 1/16，
+        // Rempel 视场角约束 ≤0.5cyc/deg 的简化）——天空/白墙等大面积亮区增益减半
+        let rad = min(u.size.x, u.size.y) / 16.0 / u.size;
+        var acc = 0.0;
+        for (var i = 0; i < 8; i++) {
+            let ang = f32(i) * 0.7853981634;
+            let smp = textureSample(t, s, clamp(uv + vec2f(cos(ang), sin(ang)) * rad, vec2f(0.0), vec2f(1.0)));
+            acc += lumaE(smp.rgb);
+        }
+        h = h * (1.0 - 0.5 * smoothstep(0.4, 0.8, acc / 8.0));
+    }
+    let gain = 1.0 + h * (u.mult - 1.0);
+    var mout = m * gain;
+    if (u.shoulderOn > 0.5) { mout = shoulderC(mout, u.mult, 0.75 * u.mult); }
+    // k 恒 ≥ 1：gain map 只提不压（肩部在 Lmax 偏小时可能压出负增益）
+    let k = max(mout / max(m, 1e-4), 1.0);
+    // 编码域 × k（与文字 HDR 同域同曲线），再按 max 通道做峰值去饱和
+    var boosted = linearToSrgb(c.rgb) * k;
+    if (u.desat > 0.001) {
+        let mc = max(boosted.r, max(boosted.g, boosted.b));
+        let td = smoothstep(1.0, u.mult, mc) * u.desat;
+        let l2 = dot(boosted, vec3f(0.2126, 0.7152, 0.0722));
+        boosted = mix(boosted, vec3f(l2), vec3f(td));
+    }
     return vec4f(srgbToLinear(boosted), c.a);
 }`;
 
@@ -105,6 +151,31 @@ function currentMultiplier(): number {
     } catch {
         return 1.5;
     }
+}
+
+/**
+ * 增益参数快照（store → shader uniform；任何读取失败回退 v2 均匀倍率语义）
+ * 布局与 WGSL struct U 一致：[size.x, size.y, mult, mode, kneeLow, kneeHigh, areaCapOn, desat, shoulderOn, 0, 0, 0]
+ */
+function uniformArray(width: number, height: number): Float32Array {
+    let mode = 0;
+    let areaCapOn = 0;
+    let desat = 0;
+    let shoulderOn = 0;
+    try {
+        const config = useConfigStore();
+        mode = config.hdr_gain_mode === 'uniform' ? 0 : 1;
+        areaCapOn = config.hdr_area_cap === true ? 1 : 0;
+        shoulderOn = config.hdr_shoulder === true ? 1 : 0;
+        const d = typeof config.hdr_desat === 'number' ? config.hdr_desat : 25;
+        desat = Math.min(1, Math.max(0, d / 100));
+    } catch {
+        /* store 不可用时按 v2 均匀倍率渲染 */
+    }
+    return new Float32Array([
+        width, height, currentMultiplier(), mode,
+        0.8, 1.0, areaCapOn, desat, shoulderOn, 0, 0, 0,
+    ]);
 }
 
 const layers = new Map<string, Layer>();
@@ -159,11 +230,7 @@ function recreateTexture(layer: Layer, width: number, height: number): void {
         format: 'rgba16float',
         usage: TEXTURE_USAGE,
     });
-    device.queue.writeBuffer(
-        layer.uniformBuffer,
-        0,
-        new Float32Array([width, height, currentMultiplier(), 0])
-    );
+    device.queue.writeBuffer(layer.uniformBuffer, 0, uniformArray(width, height));
     layer.bindGroup = device.createBindGroup({
         layout: pipeline.getBindGroupLayout(0),
         entries: [
@@ -238,7 +305,7 @@ export async function ensureHDRCanvas(key: string, source: HTMLCanvasElement): P
             canvas,
             ctx: null as unknown as GPULayerContext,
             texture: null as unknown as GPUTextureLike,
-            uniformBuffer: device!.createBuffer({ size: 16, usage: BUFFER_USAGE }),
+            uniformBuffer: device!.createBuffer({ size: 48, usage: BUFFER_USAGE }),
             bindGroup: null,
             texWidth: 0,
             texHeight: 0,
@@ -285,12 +352,8 @@ export function tickHDRCanvas(key: string): void {
         recreateTexture(layer, src.width, src.height);
         configureLayer(layer);
     } else {
-        // 倍率每帧同步（用户改 HDR 强度立即生效，不必等重建纹理）
-        device.queue.writeBuffer(
-            layer.uniformBuffer,
-            0,
-            new Float32Array([layer.texWidth, layer.texHeight, currentMultiplier(), 0])
-        );
+        // 增益参数每帧同步（用户改 HDR 强度/算法选项立即生效，不必等重建纹理）
+        device.queue.writeBuffer(layer.uniformBuffer, 0, uniformArray(layer.texWidth, layer.texHeight));
     }
     try {
         device.queue.copyExternalImageToTexture(

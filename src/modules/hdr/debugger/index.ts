@@ -151,7 +151,11 @@ export function buildHDRDiagnostics(): string {
             `探针已注入: ${state.info.probeInjected}`,
             `探针宿主层数: ${state.info.probeHosts}`,
             `探针就绪(视口外=设计摆放): ${state.info.probeReady}`,
-            `兼容模式: ${state.info.compatMode}`
+            `兼容模式: ${state.info.compatMode}`,
+            `增益算法: ${state.info.gainMode === 'gain_map' ? '增益图(v3)' : '均匀倍率(v2)'}`,
+            `大亮区限幅: ${state.info.areaCap}`,
+            `肩部压缩: ${state.info.shoulder}`,
+            `去饱和: ${state.info.desat}%`
         );
     }
     const bisectOn = state.bisect.filter(b => b.applied).map(b => b.label);

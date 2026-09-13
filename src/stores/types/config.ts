@@ -280,6 +280,14 @@ export interface ConfigStoreState {
     hdr_intensity?: number;
     /** 兼容模式：回退到保守机制（清零 backdrop-filter、探针留在组件内） */
     hdr_compat_mode?: boolean;
+    /** 增益算法：gain_map = v3 增益图（仅高光），uniform = 均匀倍率（v2 兼容） */
+    hdr_gain_mode?: string;
+    /** 大亮区限幅（仅增益图模式） */
+    hdr_area_cap?: boolean;
+    /** 高光去饱和 %（0~100） */
+    hdr_desat?: number;
+    /** 高光肩部压缩（仅增益图模式） */
+    hdr_shoulder?: boolean;
 
     // PlayerControl 补强
     color_pickup_method?: number;

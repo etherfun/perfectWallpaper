@@ -19,7 +19,11 @@ export function useHDRProperties(properties: WallpaperProperties, FirstLoad: boo
         properties.hdr_enabled !== undefined ||
         properties.hdr_intensity !== undefined ||
         properties.hdr_compat_mode !== undefined ||
-        properties.hdr_debug !== undefined;
+        properties.hdr_debug !== undefined ||
+        properties.hdr_gain_mode !== undefined ||
+        properties.hdr_area_cap !== undefined ||
+        properties.hdr_desat !== undefined ||
+        properties.hdr_shoulder !== undefined;
     if (!hasHDRKeys) return;
 
     const store = useConfigStore();
@@ -33,6 +37,23 @@ export function useHDRProperties(properties: WallpaperProperties, FirstLoad: boo
     }
     if (properties.hdr_compat_mode !== undefined) {
         patch.hdr_compat_mode = properties.hdr_compat_mode.value === true;
+    }
+    if (properties.hdr_gain_mode !== undefined) {
+        // combo 推 string；非法值回退 gain_map（v3 增益图）
+        patch.hdr_gain_mode =
+            properties.hdr_gain_mode.value === 'uniform' ? 'uniform' : 'gain_map';
+    }
+    if (properties.hdr_area_cap !== undefined) {
+        patch.hdr_area_cap = properties.hdr_area_cap.value === true;
+    }
+    if (properties.hdr_desat !== undefined) {
+        const v = properties.hdr_desat.value;
+        if (typeof v === 'number' && Number.isFinite(v)) {
+            patch.hdr_desat = Math.min(100, Math.max(0, v));
+        }
+    }
+    if (properties.hdr_shoulder !== undefined) {
+        patch.hdr_shoulder = properties.hdr_shoulder.value === true;
     }
     if (Object.keys(patch).length > 0) store.$patch(patch);
 

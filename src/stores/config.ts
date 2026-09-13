@@ -175,6 +175,10 @@ const BUILTIN_DEFAULTS: ConfigStoreState = {
     hdr_enabled: false,
     hdr_intensity: 150,
     hdr_compat_mode: false,
+    hdr_gain_mode: 'gain_map',
+    hdr_area_cap: true,
+    hdr_desat: 25,
+    hdr_shoulder: true,
 
     custom: '',
     customdirectory: '',

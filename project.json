@@ -410,6 +410,12 @@
                 "ui_hdr_intensity": "HDR Boost Intensity (100% = Standard SDR White)",
                 "ui_hdr_debug": "Open HDR Debugger Panel",
                 "ui_hdr_compat_mode": "HDR Compatibility Mode (fallback: disables acrylic preservation, probe stays inside components)",
+                "ui_hdr_gain_mode": "HDR Gain Algorithm (canvas layers)",
+                "ui_hdr_gain_mode_gainmap": "Gain Map (v3: highlights only, recommended)",
+                "ui_hdr_gain_mode_uniform": "Uniform Multiplier (legacy)",
+                "ui_hdr_area_cap": "Large Bright Area Cap (halves gain on sky/walls)",
+                "ui_hdr_desat": "Highlight Desaturation (%)",
+                "ui_hdr_shoulder": "Highlight Shoulder Compression",
                 "ui_music_MuiscVolume": "Volume",
                 "ui_music_directory": "Music Folder (Playlist)",
                 "ui_music_directory_text": "<small>★ Selecting a folder containing audio files as a playlist—this feature currently has a bug that may cause wallpaper initialization to crash. The cause of the crash is under investigation.</small>",
@@ -979,6 +985,12 @@
                 "ui_hdr_intensity": "HDR 增强强度（100% = 标准 SDR 白）",
                 "ui_hdr_debug": "打开 HDR 调试器面板",
                 "ui_hdr_compat_mode": "HDR 兼容模式（回退：不再保留亚克力，探针留在组件内）",
+                "ui_hdr_gain_mode": "HDR 增益算法（canvas 层）",
+                "ui_hdr_gain_mode_gainmap": "增益图（v3：仅高光，推荐）",
+                "ui_hdr_gain_mode_uniform": "均匀倍率（旧版）",
+                "ui_hdr_area_cap": "大亮区限幅（天空/白墙等增益减半）",
+                "ui_hdr_desat": "高光去饱和（%）",
+                "ui_hdr_shoulder": "高光肩部压缩",
                 "ui_music_MuiscVolume": "音量",
                 "ui_music_directory": "音乐文件夹（播放列表）",
                 "ui_music_directory_text": "<small>★ 选择包含音频文件的文件夹作为播放列表, 该功能目前存在Bug可能会导致壁纸初始化加载崩溃, 崩溃原因正在调查中</small>",
@@ -6434,6 +6446,51 @@
                 "text": "ui_hdr_compat_mode",
                 "type": "bool",
                 "value": false
+            },
+            "hdr_gain_mode": {
+                "condition": "(hdr_enabled.value == true)",
+                "index": 519,
+                "order": 619,
+                "text": "ui_hdr_gain_mode",
+                "type": "combo",
+                "value": "gain_map",
+                "options": [
+                    {
+                        "label": "ui_hdr_gain_mode_gainmap",
+                        "value": "gain_map"
+                    },
+                    {
+                        "label": "ui_hdr_gain_mode_uniform",
+                        "value": "uniform"
+                    }
+                ]
+            },
+            "hdr_area_cap": {
+                "condition": "(hdr_enabled.value == true)",
+                "index": 520,
+                "order": 620,
+                "text": "ui_hdr_area_cap",
+                "type": "bool",
+                "value": true
+            },
+            "hdr_desat": {
+                "condition": "(hdr_enabled.value == true)",
+                "index": 521,
+                "order": 621,
+                "fraction": false,
+                "max": 100,
+                "min": 0,
+                "text": "ui_hdr_desat",
+                "type": "slider",
+                "value": 25
+            },
+            "hdr_shoulder": {
+                "condition": "(hdr_enabled.value == true)",
+                "index": 522,
+                "order": 622,
+                "text": "ui_hdr_shoulder",
+                "type": "bool",
+                "value": true
             }
         },
         "supportsaudioprocessing": true

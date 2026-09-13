@@ -165,13 +165,22 @@ function sourceSize(): [number, number] {
     return [Math.max(2, w), Math.max(2, h)];
 }
 
-async function activate(): Promise<boolean> {
+/** 源画布惰性创建 + 视口定尺寸（composite 的前置条件；尺寸变化时作废快照强制重绘） */
+function ensureSource(): HTMLCanvasElement {
     if (!source) source = document.createElement('canvas');
     const [w, h] = sourceSize();
-    source.width = w;
-    source.height = h;
-    lastSnapshot = ''; // 尺寸变化，强制重绘
-    return ensureHDRCanvas(KEY, source, {
+    if (source.width !== w || source.height !== h) {
+        // 改尺寸会清空画布内容 → 作废快照，让本轮 mirror 重新 composite
+        source.width = w;
+        source.height = h;
+        lastSnapshot = '';
+    }
+    return source;
+}
+
+async function activate(): Promise<boolean> {
+    ensureSource(); // 尺寸已就绪（mirror 每轮维护）；不在此处改尺寸——会清掉已合成的画面
+    return ensureHDRCanvas(KEY, source!, {
         skipStyleSync: true,
         mount: (canvas) => {
             const container = backgroundLayers.container;
@@ -208,6 +217,7 @@ function mirror(): void {
     const cs1 = getComputedStyle(l1);
     const cs2 = getComputedStyle(l2);
     const container = backgroundLayers.container;
+    ensureSource(); // composite 的前置条件（源画布不存在时 composite 是 no-op）
     const snapshot = [
         cs1.backgroundImage,
         cs1.opacity,
@@ -223,14 +233,6 @@ function mirror(): void {
         String(window.devicePixelRatio),
     ].join('|');
     if (snapshot !== lastSnapshot) {
-        // 视口尺寸变化时同步源画布尺寸（tick 会自动重建纹理）
-        if (source) {
-            const [nw, nh] = sourceSize();
-            if (source.width !== nw || source.height !== nh) {
-                source.width = nw;
-                source.height = nh;
-            }
-        }
         lastSnapshot = snapshot;
         composite();
     }

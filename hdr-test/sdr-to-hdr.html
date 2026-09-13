@@ -1519,12 +1519,16 @@ async function runDiagnostics() {
   addDiag('Browser',
     (edge ? 'Edge ' : '') + 'Chrome ' + (chromeM ? chromeM[1] : '(?)'),
     brands || ua.slice(0, 90));
+  addDiag('安全上下文', String(window.isSecureContext),
+    window.isSecureContext ? '' :
+      '⚠️ HTTP 明文访问时 navigator.gpu 不会暴露（WebGPU 检测不到的原因）——改用 https://…:8124 访问并接受证书警告');
   addDiag('UA', ua, 'CEF 环境看 Chrome/ 主版本');
 
   // WebGPU（异步真探测）
   addDiag('WebGPU', wgpu.state === 'unprobed' || wgpu.state === 'probing' ? '探测中…' :
     wgpu.state === 'ok' ? '支持（rgba16float + display-p3 + extended 已验证）' : '不支持：' + wgpu.failReason,
-    wgpu.adapterInfo || '离屏 4×4 真实 configure 探测');
+    (wgpu.adapterInfo || '离屏 4×4 真实 configure 探测') +
+    (window.isSecureContext ? '' : '；⚠️ 当前非安全上下文，WebGPU 必然不可用'));
   if (wgpu.features) addDiag('WebGPU features', wgpu.features, '');
 
   // 媒体查询（live）

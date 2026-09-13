@@ -13,3 +13,4 @@ build
 
 artifacts/
 scripts/patch-*.py
+certs/

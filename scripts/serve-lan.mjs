@@ -50,6 +50,7 @@ const MIME = {
 // 路由：前缀 → 磁盘目录（'/' 兜底到 dist）
 const ROUTES = [
     { prefix: '/hdr-test', dir: path.join(ROOT, 'hdr-test') },
+    { prefix: '/dev', dir: path.join(ROOT, 'dev') }, // yarn build:dev 产物（含 WE dev-kit 预览）
     { prefix: '/', dir: path.join(ROOT, 'dist') },
 ];
 

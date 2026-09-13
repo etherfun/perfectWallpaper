@@ -12,6 +12,10 @@ npx http-server dev -p 5175 -c-1      # 起本地服务（-c-1 禁缓存）
 
 打开 `http://127.0.0.1:5175/`（dev-kit 会自动附加 `?dev-kit=true`）。
 
+**LAN 访问**：`yarn serve:lan`（或独立进程）同时服务 `http://<本机IP>:8123/dev/`——
+dev/ 有变更需重跑 `yarn build:dev`；HTTP 明文下 WebGPU 不可用，远程测 HDR 用
+`https://<本机IP>:8124/dev/`（自签证书，首次需接受警告）。
+
 注意：改代码后需重新 `vite build` + `post-build` 并把 `dist/bundle.js`、
 `dist/default.css` 拷进 `dev/`；浏览器端直接 `tab.reload()` 即可拿到新资源
 （http-server 已禁缓存）。已知问题：IAB 截图偶发"tiled 旧帧"伪影与

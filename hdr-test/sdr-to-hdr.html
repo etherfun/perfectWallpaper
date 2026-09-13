@@ -266,17 +266,19 @@ function localMeanAt(u, v) {
   return a * (1 - fy) + b * fy;
 }
 function gainPixel(r, g, b, u, v) {
-  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  let h = smoothstep(state.lowKnee, state.highKnee, lum);
+  // v3.2：判据从亮度改为 max 通道——饱和彩色（纯红 lum=0.21、纯蓝 0.07）亮度天然低于膝点，
+  // 亮度膝点会让彩色部分完全没有 HDR 效果；max(R,G,B) 才是"该通道到达显示上限"的正确判据
+  const m = Math.max(r, g, b);
+  let h = smoothstep(state.lowKnee, state.highKnee, m);
   // 大亮区限幅（Luzardo P_ov 负反馈的局部化）：周围也亮（天空/白墙）→ 增益权重减半，
   // 小镜面高光（局部均值低）不受影响 —— Rempel：峰值只应出现在小饱和区
   if (state.areaCap && u !== undefined && state.localMean) {
     h *= 1 - 0.5 * smoothstep(0.4, 0.8, localMeanAt(u, v));
   }
   const gain = 1 + h * (state.strength - 1);
-  let lout = lum * gain;
-  if (state.shoulderOn) lout = shoulderC(lout, state.strength, 0.75 * state.strength);
-  const k = lout / Math.max(lum, 1e-4);
+  let mout = m * gain;
+  if (state.shoulderOn) mout = shoulderC(mout, state.strength, 0.75 * state.strength);
+  const k = mout / Math.max(m, 1e-4);
   let R, G, B;
   if (state.domainEncoded) {
     R = srgbToLinearC(linearToSrgbC(r) * k);
@@ -472,17 +474,18 @@ fn localMeanP(iuv: vec2f) -> f32 {
 }
 
 fn applyGain(rgb: vec3f, iuv: vec2f) -> vec3f {
-  let lum = dot(rgb, vec3f(0.2126, 0.7152, 0.0722));
-  var h = smoothstep(u.lowKnee, u.highKnee, lum);
+  // v3.2：判据用 max 通道（饱和彩色的亮度天然低于膝点，亮度判据会让彩色无效果）
+  let m = max(rgb.r, max(rgb.g, rgb.b));
+  var h = smoothstep(u.lowKnee, u.highKnee, m);
   if (u.areaCapOn == 1u) {
     let area = smoothstep(0.4, 0.8, localMeanP(iuv));
     h = h * (1.0 - 0.5 * area);
   }
   let gain = 1.0 + h * (u.strength - 1.0);
-  var lout = lum * gain;
-  if (u.shoulderOn == 1u) { lout = shoulderC(lout, u.strength, 0.75 * u.strength); }
-  // 亮度守恒缩放：只乘亮度比 k，保持色相
-  let k = lout / max(lum, 1e-4);
+  var mout = m * gain;
+  if (u.shoulderOn == 1u) { mout = shoulderC(mout, u.strength, 0.75 * u.strength); }
+  // 亮度守恒缩放：只乘通道比 k，保持色相
+  let k = mout / max(m, 1e-4);
   var c = rgb * k;
   if (u.domainEncoded == 1u) { c = s2l3(l2s3(rgb) * k); }
   // 接近峰值时向自身亮度去饱和（防单通道裁剪偏色，模拟光源频谱）

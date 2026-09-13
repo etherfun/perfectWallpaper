@@ -18,7 +18,8 @@
     "format:fix": "prettier --write src",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "serve:lan": "node scripts/serve-lan.mjs"
   },
   "author": "etherfun",
   "license": "GPL-3.0-only",

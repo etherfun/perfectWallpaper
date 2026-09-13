@@ -180,6 +180,9 @@
         若五块一样亮 → 浏览器 HDR 输出链路未生效：检查诊断表 dynamic-range 是否为 high、WebGPU 探针是否通过。</li>
     <li>模式=SDR→HDR，加载图片，调 Gain：高光（天空、灯光、金属）应变亮，暗部不变。
         若第 2 步都不亮，此处不亮是必然，不要调算法。</li>
+    <li><b>「高光过曝成一片白」与显示 headroom 有关</b>：超过显示器 headroom 的亮度都会被钳平成同一块白。
+        strength=4 只在 headroom≥4 档（峰值 ≈800+ nits）的屏幕上才有层次；请从默认 1.5× 起测，
+        ITU 的"subtle"建议也只有 ≈2.3×。大亮区限幅开启时，天空/白墙等大面积亮区的增益会自动减半。</li>
     <li>通道=HDR &lt;img&gt; → 生成：验证解码器路径（Chrome 116+ 支持 Ultra HDR JPEG）。
         注意 img 通道按规范做 headroom 插值：显示器峰值不足 GainMapMax 时提升会打折，比 WebGPU 通道略暗属正常。</li>
     <li>Wallpaper Engine：把整个 hdr-test 目录作为「网页」类型壁纸加载（网页地址填 index.html 或本文件路径），对比诊断表与 Chrome 的差异。
@@ -283,9 +286,13 @@ function gainPixel(r, g, b, u, v) {
     R = r * k; G = g * k; B = b * k;
   }
   if (state.desat > 0) {
-    const td = smoothstep(0.75 * state.strength, state.strength, lout) * state.desat;
-    const l2 = 0.2126 * R + 0.7152 * G + 0.0722 * B;
-    R += (l2 - R) * td; G += (l2 - G) * td; B += (l2 - B) * td;
+    // 触发按 max 通道（通道裁剪发生在 maxc>1，而非亮度>1）：从 SDR 白起渐入
+    const mc = Math.max(R, G, B);
+    const td = smoothstep(1.0, state.strength, mc) * state.desat;
+    if (td > 0) {
+      const l2 = 0.2126 * R + 0.7152 * G + 0.0722 * B;
+      R += (l2 - R) * td; G += (l2 - G) * td; B += (l2 - B) * td;
+    }
   }
   return [R, G, B];
 }
@@ -314,7 +321,8 @@ function computeAutoKnees() {
   $('lowKnee').value = Math.round(lo * 100); $('lowKneeVal').textContent = lo.toFixed(2);
   $('highKnee').value = Math.round(hi * 100); $('highKneeVal').textContent = hi.toFixed(2);
 }
-// 大亮区限幅用：1/8 分辨率亮度图 + 盒式模糊（全分辨率半径 ≈ min(w,h)/16，Rempel 视场角约束的简化）
+// 大亮区限幅用：1/8 分辨率亮度图（sRGB 编码域，阈值语义与"80% 信号位"一致）
+// + 盒式模糊（全分辨率半径 ≈ min(w,h)/16，Rempel 视场角约束的简化）
 function computeLocalMean() {
   if (!state.procLinear) return;
   const sw = Math.max(2, Math.round(state.procW / 8));
@@ -325,7 +333,8 @@ function computeLocalMean() {
       const sx = Math.min(state.procW - 1, Math.floor((x + 0.5) / sw * state.procW));
       const sy = Math.min(state.procH - 1, Math.floor((y + 0.5) / sh * state.procH));
       const j = (sy * state.procW + sx) * 3;
-      small[y * sw + x] = 0.2126 * state.procLinear[j] + 0.7152 * state.procLinear[j + 1] + 0.0722 * state.procLinear[j + 2];
+      small[y * sw + x] = 0.2126 * linearToSrgbC(state.procLinear[j]) +
+        0.7152 * linearToSrgbC(state.procLinear[j + 1]) + 0.0722 * linearToSrgbC(state.procLinear[j + 2]);
     }
   }
   const r = Math.max(1, Math.round(Math.min(state.procW, state.procH) / 16 / 8));
@@ -457,7 +466,7 @@ fn localMeanP(iuv: vec2f) -> f32 {
     let ang = f32(i) * 0.7853981634;
     let off = vec2f(cos(ang), sin(ang)) * r;
     let s = textureSampleLevel(tex, samp, clamp(iuv + off, vec2f(0.0), vec2f(1.0)), 0.0).rgb;
-    acc += dot(s, vec3f(0.2126, 0.7152, 0.0722));
+    acc += dot(l2s3(s), vec3f(0.2126, 0.7152, 0.0722));  // sRGB 编码域均值（与 JS 端一致）
   }
   return acc / 8.0;
 }
@@ -478,9 +487,12 @@ fn applyGain(rgb: vec3f, iuv: vec2f) -> vec3f {
   if (u.domainEncoded == 1u) { c = s2l3(l2s3(rgb) * k); }
   // 接近峰值时向自身亮度去饱和（防单通道裁剪偏色，模拟光源频谱）
   if (u.desat > 0.0) {
-    let td = smoothstep(0.75 * u.strength, u.strength, lout) * u.desat;
-    let l2 = dot(c, vec3f(0.2126, 0.7152, 0.0722));
-    c = mix(c, vec3f(l2), vec3f(td));
+    let mc = max(c.r, max(c.g, c.b));                     // 通道裁剪发生在 maxc>1
+    let td = smoothstep(1.0, u.strength, mc) * u.desat;   // 从 SDR 白起渐入
+    if (td > 0.0) {
+      let l2 = dot(c, vec3f(0.2126, 0.7152, 0.0722));
+      c = mix(c, vec3f(l2), vec3f(td));
+    }
   }
   return c;
 }

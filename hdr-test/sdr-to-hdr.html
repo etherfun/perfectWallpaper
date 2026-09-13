@@ -126,7 +126,7 @@
     <div>高膝 <input type="range" id="highKnee" min="10" max="100" value="100" disabled>
       <span class="kval" id="highKneeVal">1.00</span></div>
     <div style="margin-top:6px">膝点
-      <select id="kneeModeSel"><option value="itu" selected>ITU 固定 0.80</option><option value="auto">自适应 P95/P98</option><option value="manual">手动</option></select>
+      <select id="kneeModeSel"><option value="itu" selected>ITU 固定 0.80</option><option value="auto">自适应强度（P_ov）</option><option value="manual">手动膝点</option></select>
       <label class="line" style="display:inline;margin-left:6px"><input type="checkbox" id="areaCapChk" checked>大亮区限幅</label>
       <label class="line" style="display:inline;margin-left:6px"><input type="checkbox" id="shoulderChk" checked>肩部压缩</label>
     </div>
@@ -138,7 +138,8 @@
     </div>
     <div style="margin-top:6px"><button id="compareBtn">左右对比</button>
       <select id="compareModeSel" style="margin-left:4px"><option value="split">分隔</option><option value="dup">复制并排</option></select>
-      <div class="dim" style="font-size:11px;margin-top:2px">仅 SDR→HDR。分隔：线左原图/线右 HDR，绿线可拖；复制：整图双份并排（左 SDR 右 HDR），对比同一处细节。</div></div>
+      <button id="viewGainBtn" style="margin-left:4px">查看增益图</button>
+      <div class="dim" style="font-size:11px;margin-top:2px">仅 SDR→HDR。分隔：线左原图/线右 HDR，绿线可拖；复制：整图双份并排（左 SDR 右 HDR）；增益图：黑=无增益、白=当前最大档，检查增益落在哪些区域。</div></div>
     <div class="dim" style="font-size:11px;margin-top:6px;max-width:230px">
       依 BT.2408/BT.2446-B：漫射白保持 SDR 白、膝点以下严格 1:1，默认增益上限对标 ITU"subtle"≈2.3×；肩部压缩让峰值平滑收敛；大亮区限幅防止天空/白墙被整体推爆（Luzardo P_ov 局部化）；去饱和参考实现取 0~25%。
     </div>
@@ -211,15 +212,18 @@ const state = {
   strength: 1.5,           // 1.0 ~ 4.0（最大增益，即输出亮度上限 Lmax）
   lowKnee: 0.8,
   highKnee: 1.0,
-  kneeMode: 'itu',         // itu=固定0.80(BT.2446-B) | auto=P95/P98 | manual=手动滑杆
+  kneeMode: 'itu',         // itu=固定0.80(BT.2446-B) | auto=自适应强度(P_ov 负反馈，膝点仍固定) | manual=手动滑杆
   areaCap: true,           // 大亮区限幅：局部平均亮度高时增益减半（Luzardo P_ov 思想局部化）
   shoulderOn: true,        // 高光肩部压缩（指数收敛，防大面积过曝）
   desat: 0.25,             // 高光去饱和量 0~1（参考实现 0~25%）
   localMean: null,         // 大亮区限幅用：降采样局部平均亮度 {w,h,data}
+  pOv: 0,                  // 过曝像素占比（任一通道 ≥254/255，Luzardo 统计量）
+  strengthFactor: 1,       // 自适应强度因子（auto 模式 P_ov 负反馈，其余恒 1）
   domainEncoded: false,    // false=线性域增益 true=编码域增益
   compare: false,          // 左右对比（左=SDR 原图，右=HDR），仅 s2h 模式
   compareDup: false,       // false=分隔（线切图） true=复制并排（整图双份）
   splitX: 0.5,             // 对比分隔线位置 0.05~0.95
+  viewGain: false,         // 增益图视图：灰度显示每像素 log2 增益（仅 s2h）
   bitmap: null,            // createImageBitmap 结果
   bitmapName: '',
   bitmapRev: 0,            // 位图换代计数（驱动 GPU 纹理重传）
@@ -265,20 +269,22 @@ function localMeanAt(u, v) {
   const b = lm.data[y1 * lm.w + x0] * (1 - fx) + lm.data[y1 * lm.w + x1] * fx;
   return a * (1 - fy) + b * fy;
 }
-function gainPixel(r, g, b, u, v) {
-  // v3.2：判据从亮度改为 max 通道——饱和彩色（纯红 lum=0.21、纯蓝 0.07）亮度天然低于膝点，
-  // 亮度膝点会让彩色部分完全没有 HDR 效果；max(R,G,B) 才是"该通道到达显示上限"的正确判据
+// 增益管线核心：返回每像素增益倍率 k（膝点/大亮区限幅/肩部都在这里；WGSL gainK 同款）
+function gainK(r, g, b, u, v) {
   const m = Math.max(r, g, b);
   let h = smoothstep(state.lowKnee, state.highKnee, m);
-  // 大亮区限幅（Luzardo P_ov 负反馈的局部化）：周围也亮（天空/白墙）→ 增益权重减半，
-  // 小镜面高光（局部均值低）不受影响 —— Rempel：峰值只应出现在小饱和区
   if (state.areaCap && u !== undefined && state.localMean) {
     h *= 1 - 0.5 * smoothstep(0.4, 0.8, localMeanAt(u, v));
   }
-  const gain = 1 + h * (state.strength - 1);
+  const smax = strengthEff();
+  const gain = 1 + h * (smax - 1);
   let mout = m * gain;
-  if (state.shoulderOn) mout = shoulderC(mout, state.strength, 0.75 * state.strength);
-  const k = mout / Math.max(m, 1e-4);
+  if (state.shoulderOn) mout = shoulderC(mout, smax, 0.75 * smax);
+  // k 恒 ≥ 1：gain map 的语义是"只提不压"——肩部在 Lmax 偏小时可能把 mout 压到低于输入，必须钳回
+  return Math.max(mout / Math.max(m, 1e-4), 1);
+}
+function gainPixel(r, g, b, u, v) {
+  const k = gainK(r, g, b, u, v);
   let R, G, B;
   if (state.domainEncoded) {
     R = srgbToLinearC(linearToSrgbC(r) * k);
@@ -290,7 +296,7 @@ function gainPixel(r, g, b, u, v) {
   if (state.desat > 0) {
     // 触发按 max 通道（通道裁剪发生在 maxc>1，而非亮度>1）：从 SDR 白起渐入
     const mc = Math.max(R, G, B);
-    const td = smoothstep(1.0, state.strength, mc) * state.desat;
+    const td = smoothstep(1.0, strengthEff(), mc) * state.desat;
     if (td > 0) {
       const l2 = 0.2126 * R + 0.7152 * G + 0.0722 * B;
       R += (l2 - R) * td; G += (l2 - G) * td; B += (l2 - B) * td;
@@ -298,30 +304,34 @@ function gainPixel(r, g, b, u, v) {
   }
   return [R, G, B];
 }
-// 膝点自适应：P95/P98 分位（Eilertsen：τ=0.95 以下保持不动是用户偏好），夹到 [0.72,0.88]
-function computeAutoKnees() {
-  if (state.kneeMode !== 'auto' || !state.procLinear) return;
+// 增益图视图的灰度值：log2(k) 归一化到 [0, log2(strength)]（0=无增益，1=当前最大档）
+function gainMapGray(r, g, b, u, v) {
+  const k = gainK(r, g, b, u, v);
+  return Math.min(1, Math.max(0, Math.log2(Math.max(k, 1)) / Math.max(Math.log2(strengthEff()), 1e-4)));
+}
+// 自适应强度（v3.3）：膝点固定 ITU 0.80 不动——文献共识是"断点固定、乘子才是关键"
+// （BT.2446-B 原文；HDRCNN τ=0.95 固定；Rempel 230/254 固定；Akyüz 2007：naive 简单方案优于复杂自适应），
+// 内容自适应放在乘子上：过曝像素占比 P_ov 高（大面积亮区）→ 强度负反馈下调（Luzardo P_ov 方向）
+function computeAutoStrength() {
+  if (state.kneeMode !== 'auto' || !state.procLinear) { state.strengthFactor = 1; return; }
   const N = state.procW * state.procH;
-  const bins = new Float64Array(256);
   const step = Math.max(1, Math.floor(N / 200000));
-  let count = 0;
+  let count = 0, over = 0;
   for (let i = 0; i < N; i += step) {
     const j = i * 3;
-    const lum = 0.2126 * state.procLinear[j] + 0.7152 * state.procLinear[j + 1] + 0.0722 * state.procLinear[j + 2];
-    bins[Math.min(255, Math.max(0, Math.floor(lum * 255)))]++;
+    const m = Math.max(state.procLinear[j], state.procLinear[j + 1], state.procLinear[j + 2]);
+    if (m >= 0.991) over++; // 254/255 sRGB ≈ 0.991 线性
     count++;
   }
-  const pct = (p) => {
-    let acc = 0;
-    const target = count * p;
-    for (let b = 0; b < 256; b++) { acc += bins[b]; if (acc >= target) return b / 255; }
-    return 1;
-  };
-  const lo = Math.min(0.88, Math.max(0.72, pct(0.95)));
-  const hi = Math.min(0.95, Math.max(lo + 0.06, pct(0.98)));
-  state.lowKnee = lo; state.highKnee = hi;
-  $('lowKnee').value = Math.round(lo * 100); $('lowKneeVal').textContent = lo.toFixed(2);
-  $('highKnee').value = Math.round(hi * 100); $('highKneeVal').textContent = hi.toFixed(2);
+  state.pOv = over / Math.max(1, count);
+  // P_ov 5% 起负反馈、50% 打满 → 强度最低 ×0.7（大面积亮区不被推爆）
+  state.strengthFactor = 1 - 0.3 * smoothstep(0.05, 0.5, state.pOv);
+}
+// 生效强度：手动滑杆值 × 自适应因子（仅 auto 模式因子 ≠ 1）。
+// auto 下调设下限 min(strength, 1.4)：保证肩部起点 t=0.75·Lmax ≥ 1，任何输入像素不会被肩部压暗
+function strengthEff() {
+  if (state.kneeMode !== 'auto') return state.strength;
+  return Math.max(state.strength * state.strengthFactor, Math.min(state.strength, 1.4));
 }
 // 大亮区限幅用：1/8 分辨率亮度图（sRGB 编码域，阈值语义与"80% 信号位"一致）
 // + 盒式模糊（全分辨率半径 ≈ min(w,h)/16，Rempel 视场角约束的简化）
@@ -427,6 +437,7 @@ struct U {
   splitX: f32,          // 分隔线位置（分隔模式）
   compareDup: u32,      // 0=分隔 1=复制并排（两半各自显示完整图片）
   areaCapOn: u32,       // 0/1 大亮区限幅
+  viewGainOn: u32,      // 0/1 增益图视图（灰度显示 log2 增益）
 };
 @group(0) @binding(0) var samp: sampler;
 @group(0) @binding(1) var tex: texture_2d<f32>;
@@ -473,8 +484,9 @@ fn localMeanP(iuv: vec2f) -> f32 {
   return acc / 8.0;
 }
 
-fn applyGain(rgb: vec3f, iuv: vec2f) -> vec3f {
-  // v3.2：判据用 max 通道（饱和彩色的亮度天然低于膝点，亮度判据会让彩色无效果）
+// 增益管线核心：返回每像素增益倍率 k（膝点/大亮区限幅/肩部都在这里；与 JS gainK 同款）
+fn gainK(rgb: vec3f, iuv: vec2f) -> f32 {
+  // 判据用 max 通道（饱和彩色的亮度天然低于膝点，亮度判据会让彩色无效果）
   let m = max(rgb.r, max(rgb.g, rgb.b));
   var h = smoothstep(u.lowKnee, u.highKnee, m);
   if (u.areaCapOn == 1u) {
@@ -484,8 +496,12 @@ fn applyGain(rgb: vec3f, iuv: vec2f) -> vec3f {
   let gain = 1.0 + h * (u.strength - 1.0);
   var mout = m * gain;
   if (u.shoulderOn == 1u) { mout = shoulderC(mout, u.strength, 0.75 * u.strength); }
-  // 亮度守恒缩放：只乘通道比 k，保持色相
-  let k = mout / max(m, 1e-4);
+  // k 恒 ≥ 1（gain map 只提不压；与 JS 端 gainK 一致）
+  return max(mout / max(m, 1e-4), 1.0);
+}
+
+fn applyGain(rgb: vec3f, iuv: vec2f) -> vec3f {
+  let k = gainK(rgb, iuv);
   var c = rgb * k;
   if (u.domainEncoded == 1u) { c = s2l3(l2s3(rgb) * k); }
   // 接近峰值时向自身亮度去饱和（防单通道裁剪偏色，模拟光源频谱）
@@ -521,6 +537,12 @@ fn applyGain(rgb: vec3f, iuv: vec2f) -> vec3f {
     rgb = textureSampleLevel(tex, samp, iuv, 0.0).rgb;  // copyExternalImageToTexture 已转线性
   }
   if (u.mode == 0u) { return vec4f(rgb, 1.0); }
+  if (u.viewGainOn == 1u) {
+    // 增益图视图：log2(k) 归一化到 [0, log2(strength)] → 灰度（黑=无增益，白=当前最大档）
+    let k = gainK(rgb, iuv);
+    let wn = clamp(log2(max(k, 1.0)) / max(log2(u.strength), 1e-4), 0.0, 1.0);
+    return vec4f(vec3f(wn), 1.0);
+  }
   var out = applyGain(rgb, iuv);
   let divX = select(u.splitX, 0.5, u.compareDup == 1u);
   if (u.compareOn == 1u && onLeft) { out = rgb; }        // 左侧显示 SDR 原图
@@ -705,7 +727,7 @@ async function drawWebGPU() {
   u32[1] = PATTERN_IDS.indexOf(state.pattern);
   u32[2] = state.domainEncoded ? 1 : 0;
   u32[3] = state.shoulderOn ? 1 : 0;
-  f32[4] = state.strength; f32[5] = state.lowKnee; f32[6] = state.highKnee;
+  f32[4] = strengthEff(); f32[5] = state.lowKnee; f32[6] = state.highKnee;
   f32[7] = state.desat;
   f32[8] = gpuCanvas.width; f32[9] = gpuCanvas.height;
   f32.set(imgScale, 10); f32.set(imgOffset, 12);
@@ -713,6 +735,7 @@ async function drawWebGPU() {
   f32[15] = state.splitX;
   u32[16] = (state.compare && state.compareDup && state.mode === 's2h') ? 1 : 0;
   u32[17] = (state.areaCap && state.mode === 's2h') ? 1 : 0;
+  u32[18] = (state.viewGain && state.mode === 's2h') ? 1 : 0;
   device.queue.writeBuffer(wgpu.uniformBuf, 0, ubuf);
   const enc = device.createCommandEncoder();
   const pass = enc.beginRenderPass({
@@ -729,7 +752,9 @@ async function drawWebGPU() {
   let noteTxt =
     (state.mode === 'sdr' ? 'SDR 模式：' : state.mode === 'test' ? 'HDR Test：' : 'SDR→HDR：') +
     `rgba16float + display-p3 + toneMapping extended（${Math.round(dpr)}x DPR）—— >1 的线性值直出 HDR 亮度`;
-  if (state.compare && state.mode === 's2h') {
+  if (state.viewGain && state.mode === 's2h') {
+    noteTxt += `；增益图视图：黑=无增益，白=log2(${strengthEff().toFixed(2)})≈${Math.log2(strengthEff()).toFixed(2)} 档——增益应集中在高光/饱和色的边缘与内部`;
+  } else if (state.compare && state.mode === 's2h') {
     noteTxt += state.compareDup
       ? '；复制并排：左=SDR 完整图，右=HDR 完整图（对比同一处细节）'
       : '；左右对比：左=SDR 原图，右=HDR（拖动画布移动绿线）';
@@ -757,7 +782,7 @@ async function cacheProcLinear() {
     lin[j + 2] = srgbToLinearC(data[i + 2] / 255);
   }
   state.procLinear = lin; state.procW = w; state.procH = h;
-  if (state.kneeMode === 'auto') computeAutoKnees();
+  if (state.kneeMode === 'auto') computeAutoStrength();
   if (state.areaCap) computeLocalMean();
 }
 
@@ -864,7 +889,16 @@ async function render2D(canvas, variant) {
         const noGain = state.compare && state.mode === 's2h' && onLeft; // 对比：左侧原样
         if (process === 'gain' && !noGain) { const o = gainPixel(r, g, b, xf, iv); r = o[0]; g = o[1]; b = o[2]; }
         const i = (y * w + x) * 4;
-        if (variant === 'sdr2df16') {
+        if (process === 'gain' && state.viewGain) {
+          // 增益图视图：log2(k) 归一化灰度（黑=无增益，白=当前最大档；忽略对比分屏）
+          const wn = gainMapGray(r, g, b, xf, iv);
+          const g8 = wn * 255 + 0.5 | 0;
+          if (variant === 'sdr2df16') {
+            d[i] = f32ToF16(wn); d[i + 1] = f32ToF16(wn); d[i + 2] = f32ToF16(wn);
+          } else {
+            d[i] = g8; d[i + 1] = g8; d[i + 2] = g8;
+          }
+        } else if (variant === 'sdr2df16') {
           d[i] = f32ToF16(r); d[i + 1] = f32ToF16(g); d[i + 2] = f32ToF16(b);
         } else {
           d[i] = linearToSrgbC(Math.min(r, 1)) * 255 + 0.5 | 0;
@@ -1082,20 +1116,38 @@ async function generateHdrImg() {
       if (!state.bitmap) { st.textContent = '未加载图片'; return; }
       await cacheProcLinear();
       const { procW: w, procH: h, procLinear: lin } = state;
-      const dup = state.compare && state.compareDup;
-      const wOut = dup ? Math.min(3072, w * 2) : w;
-      blob = await buildUltraHDRFromLinear((u, v) => {
-        const uf = dup ? (u * 2) % 1 : u;
-        const onLeft = u < (dup ? 0.5 : state.splitX);
-        const sx = Math.min(w - 1, Math.floor(uf * w));
-        const sy = Math.min(h - 1, Math.floor(v * h));
-        const j = (sy * w + sx) * 3;
-        const r = lin[j], g = lin[j + 1], b = lin[j + 2];
-        if (state.compare && onLeft) return [r, g, b]; // 对比：左侧原样（无增益）
-        return gainPixel(r, g, b, uf, v);
-      }, wOut, h);
-      if (!blob) { st.textContent = '当前增益参数下全图无 >1 分量（Gain 太低）'; return; }
-      note = `Ultra HDR：底图 ${w}×${h} + gain map，强度 ${state.strength.toFixed(2)}x`;
+      if (state.viewGain) {
+        // 增益图预览：log2(k) 归一化灰度，纯 SDR JPEG（诊断视图，不打包 Ultra HDR）
+        const c2 = document.createElement('canvas'); c2.width = w; c2.height = h;
+        const cx2 = c2.getContext('2d');
+        const gi = cx2.createImageData(w, h);
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const j = (y * w + x) * 3;
+            const g8 = gainMapGray(lin[j], lin[j + 1], lin[j + 2], (x + 0.5) / w, (y + 0.5) / h) * 255 + 0.5 | 0;
+            const i = (y * w + x) * 4;
+            gi.data[i] = gi.data[i + 1] = gi.data[i + 2] = g8; gi.data[i + 3] = 255;
+          }
+        }
+        cx2.putImageData(gi, 0, 0);
+        blob = await new Promise((res) => c2.toBlob(res, 'image/jpeg', 0.95));
+        note = `增益图预览（纯 SDR JPEG）：黑=无增益，白=log2(${strengthEff().toFixed(2)})≈${Math.log2(strengthEff()).toFixed(2)} 档`;
+      } else {
+        const dup = state.compare && state.compareDup;
+        const wOut = dup ? Math.min(3072, w * 2) : w;
+        blob = await buildUltraHDRFromLinear((u, v) => {
+          const uf = dup ? (u * 2) % 1 : u;
+          const onLeft = u < (dup ? 0.5 : state.splitX);
+          const sx = Math.min(w - 1, Math.floor(uf * w));
+          const sy = Math.min(h - 1, Math.floor(v * h));
+          const j = (sy * w + sx) * 3;
+          const r = lin[j], g = lin[j + 1], b = lin[j + 2];
+          if (state.compare && onLeft) return [r, g, b]; // 对比：左侧原样（无增益）
+          return gainPixel(r, g, b, uf, v);
+        }, wOut, h);
+        if (!blob) { st.textContent = '当前增益参数下全图无 >1 分量（Gain 太低）'; return; }
+        note = `Ultra HDR：底图 ${w}×${h} + gain map，强度 ${state.strength.toFixed(2)}x`;
+      }
     }
     // 隐藏文档（WE / 后台窗格）会推迟 <img> 解码与绘制——显式 decode() 强制立即解码，
     // 否则换图后 img 标签会一直显示旧帧；新图就绪后再释放旧 URL
@@ -1266,7 +1318,11 @@ function renderMain() {
   // 隐藏标签页（WE / 后台窗口）的 rAF 会暂停；同步绘制保证缓冲区始终是最新的，
   // 否则防抖标志挂起后所有后续刷新都会被跳过（画布"卡死"的根源）
   if (document.hidden) draw();
-  else requestAnimationFrame(draw);
+  else {
+    const kick = () => { if (renderPending) draw(); };
+    requestAnimationFrame(kick);
+    setTimeout(kick, 120); // 兜底：rAF 被暂停（切后台/节流）时 120ms 后也能完成绘制
+  }
 }
 // 从后台切回前台时补一次渲染（后台期间可能改过图片/参数）
 document.addEventListener('visibilitychange', () => { if (!document.hidden) renderMain(); });
@@ -1337,13 +1393,15 @@ $('kneeModeSel').addEventListener('change', async (e) => {
   const manual = state.kneeMode === 'manual';
   $('lowKnee').disabled = !manual;
   $('highKnee').disabled = !manual;
-  if (state.kneeMode === 'itu') {
-    state.lowKnee = 0.80; state.highKnee = 1.00;  // BT.2446-B：~80% 断点，膝下 1:1
-    $('lowKnee').value = 80; $('lowKneeVal').textContent = '0.80';
-    $('highKnee').value = 100; $('highKneeVal').textContent = '1.00';
-  } else if (state.kneeMode === 'auto') {
+  // itu 与 auto 的膝点都固定 ITU 0.80（文献共识：断点固定、自适应放乘子）；manual 用滑杆
+  state.lowKnee = 0.80; state.highKnee = 1.00;
+  $('lowKnee').value = 80; $('lowKneeVal').textContent = '0.80';
+  $('highKnee').value = 100; $('highKneeVal').textContent = '1.00';
+  if (state.kneeMode === 'auto') {
     if (!state.procLinear && state.bitmap) { try { await cacheProcLinear(); } catch (err) { /* 污染图 */ } }
-    computeAutoKnees();
+    computeAutoStrength();
+  } else {
+    state.strengthFactor = 1;
   }
   renderMain();
 });
@@ -1356,7 +1414,25 @@ $('compareBtn').addEventListener('click', () => {
   if (!state.bitmap) { setStageNote('对比需先加载图片（左右对比仅用于 SDR→HDR 模式）。', true); return; }
   state.compare = !state.compare;
   $('compareBtn').classList.toggle('active', state.compare);
+  if (state.compare && state.viewGain) {  // 与增益图视图互斥
+    state.viewGain = false;
+    $('viewGainBtn').classList.remove('active');
+  }
   if (state.compare && state.mode !== 's2h') {
+    state.mode = 's2h';
+    document.querySelector('input[name=mode][value=s2h]').checked = true;
+  }
+  renderMain();
+});
+$('viewGainBtn').addEventListener('click', () => {
+  if (!state.bitmap) { setStageNote('增益图视图需先加载图片（仅 SDR→HDR 模式）。', true); return; }
+  state.viewGain = !state.viewGain;
+  $('viewGainBtn').classList.toggle('active', state.viewGain);
+  if (state.viewGain && state.compare) {  // 与左右对比互斥
+    state.compare = false;
+    $('compareBtn').classList.remove('active');
+  }
+  if (state.viewGain && state.mode !== 's2h') {
     state.mode = 's2h';
     document.querySelector('input[name=mode][value=s2h]').checked = true;
   }
@@ -1401,8 +1477,9 @@ function renderDiagTable() {
 }
 
 function gainDiagText() {
-  const kneeName = { itu: 'ITU 0.80', auto: '自适应', manual: '手动' }[state.kneeMode];
-  return `${state.strength.toFixed(2)}x（膝 ${state.lowKnee.toFixed(2)}→${state.highKnee.toFixed(2)}/${kneeName}，肩部${state.shoulderOn ? '开' : '关'}，大亮区限幅${state.areaCap ? '开' : '关'}，去饱和 ${Math.round(state.desat * 100)}%，${state.domainEncoded ? '编码域' : '线性域'}）`;
+  const kneeName = { itu: 'ITU 0.80', auto: '自适应强度', manual: '手动' }[state.kneeMode];
+  const autoTxt = state.kneeMode === 'auto' ? `，P_ov=${(state.pOv * 100).toFixed(1)}%→×${state.strengthFactor.toFixed(2)}` : '';
+  return `${state.strength.toFixed(2)}x${autoTxt}（膝 ${state.lowKnee.toFixed(2)}→${state.highKnee.toFixed(2)}/${kneeName}，肩部${state.shoulderOn ? '开' : '关'}，大亮区限幅${state.areaCap ? '开' : '关'}，去饱和 ${Math.round(state.desat * 100)}%，${state.domainEncoded ? '编码域' : '线性域'}）`;
 }
 
 function detect2DAttrs(extra) {

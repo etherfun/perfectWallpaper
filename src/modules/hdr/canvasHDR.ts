@@ -364,7 +364,9 @@ export function tickHDRCanvas(key: string): void {
     const layer = layers.get(key);
     if (!layer || !device) return;
     const src = layer.source;
-    if (!src.isConnected || src.width === 0 || src.height === 0) return;
+    // 离屏源（noStyleSync）不需要连接 DOM——tick 的同款豁免见下方
+    if (!src.isConnected && !layer.noStyleSync) return;
+    if (src.width === 0 || src.height === 0) return;
 
     // 源样式/宿主变化（天气面板模式切换会改 cssText 并移动宿主）；
     // 离屏源（noStyleSync）的显示画布由 placement 自行挂载，跳过这些同步

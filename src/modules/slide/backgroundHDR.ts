@@ -39,6 +39,7 @@ const IMAGE_MODES = new Set<number>([
 let source: HTMLCanvasElement | null = null;
 let lastSnapshot = '';
 let lastActivateAt = 0;
+let contentDrawn = false; // 最近一次合成是否真的画到了图像（防黑屏：无内容不激活层）
 const imgCache = new Map<string, HTMLImageElement>();
 
 /** 从 background-image 样式解析 url（transition 写入格式 url('...')） */
@@ -128,6 +129,7 @@ function composite(): void {
     ctx.globalAlpha = 1;
     ctx.fillStyle = container.style.backgroundColor || '#000';
     ctx.fillRect(0, 0, w, h);
+    let drew = false;
     for (const layer of [backgroundLayers.layer1, backgroundLayers.layer2]) {
         if (!layer) continue;
         const cs = getComputedStyle(layer);
@@ -149,8 +151,10 @@ function composite(): void {
             }
         }
         drawFit(ctx, img, w, h, cs.backgroundSize, cs.backgroundPosition);
+        drew = true;
     }
     ctx.globalAlpha = 1;
+    contentDrawn = drew;
 }
 
 /** 视口尺寸（DPR 上限 2、像素上限 3840，与樱花层同量级） */
@@ -229,6 +233,11 @@ function mirror(): void {
         }
         lastSnapshot = snapshot;
         composite();
+    }
+    // 无内容（图片未解码/无背景）时不激活/不喂帧——避免不透明黑层盖住整个壁纸
+    if (!contentDrawn) {
+        if (isHDRCanvasActive(KEY)) removeHDRCanvas(KEY);
+        return;
     }
     if (!isHDRCanvasActive(KEY)) {
         // 重试节流 1s（ensure 内部有探测缓存，代价可控）

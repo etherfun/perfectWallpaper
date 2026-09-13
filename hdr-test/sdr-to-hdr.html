@@ -1080,6 +1080,21 @@ async function buildUltraHDRFromLinear(fnHdrLinear, w, h) {
 }
 
 let hdrImgUrl = null;
+let imgRegenTimer = 0;
+let imgRegenBusy = false;
+let imgRegenPending = false;
+/** img 通道自动重生成（防抖 600ms；生成中收到新请求会在完成后补一次） */
+function scheduleImgRegen() {
+  clearTimeout(imgRegenTimer);
+  imgRegenTimer = setTimeout(async () => {
+    if (imgRegenBusy) { imgRegenPending = true; return; }
+    imgRegenBusy = true;
+    try { await generateHdrImg(); } finally {
+      imgRegenBusy = false;
+      if (imgRegenPending) { imgRegenPending = false; scheduleImgRegen(); }
+    }
+  }, 600);
+}
 hdrImg.addEventListener('error', () => {
   const st = $('genImgStatus');
   st.textContent = 'img 解码失败（Blob 不是合法图片？）';
@@ -1299,7 +1314,7 @@ function renderMain() {
     $('genImgBtn').disabled = false;
     if (state.channel === 'img') {
       stage.style.width = 'fit-content'; // img 按图片纵横比自适应，stage 跟随
-      setStageNote('img 通道：点击下方按钮生成（每次改 Gain 需重新合成；HDR Test 模式也可生成，用于单独验证解码器路径）');
+      scheduleImgRegen(); // 参数/图片变化自动重生成（防抖），不再需要每次手动点按钮
       return;
     }
     if (state.channel === 'webgpu') {
@@ -1602,10 +1617,12 @@ function updateDiagLive() {
   await probeWebGPU();     // 先探测，结果进诊断表
   await runDiagnostics();
   setStrength(state.strength); // 同步滑杆/预设按钮 UI 与默认值
-  // 尝试自动加载同级 image.jpg（有则直接进入 SDR→HDR 素材位）
+  // 尝试自动加载同级 image.jpg（有则直接进入 SDR→HDR 素材位）；没有则自动加载内置样例，
+  // 保证打开页面即有内容（不再需要手动加载）
   tryLoadRelative('image.jpg', 'image.jpg').then((ok) => {
     if (ok) { state.mode = 's2h'; document.querySelector('input[name=mode][value=s2h]').checked = true; renderMain(); }
-  });
+    else return generateSampleImage().then(() => renderMain());
+  }).catch(() => {});
   renderMain();
 })();
 </script>

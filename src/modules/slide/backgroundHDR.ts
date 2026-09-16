@@ -43,8 +43,15 @@ let contentDrawn = false; // 最近一次合成是否真的画到了图像（防
 let contentDirty = false; // 合成后待上传的新内容（静态背景跳帧，有变化才 tick）
 let needComposite = false; // 快照已变、等节流窗口的重绘请求
 let lastCompositeAt = 0;
+let lastProbeAt = 0; // 快照（getComputedStyle）采样节流
 let blurCache: { url: string; w: number; h: number; canvas: HTMLCanvasElement } | null = null;
-const imgCache = new Map<string, HTMLImageElement>();
+const IMG_CACHE_MAX = 6; // 位图缓存上限（每张 4K 位图 ~33MB，防多图轮播内存无界）
+const imgCache = new Map<string, ImgEntry>();
+
+interface ImgEntry {
+    bitmap: ImageBitmap | null; // 离线程解码结果（drawImage 用它，避免主线程同步解码卡顿）
+    ready: boolean;
+}
 
 /** 从 background-image 样式解析 url（transition 写入格式 url('...')） */
 function imageUrlOf(layer: HTMLElement): string | null {
@@ -52,34 +59,68 @@ function imageUrlOf(layer: HTMLElement): string | null {
     return m ? (m[1] ?? null) : null;
 }
 
-/** 图片缓存：同一 URL 只解码一次；onload 后置 dirty 触发重绘 */
-function loadImage(url: string): HTMLImageElement {
+/** 图片缓存：同一 URL 解码一次且在后台线程完成（createImageBitmap），并按当前
+ * 视口的 cover 目标尺寸预缩放——把大图解码/缩放/上传的开销全部移出主线程，
+ * drawImage 退化为 1:1 拷贝（切换壁纸卡顿的主因就是原图整幅上传+每帧缩放）。
+ * 解码完成作废快照触发重绘。超上限时关闭最旧位图释放显存/内存。 */
+function loadImage(url: string): ImgEntry {
     const hit = imgCache.get(url);
     if (hit) return hit;
+    const entry: ImgEntry = { bitmap: null, ready: false };
+    imgCache.set(url, entry);
     const img = new Image();
-    let done = false;
     img.onload = () => {
-        if (!done) {
-            done = true;
-            lastSnapshot = ''; // 解码完成，下一帧强制重绘
+        // cover 目标尺寸：铺满当前源画布所需的缩放结果（DPR 已含在源画布尺寸里）
+        const [cw, ch] = sourceSize();
+        const iw = img.naturalWidth || cw;
+        const ih = img.naturalHeight || ch;
+        const k = Math.max(cw / iw, ch / ih);
+        const rw = Math.min(4096, Math.max(1, Math.round(iw * k)));
+        const rh = Math.min(4096, Math.max(1, Math.round(ih * k)));
+        const opts: ImageBitmapOptions | undefined =
+            rw < iw || rh < ih
+                ? { resizeWidth: rw, resizeHeight: rh, resizeQuality: 'medium' }
+                : undefined;
+        if (typeof createImageBitmap === 'function') {
+            createImageBitmap(img, opts)
+                .then((bm) => {
+                    entry.bitmap = bm;
+                    entry.ready = true;
+                    if (imgCache.size > IMG_CACHE_MAX) {
+                        for (const [k2, v] of imgCache) {
+                            if (v === entry) continue;
+                            v.bitmap?.close();
+                            imgCache.delete(k2);
+                            break; // 每次只淘汰一张
+                        }
+                    }
+                    lastSnapshot = ''; // 解码完成，下一轮强制重绘
+                })
+                .catch(() => {
+                    entry.ready = true; // 退回主线程同步解码路径（drawImage 直接用 img）
+                    entry.bitmap = null;
+                    lastSnapshot = '';
+                });
+        } else {
+            entry.ready = true;
+            lastSnapshot = '';
         }
     };
     img.src = url;
-    imgCache.set(url, img);
-    return img;
+    return entry;
 }
 
 /** CSS background-size/position → drawImage 参数（cover/stretch/contain/百分比/center） */
 function drawFit(
     ctx: CanvasRenderingContext2D,
-    img: HTMLImageElement,
+    src: CanvasImageSource,
+    iw: number,
+    ih: number,
     w: number,
     h: number,
     size: string,
     position: string
 ): void {
-    const iw = img.naturalWidth || 1;
-    const ih = img.naturalHeight || 1;
     let dw = w;
     let dh = h;
     if (size === 'cover') {
@@ -119,7 +160,7 @@ function drawFit(
     const yPart: string | undefined = posParts.length > 1 ? posParts[1] : undefined;
     const yNum = yPart !== undefined ? parseFloat(yPart) : NaN;
     const posY = isFinite(yNum) ? (yPart !== undefined && yPart.endsWith('%') ? (h - dh) * (yNum / 100) : yNum) : (h - dh) / 2;
-    ctx.drawImage(img, posX, posY, dw, dh);
+    ctx.drawImage(src, posX, posY, dw, dh);
 }
 
 /** 把当前背景合成状态画进离屏源画布（双层透明度 + 容器底色 + Fit 模式模糊背板）。
@@ -142,8 +183,9 @@ function composite(): void {
         if (!(alpha > 0.01)) continue;
         const url = imageUrlOf(layer);
         if (!url) continue;
-        const img = loadImage(url);
-        if (!img.complete || !img.naturalWidth) continue;
+        const entry = loadImage(url);
+        // 只等离线程解码结果：drawImage 直接画未解码的 img 会同步解码（切换卡顿来源）
+        if (!entry.ready || !entry.bitmap) continue;
         ctx.globalAlpha = alpha;
         // Fit 模式的模糊背板：容器有底色且主层为 contain 时，先画 cover 模糊层近似
         if (cs.backgroundSize === 'contain' && container.style.backgroundColor) {
@@ -160,7 +202,7 @@ function composite(): void {
                     const saved = bctx.filter;
                     try {
                         bctx.filter = 'blur(24px)';
-                        drawFit(bctx, img, w, h, 'cover', 'center');
+                        drawFit(bctx, entry.bitmap, entry.bitmap.width, entry.bitmap.height, w, h, 'cover', 'center');
                     } finally {
                         bctx.filter = saved;
                     }
@@ -170,7 +212,7 @@ function composite(): void {
             }
             if (cache) ctx.drawImage(cache.canvas, 0, 0);
         }
-        drawFit(ctx, img, w, h, cs.backgroundSize, cs.backgroundPosition);
+        drawFit(ctx, entry.bitmap, entry.bitmap.width, entry.bitmap.height, w, h, cs.backgroundSize, cs.backgroundPosition);
         drew = true;
     }
     ctx.globalAlpha = 1;
@@ -238,25 +280,29 @@ function mirror(): void {
     const cs2 = getComputedStyle(l2);
     const container = backgroundLayers.container;
     ensureSource(); // composite 的前置条件（源画布不存在时 composite 是 no-op）
-    const snapshot = [
-        cs1.backgroundImage,
-        cs1.opacity,
-        cs1.backgroundSize,
-        cs1.backgroundPosition,
-        cs2.backgroundImage,
-        cs2.opacity,
-        cs2.backgroundSize,
-        cs2.backgroundPosition,
-        container.style.backgroundColor,
-        String(window.innerWidth),
-        String(window.innerHeight),
-        String(window.devicePixelRatio),
-    ].join('|');
-    if (snapshot !== lastSnapshot) {
-        lastSnapshot = snapshot;
-        needComposite = true; // 节流：过渡动画期间快照逐帧变化，重绘按固定间隔执行
-    }
     const now = performance.now();
+    // 快照采样节流（getComputedStyle 非免费；100ms 采样率远超合成/上传的 120ms 节流即可）
+    if (now - lastProbeAt >= 100) {
+        lastProbeAt = now;
+        const snapshot = [
+            cs1.backgroundImage,
+            cs1.opacity,
+            cs1.backgroundSize,
+            cs1.backgroundPosition,
+            cs2.backgroundImage,
+            cs2.opacity,
+            cs2.backgroundSize,
+            cs2.backgroundPosition,
+            container.style.backgroundColor,
+            String(window.innerWidth),
+            String(window.innerHeight),
+            String(window.devicePixelRatio),
+        ].join('|');
+        if (snapshot !== lastSnapshot) {
+            lastSnapshot = snapshot;
+            needComposite = true; // 节流：过渡动画期间快照逐帧变化，重绘按固定间隔执行
+        }
+    }
     if (needComposite && now - lastCompositeAt >= 120) {
         needComposite = false;
         lastCompositeAt = now;

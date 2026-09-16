@@ -40,6 +40,10 @@ let source: HTMLCanvasElement | null = null;
 let lastSnapshot = '';
 let lastActivateAt = 0;
 let contentDrawn = false; // 最近一次合成是否真的画到了图像（防黑屏：无内容不激活层）
+let contentDirty = false; // 合成后待上传的新内容（静态背景跳帧，有变化才 tick）
+let needComposite = false; // 快照已变、等节流窗口的重绘请求
+let lastCompositeAt = 0;
+let blurCache: { url: string; w: number; h: number; canvas: HTMLCanvasElement } | null = null;
 const imgCache = new Map<string, HTMLImageElement>();
 
 /** 从 background-image 样式解析 url（transition 写入格式 url('...')） */
@@ -118,7 +122,8 @@ function drawFit(
     ctx.drawImage(img, posX, posY, dw, dh);
 }
 
-/** 把当前背景合成状态画进离屏源画布（双层透明度 + 容器底色 + Fit 模式模糊背板） */
+/** 把当前背景合成状态画进离屏源画布（双层透明度 + 容器底色 + Fit 模式模糊背板）。
+ * blur(24px) 全屏是纯 CPU 大开销（切壁纸卡死的主因），按 URL+尺寸缓存到独立画布。 */
 function composite(): void {
     if (!source) return;
     const ctx = source.getContext('2d');
@@ -142,13 +147,28 @@ function composite(): void {
         ctx.globalAlpha = alpha;
         // Fit 模式的模糊背板：容器有底色且主层为 contain 时，先画 cover 模糊层近似
         if (cs.backgroundSize === 'contain' && container.style.backgroundColor) {
-            const saved = ctx.filter;
-            try {
-                ctx.filter = 'blur(24px)';
-                drawFit(ctx, img, w, h, 'cover', 'center');
-            } finally {
-                ctx.filter = saved;
+            let cache =
+                blurCache && blurCache.url === url && blurCache.w === w && blurCache.h === h
+                    ? blurCache
+                    : null;
+            if (!cache) {
+                const bc = document.createElement('canvas');
+                bc.width = w;
+                bc.height = h;
+                const bctx = bc.getContext('2d');
+                if (bctx) {
+                    const saved = bctx.filter;
+                    try {
+                        bctx.filter = 'blur(24px)';
+                        drawFit(bctx, img, w, h, 'cover', 'center');
+                    } finally {
+                        bctx.filter = saved;
+                    }
+                    blurCache = { url, w, h, canvas: bc };
+                    cache = blurCache;
+                }
             }
+            if (cache) ctx.drawImage(cache.canvas, 0, 0);
         }
         drawFit(ctx, img, w, h, cs.backgroundSize, cs.backgroundPosition);
         drew = true;
@@ -234,7 +254,14 @@ function mirror(): void {
     ].join('|');
     if (snapshot !== lastSnapshot) {
         lastSnapshot = snapshot;
+        needComposite = true; // 节流：过渡动画期间快照逐帧变化，重绘按固定间隔执行
+    }
+    const now = performance.now();
+    if (needComposite && now - lastCompositeAt >= 120) {
+        needComposite = false;
+        lastCompositeAt = now;
         composite();
+        if (contentDrawn) contentDirty = true;
     }
     // 无内容（图片未解码/无背景）时不激活/不喂帧——避免不透明黑层盖住整个壁纸
     if (!contentDrawn) {
@@ -243,14 +270,19 @@ function mirror(): void {
     }
     if (!isHDRCanvasActive(KEY)) {
         // 重试节流 1s（ensure 内部有探测缓存，代价可控）
-        const now = performance.now();
         if (now - lastActivateAt > 1000) {
             lastActivateAt = now;
-            void activate();
+            void activate().then((ok) => {
+                if (ok) contentDirty = true; // 激活后强制首帧上传（纹理刚建，内容还没拷过）
+            });
         }
         return;
     }
-    tickHDRCanvas(KEY);
+    // 静态背景跳帧：只在合成出新内容（或参数变化，tick 内部检测）时上传+渲染
+    if (contentDirty) {
+        contentDirty = false;
+        tickHDRCanvas(KEY);
+    }
 }
 
 /** 循环调度：前台 rAF；同时挂 setTimeout 兜底——非活动标签页/隐藏页的 rAF 会被

@@ -139,6 +139,8 @@ interface Layer {
     noStyleSync: boolean;
     /** 显示画布的自定义挂载（重试/重开 HDR 时需原样重放） */
     placement?: HDRCanvasPlacement;
+    /** 上次写入的 uniform 快照（静态源跳帧后，参数变化仍能触发一次重渲） */
+    lastUniform: Float32Array | null;
 }
 
 /**
@@ -331,6 +333,7 @@ export async function ensureHDRCanvas(
             lastCssText: '',
             noStyleSync: placement?.skipStyleSync === true,
             placement,
+            lastUniform: null,
         };
         layers.set(key, layer);
         if (!layer.noStyleSync) syncStyle(layer);
@@ -359,14 +362,27 @@ export async function ensureHDRCanvas(
     }
 }
 
-/** 单层每帧同步 + 拷贝 + 渲染（未激活/源不可达时 no-op） */
-export function tickHDRCanvas(key: string): void {
+/**
+ * 单层每帧同步 + 拷贝 + 渲染（未激活/源不可达时 no-op）。
+ * dirty=false 时跳过纹理拷贝与渲染提交——静态源（如背景图）无需每帧重传，
+ * WebGPU 画布保留上一帧内容；有变化的帧再传 true。
+ */
+export function tickHDRCanvas(key: string, dirty = true): void {
     const layer = layers.get(key);
     if (!layer || !device) return;
     const src = layer.source;
-    // 离屏源（noStyleSync）不需要连接 DOM——tick 的同款豁免见下方
+    // 离屏源（noStyleSync）不需要连接 DOM——跳帧的前置计算在下方 paramsChanged 之后
     if (!src.isConnected && !layer.noStyleSync) return;
     if (src.width === 0 || src.height === 0) return;
+
+    // 静态源跳帧后，增益参数变化（强度/算法选项）仍需触发一次重渲
+    const nextUniform = uniformArray(src.width, src.height);
+    const prev = layer.lastUniform;
+    const paramsChanged =
+        !prev || prev.length !== nextUniform.length ||
+        nextUniform.some((v, i) => prev[i] !== v);
+    if (!dirty && !paramsChanged) return;
+    layer.lastUniform = nextUniform;
 
     // 源样式/宿主变化（天气面板模式切换会改 cssText 并移动宿主）；
     // 离屏源（noStyleSync）的显示画布由 placement 自行挂载，跳过这些同步
@@ -384,8 +400,8 @@ export function tickHDRCanvas(key: string): void {
         recreateTexture(layer, src.width, src.height);
         configureLayer(layer);
     } else {
-        // 增益参数每帧同步（用户改 HDR 强度/算法选项立即生效，不必等重建纹理）
-        device.queue.writeBuffer(layer.uniformBuffer, 0, uniformArray(layer.texWidth, layer.texHeight));
+        // 增益参数同步（上面 paramsChanged 已判定需要时才会走到这里）
+        device.queue.writeBuffer(layer.uniformBuffer, 0, nextUniform);
     }
     try {
         device.queue.copyExternalImageToTexture(

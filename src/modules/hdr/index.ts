@@ -15,12 +15,18 @@
 import { useConfigStore } from '@/stores/config';
 import { debugLogger } from '@/utils/logger';
 
+import { resetWebGPUHDRProbe } from './canvas';
 import {
     hdrIntensityToMultiplier,
     removeAllHDRCanvasLayers,
     retryHDRCanvasLayers,
 } from './canvasHDR';
-import { detectHDRSupport, setHDRForceDetected, watchHDRSupport } from './detect';
+import {
+    detectHDRSupport,
+    detectHDRSupportRaw,
+    setHDRForceDetected,
+    watchHDRSupport,
+} from './detect';
 import { applyHDREffect, removeHDREffect } from './dom';
 import { HDR_PROBE_PNG_BASE64 } from './probe';
 
@@ -68,6 +74,8 @@ const probeHosts = new WeakSet<HTMLElement>();
 let initialized = false;
 /** 调试器强制视为支持（忽略 detect 结果；SDR 环境下超范围值只会被钳制到白，无害） */
 let forceSupported = false;
+/** 上次同步的 hdr_enabled（关闭→开启时作废 WebGPU 探测的负结果缓存） */
+let lastEnabled: boolean | null = null;
 
 function createProbe(pinned = false): HTMLImageElement {
     const img = document.createElement('img');
@@ -137,6 +145,10 @@ export function syncHDREffect(): void {
         // pinia 未就绪（极端时序）→ 按关闭处理，首帧属性推送会再触发
     }
 
+    // 关闭 → 开启：作废 WebGPU 探测的负结果缓存（首次探测可能早于 GPU 就绪，
+    // 永久缓存会让显示层永远停在 pending = 「HDR 无法初始化」）
+    if (enabled && lastEnabled === false) resetWebGPUHDRProbe();
+    lastEnabled = enabled;
     const active = enabled && (forceSupported || detectHDRSupport());
     document.body.classList.toggle('hdr-active', active);
     document.body.classList.toggle('hdr-compat', compat);
@@ -164,6 +176,13 @@ export function initHDR(): void {
     // 生效的，探针必须与内容同层（见 HDR_PROBE_HOST_SELECTORS 注释）。
     ensureProbe();
     watchHDRSupport(() => syncHDREffect());
+    // 页面重新可见时重探 WebGPU（WE 从其他全屏应用回来、合成器才就绪的情形）
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+            resetWebGPUHDRProbe();
+            retryHDRCanvasLayers();
+        }
+    });
     syncHDREffect();
     // 组件（#clock 等）晚于本模块挂载，挂载后再补一次探针并重同步
     const raf =
@@ -258,7 +277,7 @@ function probeStatus(): { injected: boolean; hosts: number; ready: boolean } {
 
 /** 采集 HDR 运行状态（调试器面板展示用） */
 export function getHDRDebugState(): HDRStateInfo {
-    const detected = detectHDRSupport();
+    const detected = detectHDRSupportRaw(); // 「真实检测」不含调试器强制覆盖
     let enabled = false;
     let intensity = DEFAULT_INTENSITY;
     let compat = false;

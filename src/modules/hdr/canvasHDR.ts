@@ -296,26 +296,34 @@ export async function ensureHDRCanvas(
     const existing = layers.get(key);
     if (existing) return true;
     pending.set(key, { source, placement });
-    const config = useConfigStore();
-    if (config.hdr_enabled !== true || !detectHDRSupport()) {
-        devLog(`${key}: gate hdr_enabled=${config.hdr_enabled} detect=${detectHDRSupport()}`);
-        return false;
-    }
-    if (!(await detectWebGPUHDRSupport())) {
-        devLog(`${key}: gate WebGPU 探测未通过`);
-        return false;
-    }
-    // 离屏源（skipStyleSync）不要求连接 DOM——它只是像素供给方，显示画布由 placement 挂载
-    const needsAttach = placement?.skipStyleSync !== true;
-    if ((needsAttach && !source.isConnected) || source.width === 0 || source.height === 0) {
-        devLog(`${key}: gate source attached=${source.isConnected} ${source.width}x${source.height}`);
-        return false;
-    }
-    if (!(await ensureShared())) {
-        devLog(`${key}: device/pipeline 初始化失败`);
-        return false;
-    }
+    // 全程包在 try 内：任何一步（含 store 读取、设备/管线创建）抛错都不得向调用方
+    // reject——调用方多为「每轮调用 + void」的循环，未处理 rejection 会打断其重试
     try {
+        const config = useConfigStore();
+        if (config.hdr_enabled !== true || !detectHDRSupport()) {
+            devLog(`${key}: gate hdr_enabled=${config.hdr_enabled} detect=${detectHDRSupport()}`);
+            return false;
+        }
+        if (!(await detectWebGPUHDRSupport())) {
+            devLog(`${key}: gate WebGPU 探测未通过`);
+            return false;
+        }
+        // await 期间可能已有并发调用（pending 重试与调用方重试可能同时在飞）完成
+        // 激活 → 复查：否则会挂出第二块画布，layers.set 覆盖后旧的成为孤儿 DOM 节点
+        if (layers.get(key)) return true;
+        // 离屏源（skipStyleSync）不要求连接 DOM——它只是像素供给方，显示画布由 placement 挂载
+        const needsAttach = placement?.skipStyleSync !== true;
+        if ((needsAttach && !source.isConnected) || source.width === 0 || source.height === 0) {
+            devLog(
+                `${key}: gate source attached=${source.isConnected} ${source.width}x${source.height}`
+            );
+            return false;
+        }
+        if (!(await ensureShared())) {
+            devLog(`${key}: device/pipeline 初始化失败`);
+            return false;
+        }
+        if (layers.get(key)) return true;
         const canvas = document.createElement('canvas');
         canvas.id = `hdr-${key}`;
         canvas.setAttribute('aria-hidden', 'true');

@@ -17,6 +17,16 @@ export function setHDRForceDetected(force: boolean): void {
 /** 当前环境是否支持 HDR 输出（每次调用实时探测，代价是一次 matchMedia 查询） */
 export function detectHDRSupport(): boolean {
     if (forceDetected) return true;
+    return matchHDRSupport();
+}
+
+/** 原始检测结果（忽略调试器强制覆盖）。调试器要同时展示「真实检测」与
+ * 「强制视为支持」两项，detectHDRSupport 已把强制覆盖算进去，故单列一条。 */
+export function detectHDRSupportRaw(): boolean {
+    return matchHDRSupport();
+}
+
+function matchHDRSupport(): boolean {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
         return false;
     }

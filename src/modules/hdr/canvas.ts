@@ -129,14 +129,36 @@ function gpu(): GPULike | null {
     return (navigator as unknown as { gpu?: GPULike }).gpu ?? null;
 }
 
-/** WebGPU rgba16float + extended toneMapping 探测（结果缓存） */
-export function detectWebGPUHDRSupport(): Promise<boolean> {
-    if (!probe) {
-        probe = probeWebGPUHDR().catch(() => false);
-    }
-    return probe;
-}
+/** 负结果缓存时长（ms）：首次探测可能早于 GPU/合成器就绪，永久缓存负结果会让
+ * HDR 显示层永远停在 pending——即「HDR 无法初始化」。正结果永久有效。 */
+const PROBE_NEGATIVE_TTL = 5000;
 let probe: Promise<boolean> | null = null;
+let probeResult = false;
+let probeAt = 0;
+
+/** WebGPU rgba16float + extended toneMapping 探测（正结果永久缓存；负结果带 TTL） */
+export function detectWebGPUHDRSupport(): Promise<boolean> {
+    if (probe && (probeResult || performance.now() - probeAt < PROBE_NEGATIVE_TTL)) {
+        return probe;
+    }
+    const next = probeWebGPUHDR()
+        .catch(() => false)
+        .then((ok: boolean) => {
+            probeResult = ok;
+            probeAt = performance.now();
+            return ok;
+        });
+    probe = next;
+    return next;
+}
+
+/** 清掉负结果缓存（HDR 开关切换 / 页面重新可见时调用），下次调用重新探测。
+ * 正结果不受影响——探测通过就是通过。 */
+export function resetWebGPUHDRProbe(): void {
+    if (probeResult) return;
+    probe = null;
+    probeAt = 0;
+}
 
 async function probeWebGPUHDR(): Promise<boolean> {
     const nav = gpu();

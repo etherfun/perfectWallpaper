@@ -7,6 +7,7 @@ import { useRuntimeStore } from '@/stores/runtime';
 
 import { elements } from '../../utils/elementManager';
 import { debugLogger } from '../../utils/logger';
+import { getStableUrl } from '../slide/imageApi';
 import { backgroundLayers } from '../slide/types';
 
 function cfg() {
@@ -227,7 +228,9 @@ export function background2canvas(src?: string | null, videoORimages?: boolean):
 
         let resolvedSrc: string | null = null;
         if (backgroundRGB && !isVideoMode) {
-            resolvedSrc = rt().photo.currentImg;
+            // 优先读「稳定显示」的那份（transition.ts 过渡完成后写入；远程图转存后
+            // 是 blob URL）——避免对防直链的原始地址再次请求（可能 403 或换一张图）
+            resolvedSrc = getStableUrl() ?? rt().photo.currentImg;
             if (
                 backgroundLayers.isTransitioning &&
                 globalCachedSrc &&

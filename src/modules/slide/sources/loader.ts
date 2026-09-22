@@ -12,20 +12,27 @@ import { useRuntimeStore } from '@/stores/runtime';
 
 import { debugLogger } from '../../../utils/logger';
 import { background2canvas } from '../../rgb-effect/RGB';
+import { toStableImageUrl } from '../imageStore';
 import { transitionBackground } from '../transition';
 
 const runtimeStore = useRuntimeStore();
 
-export function onImageLoad(url: string): void {
-    // 同步当前图片到 store（兜底，与 transition.ts 冗余但安全）
+export async function onImageLoad(url: string): Promise<void> {
+    // 先转存为页内 blob URL（blob: 同源、字节常驻内存）：背景 / 背景 HDR 镜像 /
+    // RGB 都读这一份，不再对防直链的原始地址发起二次请求——那种地址二次请求可能
+    // 403 或直接换一张图。转存失败（跨域无 CORS 等）原样返回，行为同现状。
+    const display = await toStableImageUrl(url);
+
+    // 同步当前图片到 store（兜底，与 transition.ts 冗余但安全）；
+    // 这里保持原始 URL——本地播放列表把它当游标用（nextImage 的 indexOf）
     runtimeStore.photo.currentImg = url;
 
-    transitionBackground(url);
+    transitionBackground(display);
     const store = useConfigStore();
     if (store.rgb_show) {
         runtimeStore.photo.nextphoto = true;
         setTimeout(() => {
-            background2canvas(url, false);
+            background2canvas(display, false);
             runtimeStore.photo.nextphoto = false;
         }, 100);
     }

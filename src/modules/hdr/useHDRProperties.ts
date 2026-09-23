@@ -24,7 +24,8 @@ export function useHDRProperties(properties: WallpaperProperties, FirstLoad: boo
         properties.hdr_area_cap !== undefined ||
         properties.hdr_desat !== undefined ||
         properties.hdr_shoulder !== undefined ||
-        properties.hdr_knee !== undefined;
+        properties.hdr_knee !== undefined ||
+        properties.hdr_auto_knee !== undefined;
     if (!hasHDRKeys) return;
 
     const store = useConfigStore();
@@ -41,8 +42,7 @@ export function useHDRProperties(properties: WallpaperProperties, FirstLoad: boo
     }
     if (properties.hdr_gain_mode !== undefined) {
         // combo 推 string；非法值回退 gain_map（v3 增益图）
-        patch.hdr_gain_mode =
-            properties.hdr_gain_mode.value === 'uniform' ? 'uniform' : 'gain_map';
+        patch.hdr_gain_mode = properties.hdr_gain_mode.value === 'uniform' ? 'uniform' : 'gain_map';
     }
     if (properties.hdr_area_cap !== undefined) {
         patch.hdr_area_cap = properties.hdr_area_cap.value === true;
@@ -61,6 +61,9 @@ export function useHDRProperties(properties: WallpaperProperties, FirstLoad: boo
         if (typeof v === 'number' && Number.isFinite(v)) {
             patch.hdr_knee = Math.min(95, Math.max(50, v));
         }
+    }
+    if (properties.hdr_auto_knee !== undefined) {
+        patch.hdr_auto_knee = properties.hdr_auto_knee.value === true;
     }
     if (Object.keys(patch).length > 0) store.$patch(patch);
 

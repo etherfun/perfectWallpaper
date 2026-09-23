@@ -31,6 +31,7 @@ import {
     ensureHDRCanvas,
     isHDRCanvasActive,
     removeHDRCanvas,
+    setHDRCanvasKneeOverride,
     tickHDRCanvas,
 } from '@/modules/hdr/canvasHDR';
 
@@ -67,6 +68,12 @@ const URL_MEMO_MAX = 32;
 /** 模糊背板降采样倍数：blur 半径同比缩小，CPU 与内存约省 n² 倍 */
 const BLUR_DOWNSCALE = 4;
 const BLUR_RADIUS = 24;
+/** 自适应膝点采样宽度（px）与采样间隔（ms）；P98 与膝点的偏移 */
+const KNEE_SAMPLE_WIDTH = 128;
+const KNEE_SAMPLE_INTERVAL = 1000;
+const KNEE_P98_OFFSET = 0.12;
+const KNEE_MIN = 0.5;
+const KNEE_MAX = 0.8;
 
 type ImgState = 'loading' | 'ready' | 'error';
 /** 合成结果：ok = 有内容可喂；none = 无内容（解码中/无背景）；polluted = 遇到
@@ -105,10 +112,13 @@ let lastCompositeAt = 0;
 let lastProbeAt = 0; // 快照（getComputedStyle）采样节流
 let lastParams = ''; // HDR 参数签名（静态背景下拖滑条也要重渲一次）
 let paceUntil = 0; // 逐帧保持到此刻（过渡期）
+let lastKneeSampleAt = -Infinity;
+let appliedKneeOverride: number | null = null;
+let kneeSampler: HTMLCanvasElement | null = null;
 let observer: MutationObserver | null = null;
 let observedLayer: HTMLElement | null = null;
 let statsExposed = false;
-const stats = { ticks: 0, composites: 0, uploads: 0, skip: '' };
+const stats = { ticks: 0, composites: 0, uploads: 0, skip: '', autoKnee: null as number | null };
 
 /** 从 background-image 样式解析 url（transition 写入格式 url('...')） */
 function imageUrlOf(layer: HTMLElement): string | null {
@@ -270,6 +280,12 @@ function loadImage(url: string): ImgEntry {
     };
     img.src = url;
     return entry;
+}
+
+/** 预热图片缓存：onImageLoad 转存完成后立刻调用，把解码提前到过渡开始前——
+ * 背景切换时增益层首帧即可出图（url 为转存后的显示地址）。 */
+export function prewarmBackgroundImage(url: string): void {
+    loadImage(url);
 }
 
 /** CSS background-size/position → drawImage 参数（cover/stretch/contain/百分比/center） */
@@ -436,6 +452,47 @@ function composite(): CompositeResult {
     return contentDrawn ? 'ok' : 'none';
 }
 
+/** P98（合成结果 max 通道线性亮度的 98 分位）→ 增益膝点。
+ * 有界 [0.5, 0.8]：亮图不低于 0.8（维持 v3 的高光克制），暗图最多降到 0.5
+ * （dev 实测膝点 0.5 才能让普通照片产生可见增益，见 0.02% → 2.4% 的扫描数据）。 */
+export function kneeFromP98(p98: number): number {
+    if (!Number.isFinite(p98)) return KNEE_MAX;
+    return Math.min(KNEE_MAX, Math.max(KNEE_MIN, p98 - KNEE_P98_OFFSET));
+}
+
+/** 采样合成结果的自适应膝点（128px 降采样读回；源不可读时返回 null） */
+function sampleKnee(): number | null {
+    if (!source || source.width < 8) return null;
+    if (!kneeSampler) kneeSampler = document.createElement('canvas');
+    const w = KNEE_SAMPLE_WIDTH;
+    const h = Math.max(2, Math.round((w * source.height) / source.width));
+    if (kneeSampler.width !== w || kneeSampler.height !== h) {
+        kneeSampler.width = w;
+        kneeSampler.height = h;
+    }
+    const ctx = kneeSampler.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+    try {
+        ctx.drawImage(source, 0, 0, w, h);
+        const data = ctx.getImageData(0, 0, w, h).data;
+        const maxes: number[] = [];
+        for (let i = 0; i < data.length; i += 4) {
+            let m = 0;
+            for (let k = 0; k < 3; k++) {
+                const e = (data[i + k] ?? 255) / 255;
+                const l = e <= 0.04045 ? e / 12.92 : Math.pow((e + 0.055) / 1.055, 2.4);
+                if (l > m) m = l;
+            }
+            maxes.push(m);
+        }
+        maxes.sort((a, b) => a - b);
+        const p98 = maxes[Math.min(maxes.length - 1, Math.floor(0.98 * maxes.length))] ?? 0;
+        return kneeFromP98(p98);
+    } catch {
+        return null; // 画布不可读（污染）——自适应跳过
+    }
+}
+
 /** 源画布惰性创建 + 视口定尺寸（composite 的前置条件；尺寸变化时作废快照强制重绘） */
 function ensureSource(): HTMLCanvasElement {
     if (!source) source = document.createElement('canvas');
@@ -478,6 +535,7 @@ function paramsSig(): string {
             config.hdr_desat,
             config.hdr_shoulder,
             config.hdr_knee,
+            config.hdr_auto_knee,
         ].join(',');
     } catch {
         return '';
@@ -524,10 +582,14 @@ function mirror(): number {
     stats.ticks++;
     let mode: number;
     let hdrOn: boolean;
+    let autoKnee: boolean;
+    let gainMapMode: boolean;
     try {
         const config = useConfigStore();
         mode = Number(config.wallpaper_mode ?? 1);
         hdrOn = config.hdr_enabled === true;
+        autoKnee = config.hdr_auto_knee !== false;
+        gainMapMode = config.hdr_gain_mode !== 'uniform';
     } catch {
         return IDLE_DELAY; // pinia 未就绪
     }
@@ -549,6 +611,7 @@ function mirror(): number {
     if (params !== lastParams) {
         lastParams = params;
         contentDirty = true;
+        needComposite = true; // 自适应膝点等参数需要重采样合成结果，别等下一次快照变化
     }
     // 快照采样节流（getComputedStyle 非免费，之前每帧两次纯属浪费）
     if (now - lastProbeAt >= PROBE_INTERVAL) {
@@ -593,6 +656,22 @@ function mirror(): number {
             lastProbeAt = 0; // 立刻重新采样
             paceUntil = now + 150; // 保持逐帧，把干净画布补上
         }
+        // 自适应膝点：按合成结果采样（限频 1s），覆盖随本帧的 tick 生效
+        if (result === 'ok' && autoKnee && now - lastKneeSampleAt >= KNEE_SAMPLE_INTERVAL) {
+            lastKneeSampleAt = now;
+            const knee = sampleKnee();
+            if (knee !== null && knee !== appliedKneeOverride) {
+                appliedKneeOverride = knee;
+                stats.autoKnee = knee;
+                setHDRCanvasKneeOverride(KEY, knee);
+            }
+        }
+    }
+    // 关闭自适应（或切到均匀倍率）时清除覆盖，回落到手动膝点
+    if (appliedKneeOverride !== null && (!autoKnee || !gainMapMode)) {
+        appliedKneeOverride = null;
+        stats.autoKnee = null;
+        setHDRCanvasKneeOverride(KEY, null);
     }
     // 无内容（图片解码中/无背景/图片不可读）时不激活、不喂帧——避免不透明黑层盖住壁纸
     if (!contentDrawn) {

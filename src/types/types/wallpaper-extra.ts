@@ -90,4 +90,5 @@ export interface WallpaperPropertiesExtra {
     /** 高光肩部压缩：输出亮度指数收敛于上限，防大面积过曝（仅增益图模式） */
     hdr_shoulder?: { value: boolean };
     hdr_knee?: { value: number };
+    hdr_auto_knee?: { value: boolean };
 }

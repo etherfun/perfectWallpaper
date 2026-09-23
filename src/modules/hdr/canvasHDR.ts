@@ -141,6 +141,8 @@ interface Layer {
     placement?: HDRCanvasPlacement;
     /** 上次写入的 uniform 快照（静态源跳帧后，参数变化仍能触发一次重渲） */
     lastUniform: Float32Array | null;
+    /** 每图自适应膝点覆盖（null = 用 store 的手动膝点；背景层按图片内容计算） */
+    kneeOverride: number | null;
 }
 
 /**
@@ -172,7 +174,12 @@ function currentMultiplier(): number {
  * 增益参数快照（store → shader uniform；任何读取失败回退 v2 均匀倍率语义）
  * 布局与 WGSL struct U 一致：[size.x, size.y, mult, mode, kneeLow, kneeHigh, areaCapOn, desat, shoulderOn, 0, 0, 0]
  */
-function uniformArray(width: number, height: number, bypass = false): Float32Array {
+function uniformArray(
+    width: number,
+    height: number,
+    bypass = false,
+    kneeOverride?: number | null
+): Float32Array {
     if (bypass) {
         // SDR 对照：mode=0（均匀路径）+ mult=1 ⇒ 输出与源逐像素一致。
         // 调试器用它做肉眼 A/B：切开关看画面变不变，区分「管线没输出」与
@@ -198,6 +205,10 @@ function uniformArray(width: number, height: number, bypass = false): Float32Arr
         }
     } catch {
         /* store 不可用时按 v2 均匀倍率渲染 */
+    }
+    if (kneeOverride != null && Number.isFinite(kneeOverride)) {
+        // 每图自适应膝点覆盖（背景层按合成结果采样；手动膝点在此模式下不生效）
+        kneeLow = Math.min(0.95, Math.max(0.5, kneeOverride));
     }
     return new Float32Array([
         width,
@@ -237,6 +248,14 @@ export function setHDRCanvasBypass(key: string, on: boolean): void {
     if (on) bypassKeys.add(key);
     else bypassKeys.delete(key);
     tickHDRCanvas(key);
+}
+
+/** 设置每图自适应膝点覆盖（null = 恢复 store 的手动膝点）。只写状态，由调用方
+ * 的下一次 tick 带上——背景镜像在合成后的同一次 tick 里应用，避免重复上传。 */
+export function setHDRCanvasKneeOverride(key: string, knee: number | null): void {
+    const layer = layers.get(key);
+    if (!layer) return;
+    layer.kneeOverride = knee;
 }
 
 let device: GPUDeviceLike | null = null;
@@ -384,6 +403,7 @@ export async function ensureHDRCanvas(
             noStyleSync: placement?.skipStyleSync === true,
             placement,
             lastUniform: null,
+            kneeOverride: null,
         };
         layers.set(key, layer);
         if (!layer.noStyleSync) syncStyle(layer);
@@ -426,7 +446,12 @@ export function tickHDRCanvas(key: string, dirty = true): void {
     if (src.width === 0 || src.height === 0) return;
 
     // 静态源跳帧后，增益参数变化（强度/算法选项）仍需触发一次重渲
-    const nextUniform = uniformArray(src.width, src.height, bypassKeys.has(key));
+    const nextUniform = uniformArray(
+        src.width,
+        src.height,
+        bypassKeys.has(key),
+        layer.kneeOverride
+    );
     const prev = layer.lastUniform;
     const paramsChanged =
         !prev || prev.length !== nextUniform.length || nextUniform.some((v, i) => prev[i] !== v);

@@ -17,6 +17,7 @@ const hdrCanvas = vi.hoisted(() => ({
     isHDRCanvasActive: vi.fn(() => false),
     removeHDRCanvas: vi.fn(),
     tickHDRCanvas: vi.fn(),
+    setHDRCanvasKneeOverride: vi.fn(),
 }));
 
 const logger = vi.hoisted(() => ({

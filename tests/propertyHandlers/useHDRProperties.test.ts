@@ -91,6 +91,15 @@ describe('useHDRProperties', () => {
         expect(store.hdr_knee).toBe(95); // 非法值不写入
     });
 
+    test('patches hdr_auto_knee as boolean', () => {
+        stubMatchMedia(true);
+        const store = useConfigStore();
+        useHDRProperties({ hdr_auto_knee: { value: false } } as never);
+        expect(store.hdr_auto_knee).toBe(false);
+        useHDRProperties({ hdr_auto_knee: { value: true } } as never);
+        expect(store.hdr_auto_knee).toBe(true);
+    });
+
     test('patches hdr_compat_mode and toggles the compat body class', () => {
         stubMatchMedia(true);
         const store = useConfigStore();

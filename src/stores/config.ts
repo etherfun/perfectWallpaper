@@ -180,6 +180,7 @@ const BUILTIN_DEFAULTS: ConfigStoreState = {
     hdr_desat: 25,
     hdr_shoulder: true,
     hdr_knee: 80,
+    hdr_auto_knee: true,
 
     custom: '',
     customdirectory: '',

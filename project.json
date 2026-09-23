@@ -417,6 +417,7 @@
                 "ui_hdr_desat": "Highlight Desaturation (%)",
                 "ui_hdr_shoulder": "Highlight Shoulder Compression",
                 "ui_hdr_knee": "Gain Knee (%) (lower = more highlights boosted)",
+                "ui_hdr_auto_knee": "Adaptive Knee Per Image (recommended, overrides knee)",
                 "ui_music_MuiscVolume": "Volume",
                 "ui_music_directory": "Music Folder (Playlist)",
                 "ui_music_directory_text": "<small>★ Selecting a folder containing audio files as a playlist—this feature currently has a bug that may cause wallpaper initialization to crash. The cause of the crash is under investigation.</small>",
@@ -993,6 +994,7 @@
                 "ui_hdr_desat": "高光去饱和（%）",
                 "ui_hdr_shoulder": "高光肩部压缩",
                 "ui_hdr_knee": "增益膝点（%，越低参与提亮的高光越多）",
+                "ui_hdr_auto_knee": "每图自适应膝点（推荐，开启时覆盖上面手动膝点）",
                 "ui_music_MuiscVolume": "音量",
                 "ui_music_directory": "音乐文件夹（播放列表）",
                 "ui_music_directory_text": "<small>★ 选择包含音频文件的文件夹作为播放列表, 该功能目前存在Bug可能会导致壁纸初始化加载崩溃, 崩溃原因正在调查中</small>",
@@ -2046,6 +2048,14 @@
                 "text": "ui_hdr_knee",
                 "type": "slider",
                 "value": 80
+            },
+            "hdr_auto_knee": {
+                "condition": "(hdr_enabled.value == true)",
+                "index": 524,
+                "order": 624,
+                "text": "ui_hdr_auto_knee",
+                "type": "bool",
+                "value": true
             },
             "Text_BGM": {
                 "index": 80,

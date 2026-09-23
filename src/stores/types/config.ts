@@ -290,6 +290,8 @@ export interface ConfigStoreState {
     hdr_shoulder?: boolean;
     /** 增益膝点（%，50-95，默认 80；越低参与提亮的高光越多） */
     hdr_knee?: number;
+    /** 每图自适应膝点（默认开：按合成结果 P98 计算并覆盖 hdr_knee） */
+    hdr_auto_knee?: boolean;
 
     // PlayerControl 补强
     color_pickup_method?: number;

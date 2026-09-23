@@ -172,7 +172,13 @@ function currentMultiplier(): number {
  * 增益参数快照（store → shader uniform；任何读取失败回退 v2 均匀倍率语义）
  * 布局与 WGSL struct U 一致：[size.x, size.y, mult, mode, kneeLow, kneeHigh, areaCapOn, desat, shoulderOn, 0, 0, 0]
  */
-function uniformArray(width: number, height: number): Float32Array {
+function uniformArray(width: number, height: number, bypass = false): Float32Array {
+    if (bypass) {
+        // SDR 对照：mode=0（均匀路径）+ mult=1 ⇒ 输出与源逐像素一致。
+        // 调试器用它做肉眼 A/B：切开关看画面变不变，区分「管线没输出」与
+        // 「合成器把 >1 钳回 SDR」。
+        return new Float32Array([width, height, 1, 0, 0.8, 1.0, 0, 0, 0, 0, 0, 0]);
+    }
     let mode = 0;
     let areaCapOn = 0;
     let desat = 0;
@@ -197,6 +203,25 @@ const layers = new Map<string, Layer>();
 
 /** 注册了但尚未激活成功的层（HDR 后开/画布暂不可达等），状态变化时统一重试 */
 const pending = new Map<string, { source: HTMLCanvasElement; placement?: HDRCanvasPlacement }>();
+
+/** 调试器「SDR 对照」中的层：输出与源一致（uniform mode=0 + mult=1） */
+const bypassKeys = new Set<string>();
+
+/** 每层最近一次网关判定/异常原因（调试面板展示；dist 里 devLog 浮层不存在） */
+const gateReasons = new Map<string, string>();
+
+/** 记录并转发到 dev 浮层 */
+function noteGate(key: string, message: string): void {
+    gateReasons.set(key, message);
+    devLog(`${key}: ${message}`);
+}
+
+/** 调试器「SDR 对照」切换：立即重渲一帧（uniform 变化由 paramsChanged 捕获） */
+export function setHDRCanvasBypass(key: string, on: boolean): void {
+    if (on) bypassKeys.add(key);
+    else bypassKeys.delete(key);
+    tickHDRCanvas(key);
+}
 
 let device: GPUDeviceLike | null = null;
 let pipeline: GPUPipelineLike | null = null;
@@ -301,11 +326,11 @@ export async function ensureHDRCanvas(
     try {
         const config = useConfigStore();
         if (config.hdr_enabled !== true || !detectHDRSupport()) {
-            devLog(`${key}: gate hdr_enabled=${config.hdr_enabled} detect=${detectHDRSupport()}`);
+            noteGate(key, `gate hdr_enabled=${config.hdr_enabled} detect=${detectHDRSupport()}`);
             return false;
         }
         if (!(await detectWebGPUHDRSupport())) {
-            devLog(`${key}: gate WebGPU 探测未通过`);
+            noteGate(key, 'gate WebGPU 探测未通过');
             return false;
         }
         // await 期间可能已有并发调用（pending 重试与调用方重试可能同时在飞）完成
@@ -314,13 +339,14 @@ export async function ensureHDRCanvas(
         // 离屏源（skipStyleSync）不要求连接 DOM——它只是像素供给方，显示画布由 placement 挂载
         const needsAttach = placement?.skipStyleSync !== true;
         if ((needsAttach && !source.isConnected) || source.width === 0 || source.height === 0) {
-            devLog(
-                `${key}: gate source attached=${source.isConnected} ${source.width}x${source.height}`
+            noteGate(
+                key,
+                `gate source attached=${source.isConnected} ${source.width}x${source.height}`
             );
             return false;
         }
         if (!(await ensureShared())) {
-            devLog(`${key}: device/pipeline 初始化失败`);
+            noteGate(key, 'device/pipeline 初始化失败');
             return false;
         }
         if (layers.get(key)) return true;
@@ -359,11 +385,11 @@ export async function ensureHDRCanvas(
         // copyExternalImageToTexture 读的是 drawing buffer 不受影响）
         if (!layer.noStyleSync) setSourceHidden(layer, true);
         pending.delete(key);
-        devLog(`${key}: 已激活 ${source.width}x${source.height}`);
+        noteGate(key, `已激活 ${source.width}x${source.height}`);
         debugLogger.info(`[HDR] canvas 显示层已激活: ${key}`);
         return true;
     } catch (e) {
-        devLog(`${key}: 初始化异常 ${e instanceof Error ? e.message : String(e)}`);
+        noteGate(key, `初始化异常 ${e instanceof Error ? e.message : String(e)}`);
         debugLogger.warn(`[HDR] canvas 显示层初始化失败: ${key}`, e);
         destroyLayer(key);
         return false;
@@ -384,7 +410,7 @@ export function tickHDRCanvas(key: string, dirty = true): void {
     if (src.width === 0 || src.height === 0) return;
 
     // 静态源跳帧后，增益参数变化（强度/算法选项）仍需触发一次重渲
-    const nextUniform = uniformArray(src.width, src.height);
+    const nextUniform = uniformArray(src.width, src.height, bypassKeys.has(key));
     const prev = layer.lastUniform;
     const paramsChanged =
         !prev || prev.length !== nextUniform.length ||
@@ -434,6 +460,7 @@ export function tickHDRCanvas(key: string, dirty = true): void {
         pass.end();
         device.queue.submit([encoder.finish()]);
     } catch (e) {
+        noteGate(key, `单帧失败已停用 ${e instanceof Error ? e.message : String(e)}`);
         debugLogger.warn(`[HDR] canvas 显示层单帧失败，停用: ${key}`, e);
         destroyLayer(key);
     }
@@ -491,6 +518,10 @@ export interface HDRCanvasLayerStatus {
     key: string;
     active: boolean;
     sourceSize: string;
+    /** 调试器 SDR 对照中 */
+    bypass: boolean;
+    /** 最近一次网关判定/异常原因（待激活时就是「为什么没激活」） */
+    reason: string;
 }
 
 /** 采集全部层的激活状态 + pending 数（HDR 调试器「canvas HDR 层」行） */
@@ -504,6 +535,8 @@ export function getHDRCanvasLayerStatus(): {
             key,
             active: true,
             sourceSize: `${layer.source.width}x${layer.source.height}`,
+            bypass: bypassKeys.has(key),
+            reason: gateReasons.get(key) ?? '',
         });
     }
     for (const [key, entry] of pending) {
@@ -512,6 +545,8 @@ export function getHDRCanvasLayerStatus(): {
                 key,
                 active: false,
                 sourceSize: `${entry.source.width}x${entry.source.height}`,
+                bypass: bypassKeys.has(key),
+                reason: gateReasons.get(key) ?? '等待激活重试',
             });
         }
     }

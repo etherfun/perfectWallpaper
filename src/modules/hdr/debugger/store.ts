@@ -9,6 +9,7 @@
 import { defineStore } from 'pinia';
 import { computed, reactive, toRefs } from 'vue';
 
+import type { HDRCanvasLayerStatus } from '../canvasHDR';
 import type { HDRDetectionInfo } from '../detect';
 import type { HDRBlockerInfo, HDRTargetInfo } from '../dom';
 import type { HDRStateInfo } from '../index';
@@ -31,6 +32,8 @@ export const useHDRDebuggerStore = defineStore('hdrDebugger', () => {
         targets: [] as HDRTargetInfo[],
         /** 祖先链上的合成阻断属性扫描 */
         blockers: [] as HDRBlockerInfo[],
+        /** canvas HDR 显示层状态（含待激活原因与 SDR 对照标记） */
+        canvasLayers: [] as HDRCanvasLayerStatus[],
         /** 现场排查开关（候选变量逐个试） */
         bisect: [] as HDRBisectView[],
         /** 状态栏临时提示（如"已复制"）；null 时回退派生文案 */

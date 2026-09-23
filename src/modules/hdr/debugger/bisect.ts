@@ -13,8 +13,11 @@
  *
  * 还原用「首次改动前的 inline 快照」而不是链式 undo 闭包：开关之间会重叠
  * （例如「只留 #app-root」也隐藏 video），链式 undo 会互相覆盖，留下还原不净的
- * 中间态。快照方案对任意重叠/任意顺序都成立。
+ * 中间态。快照方案对任意重叠/任意顺序都成立。非样式类开关（如 canvas 层的
+ * SDR 对照）走 REVERT_ACTIONS 显式还原。
  */
+
+import { setHDRCanvasBypass } from '../canvasHDR';
 
 /** 调试器展示用的开关描述 */
 export interface HDRBisectItem {
@@ -24,6 +27,11 @@ export interface HDRBisectItem {
 }
 
 export const HDR_BISECT_ITEMS: HDRBisectItem[] = [
+    {
+        id: 'bg-canvas-sdr',
+        label: '背景 HDR 层切 SDR 对照',
+        hint: '把 bg-image 层的增益强制为 1（输出=源图）。切开关看背景变不变：有变化 ⇒ 管线与合成器都在直出 HDR，效果强弱只是增益参数问题；毫无变化 ⇒ 当前环境的合成器把 >1 钳回了 SDR（canvas HDR 在此环境不可用）',
+    },
     {
         id: 'probe-abs-body',
         label: '探针：body 内绝对定位 32px',
@@ -224,6 +232,7 @@ function moveProbe(host: HTMLElement | null): void {
 }
 
 const ACTIONS: Record<string, () => void> = {
+    'bg-canvas-sdr': () => setHDRCanvasBypass('bg-image', true),
     'probe-abs-body': () => {
         const el = probe();
         if (!el) return;
@@ -354,6 +363,11 @@ const ACTIONS: Record<string, () => void> = {
     },
 };
 
+/** 非 inline 样式类开关的还原动作（inline 快照机制覆盖不到的部分） */
+const REVERT_ACTIONS: Record<string, () => void> = {
+    'bg-canvas-sdr': () => setHDRCanvasBypass('bg-image', false),
+};
+
 /** 当前已应用的开关 id */
 export function appliedBisectIds(): string[] {
     return Array.from(applied);
@@ -390,10 +404,12 @@ export function revertBisect(id: string): void {
     const remain = Array.from(applied);
     restoreSnapshot();
     for (const keep of remain) applyOne(keep);
+    REVERT_ACTIONS[id]?.();
 }
 
 /** 还原全部开关 */
 export function revertAllBisect(): void {
     applied.clear();
     restoreSnapshot();
+    for (const revert of Object.values(REVERT_ACTIONS)) revert();
 }

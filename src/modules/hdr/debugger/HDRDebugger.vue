@@ -468,7 +468,6 @@ import {
     whiteSwatchCssText,
 } from './demo';
 import { getHDRCanvasSupport } from '../canvas';
-import { getHDRCanvasLayerStatus } from '../canvasHDR';
 import { useHDRDebuggerStore } from './store';
 
 const dbg = useHDRDebuggerStore();
@@ -476,19 +475,25 @@ const dbg = useHDRDebuggerStore();
 /** canvas HDR 能力（进程内缓存，首次取值后不再变化） */
 const canvasSupport = getHDRCanvasSupport();
 
-/** canvas HDR 显示层状态摘要（每次快照刷新时重算） */
+/** canvas HDR 显示层状态摘要（读 store 快照，随 1s 自动刷新更新；直接读模块
+ * 状态会被 computed 缓存住、永远停在面板首次渲染时的值） */
 const canvasLayerSummary = computed(() => {
-    const { layers, pendingCount } = getHDRCanvasLayerStatus();
+    const layers = dbg.canvasLayers;
     if (layers.length === 0) {
-        return {
-            active: false,
-            text: pendingCount > 0 ? `未激活（${pendingCount} 层待重试）` : '无注册层',
-        };
+        return { active: false, text: '无注册层（HDR 关闭或无接入方）' };
     }
     const on = layers.filter(l => l.active);
-    const detail = on.map(l => `${l.key}${l.sourceSize}`).join('、');
-    const pend = pendingCount > 0 ? `（另 ${pendingCount} 层待重试）` : '';
-    return { active: on.length > 0, text: `${on.length}/${layers.length} 激活: ${detail}${pend}` };
+    const off = layers.filter(l => !l.active);
+    const detail = on
+        .map(l => `${l.key} ${l.sourceSize}${l.bypass ? '（SDR 对照中）' : ''}`)
+        .join('、');
+    const offText = off.length
+        ? `；待激活: ${off.map(l => `${l.key}（${l.reason || '等待重试'}）`).join('、')}`
+        : '';
+    return {
+        active: on.length > 0,
+        text: `${on.length}/${layers.length} 激活: ${detail}${offText}`,
+    };
 });
 
 /** 激活状态徽章（标题栏） */

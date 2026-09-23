@@ -14,6 +14,7 @@
 import { useConfigStore } from '@/stores/config';
 import { debugLogger } from '@/utils/logger';
 
+import { getHDRCanvasLayerStatus } from '../canvasHDR';
 import { getHDRDetectionInfo } from '../detect';
 import { inspectCompositingBlockers, inspectHDRTargets } from '../dom';
 import {
@@ -46,6 +47,9 @@ export function refreshHDRDebugger(): void {
     state.info = getHDRDebugState();
     state.targets = inspectHDRTargets();
     state.blockers = inspectCompositingBlockers();
+    // canvas 层状态走 store：组件 computed 只依赖响应式数据，直接读模块状态
+    // 会被缓存住、永远停在面板首次渲染时的值
+    state.canvasLayers = getHDRCanvasLayerStatus().layers;
     const applied = new Set(appliedBisectIds());
     state.bisect = HDR_BISECT_ITEMS.map(item => ({ ...item, applied: applied.has(item.id) }));
 }

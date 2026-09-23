@@ -477,6 +477,7 @@ function paramsSig(): string {
             config.hdr_area_cap,
             config.hdr_desat,
             config.hdr_shoulder,
+            config.hdr_knee,
         ].join(',');
     } catch {
         return '';

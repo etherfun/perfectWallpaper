@@ -74,6 +74,23 @@ describe('useHDRProperties', () => {
         expect(min?.style.getPropertyValue('-webkit-text-fill-color')).toBe('transparent');
     });
 
+    test('patches hdr_knee and clamps it into 50-95', () => {
+        stubMatchMedia(true);
+        const store = useConfigStore();
+        useHDRProperties({
+            hdr_enabled: { value: true },
+            hdr_knee: { value: 60 },
+        } as never);
+        expect(store.hdr_knee).toBe(60);
+
+        useHDRProperties({ hdr_knee: { value: 10 } } as never);
+        expect(store.hdr_knee).toBe(50);
+        useHDRProperties({ hdr_knee: { value: 120 } } as never);
+        expect(store.hdr_knee).toBe(95);
+        useHDRProperties({ hdr_knee: { value: Number.NaN } } as never);
+        expect(store.hdr_knee).toBe(95); // 非法值不写入
+    });
+
     test('patches hdr_compat_mode and toggles the compat body class', () => {
         stubMatchMedia(true);
         const store = useConfigStore();

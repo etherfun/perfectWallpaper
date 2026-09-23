@@ -23,7 +23,8 @@ export function useHDRProperties(properties: WallpaperProperties, FirstLoad: boo
         properties.hdr_gain_mode !== undefined ||
         properties.hdr_area_cap !== undefined ||
         properties.hdr_desat !== undefined ||
-        properties.hdr_shoulder !== undefined;
+        properties.hdr_shoulder !== undefined ||
+        properties.hdr_knee !== undefined;
     if (!hasHDRKeys) return;
 
     const store = useConfigStore();
@@ -54,6 +55,12 @@ export function useHDRProperties(properties: WallpaperProperties, FirstLoad: boo
     }
     if (properties.hdr_shoulder !== undefined) {
         patch.hdr_shoulder = properties.hdr_shoulder.value === true;
+    }
+    if (properties.hdr_knee !== undefined) {
+        const v = properties.hdr_knee.value;
+        if (typeof v === 'number' && Number.isFinite(v)) {
+            patch.hdr_knee = Math.min(95, Math.max(50, v));
+        }
     }
     if (Object.keys(patch).length > 0) store.$patch(patch);
 

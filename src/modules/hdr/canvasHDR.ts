@@ -183,6 +183,7 @@ function uniformArray(width: number, height: number, bypass = false): Float32Arr
     let areaCapOn = 0;
     let desat = 0;
     let shoulderOn = 0;
+    let kneeLow = 0.8;
     try {
         const config = useConfigStore();
         mode = config.hdr_gain_mode === 'uniform' ? 0 : 1;
@@ -190,12 +191,27 @@ function uniformArray(width: number, height: number, bypass = false): Float32Arr
         shoulderOn = config.hdr_shoulder === true ? 1 : 0;
         const d = typeof config.hdr_desat === 'number' ? config.hdr_desat : 25;
         desat = Math.min(1, Math.max(0, d / 100));
+        // 膝点（%）：默认 80。越低 → 越多的高光/亮部参与提亮（体感越明显）。
+        // 0.8 在普通照片上只有 ~0.02% 像素产生可见变化（实测扫描），所以开放可调。
+        if (typeof config.hdr_knee === 'number' && Number.isFinite(config.hdr_knee)) {
+            kneeLow = Math.min(0.95, Math.max(0.5, config.hdr_knee / 100));
+        }
     } catch {
         /* store 不可用时按 v2 均匀倍率渲染 */
     }
     return new Float32Array([
-        width, height, currentMultiplier(), mode,
-        0.8, 1.0, areaCapOn, desat, shoulderOn, 0, 0, 0,
+        width,
+        height,
+        currentMultiplier(),
+        mode,
+        kneeLow,
+        Math.min(1, kneeLow + 0.2),
+        areaCapOn,
+        desat,
+        shoulderOn,
+        0,
+        0,
+        0,
     ]);
 }
 
@@ -413,8 +429,7 @@ export function tickHDRCanvas(key: string, dirty = true): void {
     const nextUniform = uniformArray(src.width, src.height, bypassKeys.has(key));
     const prev = layer.lastUniform;
     const paramsChanged =
-        !prev || prev.length !== nextUniform.length ||
-        nextUniform.some((v, i) => prev[i] !== v);
+        !prev || prev.length !== nextUniform.length || nextUniform.some((v, i) => prev[i] !== v);
     if (!dirty && !paramsChanged) return;
     layer.lastUniform = nextUniform;
 

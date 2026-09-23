@@ -288,6 +288,8 @@ export interface ConfigStoreState {
     hdr_desat?: number;
     /** 高光肩部压缩（仅增益图模式） */
     hdr_shoulder?: boolean;
+    /** 增益膝点（%，50-95，默认 80；越低参与提亮的高光越多） */
+    hdr_knee?: number;
 
     // PlayerControl 补强
     color_pickup_method?: number;

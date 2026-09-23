@@ -238,6 +238,8 @@ export interface HDRStateInfo {
     desat: number;
     /** 高光肩部压缩（仅增益图模式生效） */
     shoulder: boolean;
+    /** 增益膝点（%，50-95） */
+    knee: number;
 }
 
 /**
@@ -285,6 +287,7 @@ export function getHDRDebugState(): HDRStateInfo {
     let areaCap = true;
     let desat = 25;
     let shoulder = true;
+    let knee = 80;
     try {
         const store = useConfigStore();
         enabled = store.hdr_enabled === true;
@@ -294,6 +297,7 @@ export function getHDRDebugState(): HDRStateInfo {
         areaCap = store.hdr_area_cap === true;
         if (typeof store.hdr_desat === 'number') desat = store.hdr_desat;
         shoulder = store.hdr_shoulder === true;
+        if (typeof store.hdr_knee === 'number') knee = store.hdr_knee;
     } catch {
         // pinia 未就绪 → 与 syncHDREffect 同样按默认关闭处理
     }
@@ -316,6 +320,7 @@ export function getHDRDebugState(): HDRStateInfo {
         areaCap,
         desat,
         shoulder,
+        knee,
     };
 }
 

@@ -240,6 +240,8 @@
                         <span class="v">{{ dbg.info.shoulder ? '开' : '关' }}</span>
                         <span class="k">去饱和</span>
                         <span class="v">{{ dbg.info.desat }}%</span>
+                        <span class="k">增益膝点</span>
+                        <span class="v">{{ dbg.info.knee }}%</span>
                         <span class="k">canvas HDR 层</span>
                         <span class="v" :class="canvasLayerSummary.active ? 'ok' : ''">
                             {{ canvasLayerSummary.text }}

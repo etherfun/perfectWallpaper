@@ -179,6 +179,7 @@ const BUILTIN_DEFAULTS: ConfigStoreState = {
     hdr_area_cap: true,
     hdr_desat: 25,
     hdr_shoulder: true,
+    hdr_knee: 80,
 
     custom: '',
     customdirectory: '',

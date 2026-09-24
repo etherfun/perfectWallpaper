@@ -1,0 +1,277 @@
+// @vitest-environment jsdom
+/**
+ * Tests for src/modules/slide/renderer.ts — 原生 canvas 背景渲染器。
+ *
+ * 覆盖：
+ * 1. immediate 首图 / 交叉淡化生命周期（挂起解码 → 起过渡 → 推进 → 终态写 stable URL）；
+ * 2. 同图去重、过渡中换图（旧过渡瞬间推到终态）；
+ * 3. HDR 层维持：hdr 开 + 内容可读 → ensure/tick；关 → remove；跨域污染只停 HDR、
+ *    SDR 照常绘制；
+ * 4. tile 原生平铺。
+ *
+ * canvasHDR / store / logger 全部打桩；时钟用可控 performance 桩，rAF 手动泵帧。
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const hdrCanvas = vi.hoisted(() => ({
+    ensureHDRCanvas: vi.fn(async () => true),
+    isHDRCanvasActive: vi.fn(() => false),
+    removeHDRCanvas: vi.fn(),
+    tickHDRCanvas: vi.fn(),
+    setHDRCanvasKneeOverride: vi.fn(),
+}));
+
+const logger = vi.hoisted(() => ({
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    debug: vi.fn(),
+}));
+
+const storeState = vi.hoisted(() => ({
+    wallpaper_mode: 1,
+    hdr_enabled: false,
+    hdr_intensity: 150,
+    hdr_gain_mode: 'gain_map',
+    hdr_area_cap: true,
+    hdr_desat: 25,
+    hdr_shoulder: true,
+    hdr_knee: 80,
+    hdr_auto_knee: true,
+}));
+
+vi.mock('@/modules/hdr/canvasHDR', () => hdrCanvas);
+vi.mock('@/stores/config', () => ({ useConfigStore: () => storeState }));
+vi.mock('@/utils/logger', () => ({ debugLogger: logger }));
+
+let rafQueue: FrameRequestCallback[] = [];
+let ctxStub: Record<string, unknown>;
+let fakeImages: FakeImage[] = [];
+const clock = { now: 10_000 };
+const bitmapStub = { width: 1920, height: 1080, close: vi.fn() };
+
+/** 只记录 src 赋值的 Image 替身：jsdom 不加载图片，onload/onerror 由测试触发 */
+class FakeImage {
+    private currentSrc = '';
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    crossOrigin: string | null = null;
+    naturalWidth = 3840;
+    naturalHeight = 2160;
+    complete = true;
+    decode = vi.fn(async () => undefined);
+
+    constructor() {
+        fakeImages.push(this);
+    }
+
+    get src(): string {
+        return this.currentSrc;
+    }
+
+    set src(value: string) {
+        this.currentSrc = value;
+    }
+}
+
+function drainFrames(): number {
+    const queue = rafQueue;
+    rafQueue = [];
+    for (const cb of queue) cb(clock.now);
+    return queue.length;
+}
+
+/** 泵 n 帧（每帧推进 16ms 模拟 60fps） */
+function pump(n: number, stepMs = 16): void {
+    for (let i = 0; i < n; i++) {
+        clock.now += stepMs;
+        drainFrames();
+    }
+}
+
+/** 触发最近一张 FakeImage 的加载完成并泵帧到稳定 */
+async function loadLastImage(): Promise<void> {
+    const img = fakeImages[fakeImages.length - 1];
+    img?.onload?.();
+    for (let i = 0; i < 6; i++) await Promise.resolve(); // createImageBitmap 微任务链
+    pump(3);
+}
+
+type RendererModule = typeof import('@/modules/slide/renderer');
+let mod: RendererModule | null = null;
+
+/** stable URL 与 renderer 同属一次 resetModules 内的实例，须动态取 */
+async function stableUrl(): Promise<string | null> {
+    const api = await import('@/modules/slide/imageApi');
+    return api.getStableUrl();
+}
+
+beforeEach(async () => {
+    storeState.hdr_enabled = false;
+    hdrCanvas.ensureHDRCanvas.mockImplementation(async () => true);
+    hdrCanvas.isHDRCanvasActive.mockReturnValue(false);
+    rafQueue = [];
+    fakeImages = [];
+    clock.now = 10_000;
+    vi.stubGlobal('performance', { now: () => clock.now } as unknown as typeof performance);
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback): number => {
+        rafQueue.push(cb);
+        return rafQueue.length;
+    });
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    vi.stubGlobal(
+        'createImageBitmap',
+        vi.fn(async () => bitmapStub) as unknown as typeof createImageBitmap
+    );
+    vi.stubGlobal('Image', FakeImage as unknown as typeof Image);
+    ctxStub = {
+        fillRect: vi.fn(),
+        drawImage: vi.fn(),
+        getImageData: vi.fn(() => ({ data: new Uint8ClampedArray([120, 120, 120, 255]) })),
+        globalAlpha: 1,
+        fillStyle: '',
+        filter: 'none',
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((id: string) =>
+        id === '2d' ? (ctxStub as unknown as CanvasRenderingContext2D) : null) as never);
+    document.body.innerHTML = '<div id="background-container"></div>';
+    mod = await import('@/modules/slide/renderer');
+});
+
+afterEach(async () => {
+    mod?.stopBackgroundRenderer();
+    vi.useRealTimers();
+    vi.clearAllMocks();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    vi.resetModules();
+    mod = null;
+});
+
+function drawCalls(): number {
+    return (ctxStub.drawImage as ReturnType<typeof vi.fn>).mock.calls.length;
+}
+
+describe('renderer 首图与过渡生命周期', () => {
+    it('immediate 首图：建 canvas、解码后直接就位、写 stable URL', async () => {
+        mod!.setBackgroundUrl('file:///a.jpg', { immediate: true });
+        await loadLastImage();
+        expect(document.querySelector('#background-canvas')).not.toBeNull();
+        expect(drawCalls()).toBeGreaterThan(0);
+        expect(mod!.isTransitioning()).toBe(false);
+        expect(mod!.getBackgroundImageUrl()).toBe('file:///a.jpg');
+        expect(await stableUrl()).toBe('file:///a.jpg');
+    });
+
+    it('交叉淡化：解码完才起过渡，逐帧推进，结束写 stable URL 并通知监听器', async () => {
+        await mod!.setBackgroundUrl('file:///a.jpg', { immediate: true });
+        await loadLastImage();
+        const seen: string[] = [];
+        mod!.onBackgroundImageChange(url => seen.push(url));
+
+        mod!.setBackgroundUrl('file:///b.jpg');
+        // 未解码：过渡还没开始
+        pump(3);
+        expect(mod!.isTransitioning()).toBe(false);
+        await loadLastImage(); // b.jpg 解码完成 → 自动起过渡
+
+        expect(mod!.isTransitioning()).toBe(true);
+        expect(seen).toContain('file:///b.jpg');
+        const midAlphaCalls = drawCalls();
+        pump(30); // ~480ms
+        expect(drawCalls()).toBeGreaterThan(midAlphaCalls);
+        expect(mod!.isTransitioning()).toBe(true);
+        pump(40); // 越过 1s 过渡
+        expect(mod!.isTransitioning()).toBe(false);
+        expect(await stableUrl()).toBe('file:///b.jpg');
+        expect(mod!.getBackgroundImageUrl()).toBe('file:///b.jpg');
+    });
+
+    it('同图重复请求 no-op', async () => {
+        await mod!.setBackgroundUrl('file:///a.jpg', { immediate: true });
+        await loadLastImage();
+        const before = fakeImages.length;
+        mod!.setBackgroundUrl('file:///a.jpg');
+        pump(3);
+        expect(fakeImages.length).toBe(before);
+        expect(mod!.isTransitioning()).toBe(false);
+    });
+
+    it('过渡中换图：旧过渡瞬间推到终态，新图照常淡入', async () => {
+        await mod!.setBackgroundUrl('file:///a.jpg', { immediate: true });
+        await loadLastImage();
+        mod!.setBackgroundUrl('file:///b.jpg');
+        await loadLastImage(); // A→B 过渡进行中
+        expect(mod!.isTransitioning()).toBe(true);
+
+        mod!.setBackgroundUrl('file:///c.jpg');
+        await loadLastImage();
+        expect(mod!.isTransitioning()).toBe(true); // B→C 新过渡
+        pump(80);
+        expect(mod!.isTransitioning()).toBe(false);
+        expect(await stableUrl()).toBe('file:///c.jpg');
+    });
+});
+
+describe('renderer HDR 层维持', () => {
+    it('hdr 开 + 内容可读 → ensure + tick', async () => {
+        storeState.hdr_enabled = true;
+        let active = false;
+        hdrCanvas.ensureHDRCanvas.mockImplementation(async () => {
+            active = true;
+            return true;
+        });
+        hdrCanvas.isHDRCanvasActive.mockImplementation(() => active);
+        mod!.setBackgroundUrl('file:///a.jpg', { immediate: true });
+        await loadLastImage();
+        await Promise.resolve(); // ensure 成功回调（hdrNeedsTick = true）落地
+        pump(3); // 激活后的强制首帧上传
+        expect(hdrCanvas.ensureHDRCanvas).toHaveBeenCalledWith(
+            'bg-image',
+            expect.any(HTMLCanvasElement)
+        );
+        expect(hdrCanvas.tickHDRCanvas).toHaveBeenCalledWith('bg-image');
+    });
+
+    it('hdr 关 → removeHDRCanvas', async () => {
+        storeState.hdr_enabled = false;
+        hdrCanvas.isHDRCanvasActive.mockReturnValue(true);
+        await mod!.setBackgroundUrl('file:///a.jpg', { immediate: true });
+        await loadLastImage();
+        pump(3);
+        expect(hdrCanvas.removeHDRCanvas).toHaveBeenCalledWith('bg-image');
+        expect(hdrCanvas.ensureHDRCanvas).not.toHaveBeenCalled();
+    });
+
+    it('跨域污染：只停 HDR，SDR 照常绘制', async () => {
+        storeState.hdr_enabled = true;
+        (ctxStub.getImageData as ReturnType<typeof vi.fn>).mockImplementation(() => {
+            throw new DOMException('SecurityError', 'SecurityError');
+        });
+        await mod!.setBackgroundUrl('file:///a.jpg', { immediate: true });
+        await loadLastImage();
+        pump(3);
+        expect(drawCalls()).toBeGreaterThan(0); // SDR 显示不受影响
+        expect(hdrCanvas.ensureHDRCanvas).not.toHaveBeenCalled();
+        expect(hdrCanvas.tickHDRCanvas).not.toHaveBeenCalled();
+    });
+});
+
+describe('renderer Fit 模式', () => {
+    it('tile 原生平铺：多枚 drawImage', async () => {
+        mod!.setFitFromConfig(4, undefined, undefined, undefined);
+        await mod!.setBackgroundUrl('file:///a.jpg', { immediate: true });
+        await loadLastImage();
+        // 1920x1080 位图铺 1024x768 视口 → 至少 2x2 枚
+        expect(drawCalls()).toBeGreaterThanOrEqual(4);
+    });
+
+    it('cover 默认：单枚全幅绘制', async () => {
+        await mod!.setBackgroundUrl('file:///a.jpg', { immediate: true });
+        await loadLastImage();
+        expect(drawCalls()).toBe(1);
+        const call = (ctxStub.drawImage as ReturnType<typeof vi.fn>).mock.calls[0];
+        expect(call[1]).toBeLessThanOrEqual(0); // cover 溢出裁切
+        expect(Number(call[3])).toBeGreaterThanOrEqual(1024); // 宽铺满视口
+    });
+});

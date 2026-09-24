@@ -12,7 +12,7 @@ import { useRuntimeStore } from '@/stores/runtime';
 
 import { debugLogger } from '../../../utils/logger';
 import { background2canvas } from '../../rgb-effect/RGB';
-import { prewarmBackgroundImage } from '../backgroundHDR';
+import { prewarmBackgroundImage } from '../renderer';
 import { toStableImageUrl } from '../imageStore';
 import { transitionBackground } from '../transition';
 

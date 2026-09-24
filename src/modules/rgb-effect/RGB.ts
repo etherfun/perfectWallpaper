@@ -8,7 +8,7 @@ import { useRuntimeStore } from '@/stores/runtime';
 import { elements } from '../../utils/elementManager';
 import { debugLogger } from '../../utils/logger';
 import { getStableUrl } from '../slide/imageApi';
-import { backgroundLayers } from '../slide/types';
+import { isTransitioning } from '../slide/renderer';
 
 function cfg() {
     return useConfigStore();
@@ -232,7 +232,7 @@ export function background2canvas(src?: string | null, videoORimages?: boolean):
             // 是 blob URL）——避免对防直链的原始地址再次请求（可能 403 或换一张图）
             resolvedSrc = getStableUrl() ?? rt().photo.currentImg;
             if (
-                backgroundLayers.isTransitioning &&
+                isTransitioning() &&
                 globalCachedSrc &&
                 resolvedSrc !== globalCachedSrc
             ) {

@@ -14,7 +14,7 @@ import { timerManager } from '@/utils/timer';
 import { shouldShow } from './sources';
 import { applyBackgroundStyle, getSwitchInterval, TransitionSwith } from './styles';
 
-import './backgroundHDR'; // 背景图片 HDR 增益层（自启动镜像循环，仅 hdr_enabled 时激活）
+import './renderer'; // 背景原生渲染器（canvas 绘制 + HDR 增益，自启动帧循环）
 
 const config = useConfigStore();
 const runtimeStore = useRuntimeStore();
@@ -28,8 +28,8 @@ const BING_INTERVAL = 10800000;
 
 function ensureBgDom(): boolean {
     const cl = document.querySelector('#background-container');
-    const ll = document.querySelector('#background-layer1');
-    if (cl && ll) { bgRetryCount = 0; return true; }
+    const cv = document.querySelector('#background-canvas');
+    if (cl && cv) { bgRetryCount = 0; return true; }
     console.warn('[CB] bg DOM not ready yet, retrying in 2s');
     if (++bgRetryCount >= BG_MAX_RETRIES) {
         console.error('[CB] bg DOM not ready after max retries, giving up');

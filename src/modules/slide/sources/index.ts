@@ -34,8 +34,9 @@ import { background2canvas } from '../../rgb-effect/RGB';
 
 const runtimeStore = useRuntimeStore();
 import { ChangeVideoModel } from '../../core/video';
+import { isBackgroundReady, showBackgroundContainer } from '../renderer';
 import { transitionBackground } from '../transition';
-import { backgroundLayers, pictures } from '../types';
+import { pictures } from '../types';
 import { loadBing } from './bing';
 import { loadChiyuan } from './chiyuan';
 import { clearpicturesinfo, picturesinfo_showrl } from './info';
@@ -55,7 +56,7 @@ export function shouldShow(): void {
     const store = useConfigStore();
     document.body.style.backgroundImage = '';
 
-    if (!backgroundLayers.container || !backgroundLayers.layer1) {
+    if (!isBackgroundReady()) {
         // DOM 未就绪重试（对齐 changeBackground 的 10 次上限，防止无限递归）
         if (++shouldShowRetries > SHOULD_SHOW_MAX_RETRIES) {
             console.error('[Slide] bg layers not ready after max retries, giving up shouldShow');
@@ -72,7 +73,7 @@ export function shouldShow(): void {
             {
                 const v = getMyVideo();
                 if (v) v.src = '';
-                backgroundLayers.container.style.display = 'block';
+                showBackgroundContainer(true);
                 document.body.style.backgroundImage = '';
 
                 let imageUrl: string;
@@ -103,7 +104,7 @@ export function shouldShow(): void {
         case 2: { // Random mode
             const v = getMyVideo();
             if (v) v.src = '';
-            backgroundLayers.container.style.display = 'block';
+            showBackgroundContainer(true);
             const currentImg = runtimeStore.photo.currentImg;
             if (runtimeStore.myList.length && currentImg) {
                 transitionBackground('file:///' + currentImg);
@@ -126,7 +127,7 @@ export function shouldShow(): void {
         case 3: // Video mode
             ChangeVideoModel();
             clearpicturesinfo();
-            backgroundLayers.container.style.display = 'none';
+            showBackgroundContainer(false);
             pictures.picture_info.style.display = 'none';
             if (store.rgb_show) {
                 runtimeStore.photo.nextphoto = true;
@@ -145,7 +146,7 @@ export function shouldShow(): void {
                 const v = getMyVideo();
                 if (v) v.src = '';
             }
-            backgroundLayers.container.style.display = 'block';
+            showBackgroundContainer(true);
             loadBing();
             break;
 
@@ -153,7 +154,7 @@ export function shouldShow(): void {
             {
                 const v = getMyVideo();
                 if (v) v.src = '';
-                backgroundLayers.container.style.display = 'block';
+                showBackgroundContainer(true);
                 const timestamp = new Date().getTime();
 
                 const loremImg = new Image();
@@ -175,7 +176,7 @@ export function shouldShow(): void {
                 // 静默加载: 同 case 4, 由 picturesinfo_showrl() 负责显示。
                 const v6 = getMyVideo();
                 if (v6) v6.src = '';
-                backgroundLayers.container.style.display = 'block';
+                showBackgroundContainer(true);
                 loadNasa();
             }
             break;
@@ -184,7 +185,7 @@ export function shouldShow(): void {
             {
                 const v7 = getMyVideo();
                 if (v7) v7.src = '';
-                backgroundLayers.container.style.display = 'block';
+                showBackgroundContainer(true);
                 loadChiyuan();
                 clearpicturesinfo();
                 pictures.picture_info.style.display = 'none';
@@ -196,7 +197,7 @@ export function shouldShow(): void {
                 // 静默加载: 同 case 4, 由 picturesinfo_showrl() 负责显示。
                 const v8 = getMyVideo();
                 if (v8) v8.src = '';
-                backgroundLayers.container.style.display = 'block';
+                showBackgroundContainer(true);
                 loadWindowsSpotlight();
             }
             break;
@@ -206,7 +207,7 @@ export function shouldShow(): void {
                 // 静默加载: 同 case 4, 由 picturesinfo_showrl() 负责显示。
                 const v9 = getMyVideo();
                 if (v9) v9.src = '';
-                backgroundLayers.container.style.display = 'block';
+                showBackgroundContainer(true);
                 const customImg = new Image();
                 customImg.src = store.pictures_url ?? '';
 
@@ -222,7 +223,7 @@ export function shouldShow(): void {
             break;
 
         default:
-            backgroundLayers.container.style.display = 'block';
+            showBackgroundContainer(true);
             pictures.picture_info.style.display = 'none';
     }
 }

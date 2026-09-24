@@ -1,0 +1,866 @@
+/**
+ * 背景原生渲染器 —— #background-container 里的一块 2D canvas 全面接管背景绘制
+ *
+ * 取代旧方案（#background-layer1/2 + #background-blur-layer1/2 的 CSS
+ * background-image 交叉淡化 + backgroundHDR.ts 的逐帧 DOM 镜像）：
+ *
+ * - 双槽位 A/B 保存已解码图片，交叉淡化由渲染器逐帧推进透明度（bgEasing.ts
+ *   求值 transition_mode 的曲线）；过渡结束写 stable URL 并通知折射源订阅方；
+ * - Fit 模式（cover/stretch/contain/tile/center/free）在 drawImage 层实现；
+ *   tile 为原生平铺（旧 CSS 方案下 HDR 增益层画不出平铺）。模糊背板按
+ *   URL+尺寸缓存、1/4 降采样（blur 半径同比缩小），近似旧 CSS 的
+ *   blur(20px) + brightness(0.8)；
+ * - HDR：这块 canvas 直接作为 canvasHDR 的源（'bg-image' 层，标准挂载——
+ *   激活后源被隐藏、WebGPU 画布顶上，拆除时自动还原），渲染后 tick 上传；
+ *   过渡期 tick 限频（40ms，≈25fps）平衡平滑度与纹理上传开销；
+ * - 跨域污染只影响像素读取（HDR 增益 + 膝点采样），2D 显示照常——比旧镜像
+ *   方案（不可读 → 整层不画、只剩 CSS 背景）的降级更合理；
+ * - 图片解码：createImageBitmap 离线程解码 + cover 预缩放（drawImage 退化为
+ *   1:1 拷贝），失败退回 img.decode() 路径；URL+目标尺寸为缓存键。
+ *
+ * 帧驱动：mirrorLoop（过渡期 rAF 逐帧，静止 500ms 兜底轮询）。没有 DOM 采样、
+ * 没有 MutationObserver——渲染完全事件驱动（换图/参数/resize 置 dirty 后 wake）。
+ * 后续特效（shader 转场、Ken Burns、粒子叠加等）都在 render() 一处扩展。
+ */
+import {
+    ensureHDRCanvas,
+    isHDRCanvasActive,
+    removeHDRCanvas,
+    setHDRCanvasKneeOverride,
+    tickHDRCanvas,
+} from '@/modules/hdr/canvasHDR';
+import { useConfigStore } from '@/stores/config';
+import { debugLogger } from '@/utils/logger';
+
+import { resolveTransitionCurve, type TransitionCurve } from './bgEasing';
+import { setStableUrl } from './imageApi';
+import { createMirrorLoop } from './mirrorLoop';
+import { WALLPAPER_MODE } from './types';
+
+const KEY = 'bg-image';
+const CONTAINER_ID = 'background-container';
+const CANVAS_ID = 'background-canvas';
+// 有背景图像的壁纸模式（视频 3 / 纯色 4 / NASA 6 / 自定义 URL 9 不走图像增益）
+const IMAGE_MODES = new Set<number>([
+    WALLPAPER_MODE.SINGLE,
+    WALLPAPER_MODE.RANDOM,
+    WALLPAPER_MODE.LOREM_PICSUM,
+    WALLPAPER_MODE.CIYUAN,
+    WALLPAPER_MODE.WINDOWS,
+]);
+
+/** 静止时的兜底轮询间隔（ms）；渲染是事件驱动的，轮询只负责参数/开关变化 */
+const IDLE_DELAY = 500;
+/** 位图缓存上限（每张 4K 位图 ~33MB，防多图轮播内存无界） */
+const IMG_CACHE_MAX = 6;
+/** 图片加载失败后的重试退避（ms） */
+const IMG_RETRY_DELAY = 5000;
+/** 激活失败退避：1s 起逐次翻倍、上限 30s（避免不可能成功时反复建/拆画布） */
+const ACTIVATE_BACKOFF_MIN = 1000;
+const ACTIVATE_BACKOFF_MAX = 30000;
+/** 已判定不可读 / 可读的 URL 记录上限（远程源 URL 会不断轮换） */
+const URL_MEMO_MAX = 32;
+/** 模糊背板降采样倍数：blur 半径同比缩小，CPU 与内存约省 n² 倍 */
+const BLUR_DOWNSCALE = 4;
+const BLUR_RADIUS = 24;
+/** 自适应膝点采样宽度（px）与采样间隔（ms）；P98 与膝点的偏移 */
+const KNEE_SAMPLE_WIDTH = 128;
+const KNEE_SAMPLE_INTERVAL = 1000;
+const KNEE_P98_OFFSET = 0.12;
+const KNEE_MIN = 0.5;
+const KNEE_MAX = 0.8;
+/** 过渡期间 HDR 纹理上传的最小间隔（ms，≈25fps） */
+const FADE_TICK_MIN = 40;
+
+type ImgState = 'loading' | 'ready' | 'error';
+
+interface ImgEntry {
+    url: string;
+    img: HTMLImageElement;
+    /** 离线程解码结果（drawImage 用它，避免主线程同步解码卡顿）；解码失败退回 img */
+    bitmap: ImageBitmap | null;
+    state: ImgState;
+    /** 上次失败时间（onerror；过了退避窗口才允许重新加载） */
+    failAt: number;
+}
+
+interface Slot {
+    entry: ImgEntry | null;
+    alpha: number;
+}
+
+/** Fit 绘制规格（styles.ts 的 applyBackgroundStyle 换算而来） */
+interface FitSpec {
+    mode: 'cover' | 'stretch' | 'contain' | 'tile' | 'center' | 'free';
+    /** 模糊背板（旧 CSS：fit/center/free 模式下 blur 层可见） */
+    board: boolean;
+    /** free 模式的 background-size（如 '150%'） */
+    size: string;
+    /** free 模式的 background-position（'x y'） */
+    position: string;
+}
+
+const imgCache = new Map<string, ImgEntry>();
+/** 已判定不可读的 URL（跨域无 CORS：像素不可读，HDR 增益对其不可能） */
+const unreadableUrls = new Set<string>();
+/** 已通过 1×1 读回探针的 URL */
+const readableUrls = new Set<string>();
+/** 模糊背板缓存（key = url|w×h；上限 2：过渡期间新旧各一） */
+const blurCache = new Map<string, HTMLCanvasElement>();
+
+const slots: [Slot, Slot] = [
+    { entry: null, alpha: 0 },
+    { entry: null, alpha: 0 },
+];
+let activeSlot: 0 | 1 = 0; // 当前（或过渡后）显示的槽位
+let fade: { from: 0 | 1; start: number; dur: number; ease: (t: number) => number } | null = null;
+let pendingUrl: string | null = null; // 过渡已请求、图片解码未就绪
+let transitioning = false;
+let curve: TransitionCurve = resolveTransitionCurve(undefined, undefined, undefined, undefined);
+let fit: FitSpec = { mode: 'cover', board: false, size: 'cover', position: 'center' };
+
+let boundCanvas: HTMLCanvasElement | null = null;
+let resizeBound = false;
+let renderDirty = false; // 静止时的待重绘（fit/参数/resize/解码完成）
+let hdrNeedsTick = false; // HDR 层刚激活（纹理是空的）→ 强制一次上传
+let contentDrawn = false; // 最近一次渲染是否画到了图像（防黑屏：无内容不激活 HDR 层）
+let lastRenderReadable: boolean | null = null; // 最近一次有内容的渲染里像素是否全部可读
+let lastSig = ''; // HDR 参数 + 开关签名
+let lastTickAt = 0; // HDR 纹理上传节流
+let lastActivateAt = -Infinity; // 首次激活不等退避
+let activateBackoff = ACTIVATE_BACKOFF_MIN;
+let lastKneeSampleAt = -Infinity;
+let appliedKneeOverride: number | null = null;
+let kneeSampler: HTMLCanvasElement | null = null;
+let statsExposed = false;
+const stats = { frames: 0, renders: 0, uploads: 0, skip: '', autoKnee: null as number | null };
+
+const imageListeners = new Set<(url: string) => void>();
+
+/** 从 style 值里裁掉空白 */
+function cleanToken(value: string | undefined): string {
+    return (value ?? '').trim();
+}
+
+/** 跨域 http(s) 判定（file://、data:、blob:、同源、相对路径都不做 CORS 试探） */
+function isCrossOriginHttp(url: string): boolean {
+    try {
+        const u = new URL(url, location.href);
+        if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+        return u.origin !== location.origin;
+    } catch {
+        return false;
+    }
+}
+
+/** 有上限的 URL 记录（远程源 URL 不断轮换，集合不能无界增长） */
+function rememberUrl(set: Set<string>, url: string): void {
+    set.add(url);
+    while (set.size > URL_MEMO_MAX) {
+        const oldest = set.values().next().value;
+        if (oldest === undefined) break;
+        set.delete(oldest);
+    }
+}
+
+/** 视口尺寸（DPR 上限 2、像素上限 3840，与樱花层同量级） */
+function sourceSize(): [number, number] {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.min(3840, Math.round(window.innerWidth * dpr));
+    const h = Math.min(3840, Math.round(window.innerHeight * dpr));
+    return [Math.max(2, w), Math.max(2, h)];
+}
+
+/** 图片缓存键：URL + 目标（cover）尺寸——视口/DPR 变化后必须重新解码 */
+function cacheKey(url: string): string {
+    const [cw, ch] = sourceSize();
+    return `${url}|${cw}x${ch}`;
+}
+
+/** 绘制源的实际像素尺寸（位图为预缩放尺寸，img 为原始尺寸） */
+function sourceDims(entry: ImgEntry): [number, number] {
+    if (entry.bitmap) return [entry.bitmap.width, entry.bitmap.height];
+    return [entry.img.naturalWidth, entry.img.naturalHeight];
+}
+
+/** 位图缓存上限：超限关闭最旧位图释放显存/内存 */
+function trimCache(keep: ImgEntry): void {
+    while (imgCache.size > IMG_CACHE_MAX) {
+        let removed = false;
+        for (const [key, entry] of imgCache) {
+            if (entry === keep) continue;
+            entry.bitmap?.close();
+            imgCache.delete(key);
+            removed = true;
+            break; // 每次只淘汰一张
+        }
+        if (!removed) break;
+    }
+}
+
+/** 作废渲染并唤醒循环（解码完成 / 视口变化等外部事件） */
+function invalidate(): void {
+    renderDirty = true;
+    loop.wake(0);
+}
+
+/** 退回 img 元素路径：img.decode() 异步解码（不阻塞主线程）后照样出图 */
+function readyWithImg(entry: ImgEntry): void {
+    const done = (): void => {
+        entry.state = 'ready';
+        trimCache(entry);
+        invalidate();
+    };
+    const decoded = entry.img.decode?.();
+    if (decoded && typeof decoded.then === 'function') decoded.then(done, done);
+    else done();
+}
+
+/** 离线程解码：优先 createImageBitmap（按 cover 目标尺寸预缩放）；被拒或不支持
+ * 时退回 img 元素路径 */
+function startDecode(entry: ImgEntry): void {
+    const img = entry.img;
+    const [cw, ch] = sourceSize();
+    const iw = img.naturalWidth || cw;
+    const ih = img.naturalHeight || ch;
+    const k = Math.max(cw / iw, ch / ih);
+    const rw = Math.min(4096, Math.max(1, Math.round(iw * k)));
+    const rh = Math.min(4096, Math.max(1, Math.round(ih * k)));
+    const opts: ImageBitmapOptions | undefined =
+        rw < iw || rh < ih
+            ? { resizeWidth: rw, resizeHeight: rh, resizeQuality: 'medium' }
+            : undefined;
+    if (typeof createImageBitmap !== 'function') {
+        readyWithImg(entry);
+        return;
+    }
+    createImageBitmap(img, opts)
+        .then(bm => {
+            entry.bitmap = bm;
+            entry.state = 'ready';
+            trimCache(entry);
+            invalidate(); // 解码完成 → 立刻重绘
+        })
+        .catch(() => readyWithImg(entry));
+}
+
+/** 图片缓存：同一 URL+尺寸只解码一次。失败项过了退避窗口重建（一次网络失败
+ * 不该永久毒化缓存）。 */
+function loadImage(url: string): ImgEntry {
+    const key = cacheKey(url);
+    const hit = imgCache.get(key);
+    if (hit) {
+        if (hit.state !== 'error' || performance.now() - hit.failAt < IMG_RETRY_DELAY) return hit;
+        imgCache.delete(key);
+    }
+    const entry: ImgEntry = { url, img: new Image(), bitmap: null, state: 'loading', failAt: 0 };
+    imgCache.set(key, entry);
+    const img = entry.img;
+    // 可读性优先：跨域 http(s) 先带 CORS 试探（服务端带 ACAO 时像素可读），失败
+    // 再退到普通加载（能画但污染画布 → 由 1×1 探针判定，只停 HDR、SDR 照常显示）
+    if (isCrossOriginHttp(url)) img.crossOrigin = 'anonymous';
+    img.onload = () => startDecode(entry);
+    img.onerror = () => {
+        if (img.crossOrigin) {
+            img.crossOrigin = null; // CORS 试探失败：去掉属性重试一次
+            img.src = url;
+            return;
+        }
+        entry.state = 'error';
+        entry.failAt = performance.now();
+        debugLogger.warn(`[HDR] 背景图加载失败（${IMG_RETRY_DELAY / 1000}s 后重试）: ${url}`);
+        // 退避后主动重试：渲染是事件驱动的，不唤醒就永远轮不到重建
+        setTimeout(() => invalidate(), IMG_RETRY_DELAY + 50);
+    };
+    img.src = url;
+    return entry;
+}
+
+/** 预热图片缓存：onImageLoad 转存完成后立刻调用，把解码提前到过渡开始前——
+ * 背景切换时首帧即可出图（url 为转存后的显示地址）。 */
+export function prewarmBackgroundImage(url: string): void {
+    loadImage(url);
+}
+
+/** CSS background-size/position → drawImage 参数（cover/stretch/contain/百分比/center/auto） */
+function drawFit(
+    ctx: CanvasRenderingContext2D,
+    src: CanvasImageSource,
+    iw: number,
+    ih: number,
+    w: number,
+    h: number,
+    size: string,
+    position: string
+): void {
+    let dw: number;
+    let dh: number;
+    if (size === 'cover') {
+        const k = Math.max(w / iw, h / ih);
+        dw = iw * k;
+        dh = ih * k;
+    } else if (size === 'contain') {
+        const k = Math.min(w / iw, h / ih);
+        dw = iw * k;
+        dh = ih * k;
+    } else if (size === '100% 100%') {
+        dw = w;
+        dh = h;
+    } else if (size === 'auto' || size === '') {
+        dw = iw;
+        dh = ih;
+    } else {
+        // 百分比/像素：解析宽度（单值时按纵横比），相对元素尺寸
+        const parts = size.trim().split(/\s+/);
+        const wPart: string | undefined = parts[0];
+        const wNum = wPart !== undefined ? parseFloat(wPart) : NaN;
+        const hPart: string | undefined = parts.length > 1 ? parts[1] : undefined;
+        const hNum = hPart !== undefined ? parseFloat(hPart) : NaN;
+        if (isFinite(wNum) && wPart !== undefined) {
+            dw = wPart.endsWith('%') ? (wNum / 100) * w : wNum;
+            if (isFinite(hNum) && hPart !== undefined) {
+                dh = hPart.endsWith('%') ? (hNum / 100) * h : hNum;
+            } else {
+                dh = dw * (ih / iw); // 单值：保持纵横比
+            }
+        } else {
+            dw = iw;
+            dh = ih;
+        }
+    }
+    // position：百分比按 CSS 语义（图的 X% 对齐区域的 X%），center=50%
+    const posParts = position.trim().split(/\s+/);
+    const xPart: string | undefined = posParts[0];
+    const xNum = xPart !== undefined ? parseFloat(xPart) : NaN;
+    const posX = isFinite(xNum)
+        ? xPart !== undefined && xPart.endsWith('%')
+            ? (w - dw) * (xNum / 100)
+            : xNum
+        : (w - dw) / 2;
+    const yPart: string | undefined = posParts.length > 1 ? posParts[1] : undefined;
+    const yNum = yPart !== undefined ? parseFloat(yPart) : NaN;
+    const posY = isFinite(yNum)
+        ? yPart !== undefined && yPart.endsWith('%')
+            ? (h - dh) * (yNum / 100)
+            : yNum
+        : (h - dh) / 2;
+    ctx.drawImage(src, posX, posY, dw, dh);
+}
+
+/** 原生平铺（旧 CSS background-repeat: repeat 的 canvas 实现）：
+ * contain 尺寸瓷砖、居中相位，双向回绕铺满视口 */
+function drawTiled(
+    ctx: CanvasRenderingContext2D,
+    src: CanvasImageSource,
+    iw: number,
+    ih: number,
+    w: number,
+    h: number
+): void {
+    const k = Math.min(w / iw, h / ih);
+    const tw = iw * k;
+    const th = ih * k;
+    if (!(tw >= 1 && th >= 1)) return;
+    for (let x = (((w - tw) / 2) % tw) - tw; x < w; x += tw) {
+        for (let y = (((h - th) / 2) % th) - th; y < h; y += th) {
+            ctx.drawImage(src, x, y, tw, th);
+        }
+    }
+}
+
+/** 读回 1×1 像素判定源画布是否可读。跨域图 drawImage 会让画布永久污染，之后
+ * copyExternalImageToTexture 必然抛错——每个 URL 只探一次；污染只停 HDR 增益，
+ * 2D 显示不受影响。 */
+function probeReadable(ctx: CanvasRenderingContext2D, url: string): boolean {
+    if (readableUrls.has(url)) return true;
+    if (unreadableUrls.has(url)) return false;
+    try {
+        ctx.getImageData(0, 0, 1, 1);
+        rememberUrl(readableUrls, url);
+        return true;
+    } catch {
+        rememberUrl(unreadableUrls, url);
+        stats.skip = `图片跨域不可读（响应无 CORS 头），HDR 增益跳过（SDR 显示不受影响）: ${url}`;
+        debugLogger.warn(`[HDR] ${stats.skip}`);
+        return false;
+    }
+}
+
+/** 模糊背板（近似旧 CSS blur(20px) brightness(0.8) scale(1.1)）：
+ * 1/4 降采样 + blur(半径/4)，按 URL+尺寸缓存；亮度用黑罩 0.2 近似 */
+function drawBoard(
+    ctx: CanvasRenderingContext2D,
+    entry: ImgEntry,
+    alpha: number,
+    w: number,
+    h: number
+): void {
+    const bw = Math.max(2, Math.ceil(w / BLUR_DOWNSCALE));
+    const bh = Math.max(2, Math.ceil(h / BLUR_DOWNSCALE));
+    const key = `${entry.url}|${bw}x${bh}`;
+    let board = blurCache.get(key);
+    if (!board) {
+        board = document.createElement('canvas');
+        board.width = bw;
+        board.height = bh;
+        const bctx = board.getContext('2d');
+        if (!bctx) return;
+        const saved = bctx.filter;
+        try {
+            bctx.filter = `blur(${(BLUR_RADIUS / BLUR_DOWNSCALE).toFixed(1)}px)`;
+            const [iw, ih] = sourceDims(entry);
+            drawFit(bctx, entry.bitmap ?? entry.img, iw, ih, bw, bh, 'cover', 'center');
+        } finally {
+            bctx.filter = saved;
+        }
+        blurCache.set(key, board);
+        while (blurCache.size > 2) {
+            const oldest = blurCache.keys().next().value;
+            if (oldest === undefined) break;
+            blurCache.delete(oldest);
+        }
+    }
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(board, 0, 0, w, h);
+}
+
+/** 把当前帧画进背景 canvas（底色 → 模糊背板 → 旧图 → 新图）。
+ * probe = 是否顺带做像素可读性探针（HDR 开启时）。返回是否画到了图像。 */
+function render(now: number, probe: boolean): boolean {
+    const canvas = ensureCanvas();
+    if (!canvas) return false;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return false;
+    const w = canvas.width;
+    const h = canvas.height;
+    let readable = true;
+    let drew = false;
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, w, h);
+    const order: Slot[] = [slots[(1 - activeSlot) as 0 | 1], slots[activeSlot]]; // 旧槽位先画
+    if (fit.board) {
+        let boardDrawn = false;
+        for (const s of order) {
+            if (s.alpha > 0.01 && s.entry && s.entry.state === 'ready') {
+                drawBoard(ctx, s.entry, s.alpha, w, h);
+                boardDrawn = true;
+            }
+        }
+        if (boardDrawn) {
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+            ctx.fillRect(0, 0, w, h);
+        }
+    }
+    for (const s of order) {
+        if (!(s.alpha > 0.01) || !s.entry || s.entry.state !== 'ready') continue;
+        const [iw, ih] = sourceDims(s.entry);
+        if (!iw || !ih) continue;
+        const src: CanvasImageSource = s.entry.bitmap ?? s.entry.img;
+        ctx.globalAlpha = s.alpha;
+        if (fit.mode === 'tile') drawTiled(ctx, src, iw, ih, w, h);
+        else drawFit(ctx, src, iw, ih, w, h, fit.size, fit.position);
+        drew = true;
+        if (probe && !probeReadable(ctx, s.entry.url)) readable = false;
+    }
+    ctx.globalAlpha = 1;
+    stats.renders++;
+    lastRenderReadable = drew ? readable : null;
+    return drew;
+}
+
+/** P98（渲染结果 max 通道线性亮度的 98 分位）→ 增益膝点。
+ * 有界 [0.5, 0.8]：亮图不低于 0.8（维持 v3 的高光克制），暗图最多降到 0.5
+ * （dev 实测膝点 0.5 才能让普通照片产生可见增益，见 0.02% → 2.4% 的扫描数据）。 */
+export function kneeFromP98(p98: number): number {
+    if (!Number.isFinite(p98)) return KNEE_MAX;
+    return Math.min(KNEE_MAX, Math.max(KNEE_MIN, p98 - KNEE_P98_OFFSET));
+}
+
+/** 采样渲染结果的自适应膝点（128px 降采样读回；画布不可读时返回 null） */
+function sampleKnee(): number | null {
+    const canvas = boundCanvas;
+    if (!canvas || canvas.width < 8) return null;
+    if (!kneeSampler) kneeSampler = document.createElement('canvas');
+    const w = KNEE_SAMPLE_WIDTH;
+    const h = Math.max(2, Math.round((w * canvas.height) / canvas.width));
+    if (kneeSampler.width !== w || kneeSampler.height !== h) {
+        kneeSampler.width = w;
+        kneeSampler.height = h;
+    }
+    const ctx = kneeSampler.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+    try {
+        ctx.drawImage(canvas, 0, 0, w, h);
+        const data = ctx.getImageData(0, 0, w, h).data;
+        const maxes: number[] = [];
+        for (let i = 0; i < data.length; i += 4) {
+            let m = 0;
+            for (let k = 0; k < 3; k++) {
+                const e = (data[i + k] ?? 255) / 255;
+                const l = e <= 0.04045 ? e / 12.92 : Math.pow((e + 0.055) / 1.055, 2.4);
+                if (l > m) m = l;
+            }
+            maxes.push(m);
+        }
+        maxes.sort((a, b) => a - b);
+        const p98 = maxes[Math.min(maxes.length - 1, Math.floor(0.98 * maxes.length))] ?? 0;
+        return kneeFromP98(p98);
+    } catch {
+        return null; // 画布不可读（污染）——自适应跳过
+    }
+}
+
+/** 背景画布惰性绑定（Background.vue 模板持有；缺失时自建兜底）+ 视口定尺寸 */
+function ensureCanvas(): HTMLCanvasElement | null {
+    if (typeof document === 'undefined') return null;
+    if (!boundCanvas || !boundCanvas.isConnected) {
+        const el = document.getElementById(CANVAS_ID) as HTMLCanvasElement | null;
+        if (el) {
+            boundCanvas = el;
+        } else {
+            const container = document.getElementById(CONTAINER_ID);
+            if (!container) return null;
+            const created = document.createElement('canvas');
+            created.id = CANVAS_ID;
+            container.appendChild(created);
+            boundCanvas = created;
+        }
+        boundCanvas.style.position = 'absolute';
+        boundCanvas.style.top = '0';
+        boundCanvas.style.left = '0';
+        boundCanvas.style.width = '100%';
+        boundCanvas.style.height = '100%';
+        boundCanvas.style.pointerEvents = 'none';
+        if (!resizeBound) {
+            resizeBound = true;
+            window.addEventListener('resize', onResize);
+        }
+    }
+    const [w, h] = sourceSize();
+    if (boundCanvas.width !== w || boundCanvas.height !== h) {
+        // 改尺寸会清空画布 → 重绘
+        boundCanvas.width = w;
+        boundCanvas.height = h;
+        blurCache.clear();
+        renderDirty = true;
+    }
+    return boundCanvas;
+}
+
+/** store 读取快照（pinia 未就绪返回 null） */
+type ConfigSnapshot = {
+    mode: number;
+    hdrOn: boolean;
+    autoKnee: boolean;
+    gainMapMode: boolean;
+    sig: string;
+};
+
+function readConfig(): ConfigSnapshot | null {
+    try {
+        const config = useConfigStore();
+        return {
+            mode: Number(config.wallpaper_mode ?? 1),
+            hdrOn: config.hdr_enabled === true,
+            autoKnee: config.hdr_auto_knee !== false,
+            gainMapMode: config.hdr_gain_mode !== 'uniform',
+            sig: [
+                config.hdr_intensity,
+                config.hdr_gain_mode,
+                config.hdr_area_cap,
+                config.hdr_desat,
+                config.hdr_shoulder,
+                config.hdr_knee,
+                config.hdr_auto_knee,
+            ].join(','),
+        };
+    } catch {
+        return null; // pinia 未就绪
+    }
+}
+
+/** HDR 增益层的维持（确保/移除/上传/自适应膝点）。fadeActive 用于上传限频。 */
+function hdrOps(now: number, fadeActive: boolean, config: ConfigSnapshot): void {
+    const hdrWanted = config.hdrOn && IMAGE_MODES.has(config.mode);
+    const allowed = hdrWanted && contentDrawn && lastRenderReadable === true;
+    if (!allowed) {
+        if (isHDRCanvasActive(KEY)) removeHDRCanvas(KEY);
+        return;
+    }
+    if (!isHDRCanvasActive(KEY)) {
+        if (now - lastActivateAt >= activateBackoff) {
+            lastActivateAt = now;
+            const canvas = ensureCanvas();
+            if (!canvas) return;
+            void ensureHDRCanvas(KEY, canvas).then(
+                ok => {
+                    if (ok) {
+                        activateBackoff = ACTIVATE_BACKOFF_MIN;
+                        hdrNeedsTick = true; // 激活后强制首帧上传（纹理刚建，内容还没拷过）
+                        loop.wake(0);
+                    } else {
+                        activateBackoff = Math.min(ACTIVATE_BACKOFF_MAX, activateBackoff * 2);
+                    }
+                },
+                () => {
+                    // ensureHDRCanvas 内部已吞错，这里只兜未处理 rejection + 退避
+                    activateBackoff = Math.min(ACTIVATE_BACKOFF_MAX, activateBackoff * 2);
+                }
+            );
+        }
+        return;
+    }
+    const min = fadeActive ? FADE_TICK_MIN : 0;
+    if (now - lastTickAt >= min) {
+        lastTickAt = now;
+        stats.uploads++;
+        tickHDRCanvas(KEY);
+        kneeOps(now, config);
+    }
+}
+
+/** 自适应膝点维护（关闭自适应/均匀倍率时清除覆盖） */
+function kneeOps(now: number, config: ConfigSnapshot): void {
+    if (appliedKneeOverride !== null && (!config.autoKnee || !config.gainMapMode)) {
+        appliedKneeOverride = null;
+        stats.autoKnee = null;
+        setHDRCanvasKneeOverride(KEY, null);
+        return;
+    }
+    if (config.autoKnee && config.gainMapMode && now - lastKneeSampleAt >= KNEE_SAMPLE_INTERVAL) {
+        lastKneeSampleAt = now;
+        const knee = sampleKnee();
+        if (knee !== null && knee !== appliedKneeOverride) {
+            appliedKneeOverride = knee;
+            stats.autoKnee = knee;
+            setHDRCanvasKneeOverride(KEY, knee);
+        }
+    }
+}
+
+/** 启动已就绪的挂起过渡（setBackgroundUrl 时图片未解码完的收尾） */
+function maybeStartPendingFade(now: number): void {
+    const url = pendingUrl;
+    if (!url) return;
+    const entry = loadImage(url);
+    if (entry.state !== 'ready') return;
+    pendingUrl = null;
+    startFade(entry, now);
+}
+
+function startFade(entry: ImgEntry, now: number): void {
+    const from = activeSlot;
+    activeSlot = (1 - activeSlot) as 0 | 1;
+    slots[activeSlot] = { entry, alpha: 0 };
+    fade = { from, start: now, dur: curve.duration, ease: curve.ease };
+    transitioning = true;
+    notifyImageListeners(entry.url);
+    loop.wake(0);
+}
+
+/** 过渡完成：释放旧槽位（位图仍在缓存）、写 stable URL */
+function finishFade(): void {
+    if (!fade) return;
+    slots[fade.from] = { entry: null, alpha: 0 };
+    fade = null;
+    transitioning = false;
+    const entry = slots[activeSlot].entry;
+    setStableUrl(entry ? entry.url : null);
+}
+
+/** dev 构建专属诊断快照（build-dev 注入 #__dev_status；dist 无此元素） */
+function exposeStats(): void {
+    if (typeof document === 'undefined' || !document.getElementById('__dev_status')) return;
+    (window as unknown as { __bgHdrStats?: typeof stats }).__bgHdrStats = stats;
+    statsExposed = true;
+}
+
+/** 视口变化：重绘（模糊背板缓存按新尺寸自动失效） */
+function onResize(): void {
+    invalidate();
+}
+
+/** 每帧：挂起过渡 → 淡入淡出推进 → 脏重绘；返回下一轮延迟（0 = 逐帧） */
+function frame(): number {
+    stats.frames++;
+    const config = readConfig();
+    if (!config) return IDLE_DELAY;
+    if (!IMAGE_MODES.has(config.mode)) {
+        if (isHDRCanvasActive(KEY)) removeHDRCanvas(KEY);
+        return IDLE_DELAY; // 无图模式：不渲染不激活，慢轮询等切回
+    }
+    const now = performance.now();
+    // HDR 参数 / 开关变化（静止背景也要即时响应；膝点需要重采样）
+    if (config.sig !== lastSig) {
+        lastSig = config.sig;
+        lastKneeSampleAt = -Infinity;
+        if (contentDrawn) renderDirty = true;
+    }
+    if (!statsExposed) exposeStats();
+    if (pendingUrl) maybeStartPendingFade(now);
+    if (fade) {
+        const t = (now - fade.start) / fade.dur;
+        const tt = t >= 1 ? 1 : t <= 0 ? 0 : t;
+        const e = fade.ease(tt);
+        slots[fade.from].alpha = 1 - e;
+        slots[activeSlot].alpha = e;
+        if (tt >= 1) finishFade();
+        contentDrawn = render(now, config.hdrOn);
+        // 完成帧用 min=0：终态（alpha 精确到位）必须上传，不吃过渡期限频
+        hdrOps(now, fade !== null, config);
+        return fade ? 0 : IDLE_DELAY; // 过渡未完 → 下一帧继续
+    }
+    if (renderDirty) {
+        renderDirty = false;
+        contentDrawn = render(now, config.hdrOn);
+        hdrOps(now, false, config);
+    } else if (hdrNeedsTick) {
+        // 激活成功但无新渲染：也要把已有内容上传一次（首帧）
+        hdrNeedsTick = false;
+        hdrOps(now, false, config);
+    }
+    return IDLE_DELAY;
+}
+
+const loop = createMirrorLoop({
+    onTick: () => {
+        try {
+            return frame();
+        } catch {
+            return IDLE_DELAY; // 单帧异常不终止循环
+        }
+    },
+});
+
+// 模块加载即启动循环（bundle.ts 聚合 import；无 DOM 的测试环境 frame 会安全空转）
+if (typeof document !== 'undefined') {
+    loop.start();
+}
+
+/** 停止循环并拆除显示层（测试 / 卸载用） */
+export function stopBackgroundRenderer(): void {
+    loop.stop();
+    removeHDRCanvas(KEY);
+}
+
+/**
+ * 把图片设为背景（等价旧 transitionBackground）。
+ * - 同图重复请求 no-op；过渡中的新请求把旧过渡瞬间推到终态再淡入新图
+ *   （旧实现直接丢弃请求，快速轮换的图源会丢帧）；
+ * - 图片未解码完时挂起，就绪后自动开始过渡（旧 CSS 方案在解码期间会闪黑）。
+ */
+export function setBackgroundUrl(url: string, opts?: { immediate?: boolean }): void {
+    if (!url || url === 'null' || url === 'undefined') return;
+    if (pendingUrl === url) return;
+    const activeEntry = slots[activeSlot].entry;
+    if (activeEntry && activeEntry.url === url && (opts?.immediate !== true || !fade)) return;
+    // 打断进行中的过渡：旧过渡瞬间推到终态（新图淡入照常）
+    if (fade) {
+        slots[fade.from] = { entry: null, alpha: 0 };
+        slots[activeSlot].alpha = 1;
+        fade = null;
+    }
+    const entry = loadImage(url);
+    if (opts?.immediate) {
+        // 首帧直接就位（无过渡）：旧槽清空
+        slots[1 - activeSlot] = { entry: null, alpha: 0 };
+        slots[activeSlot] = { entry, alpha: 1 };
+        pendingUrl = null;
+        transitioning = false;
+        renderDirty = true;
+        notifyImageListeners(url);
+        setStableUrl(url);
+        invalidate();
+        return;
+    }
+    if (entry.state === 'ready') {
+        startFade(entry, performance.now());
+    } else {
+        // 解码中/失败重试中：挂起，就绪后由 maybeStartPendingFade 启动过渡
+        pendingUrl = url;
+        loop.wake(0);
+    }
+}
+
+/** 过渡是否进行中（RGB 取色用：过渡期间不切取色源） */
+export function isTransitioning(): boolean {
+    return transitioning;
+}
+
+/** 当前显示（或过渡目标）图片 URL；无内容为 null（天气折射源初始化用） */
+export function getBackgroundImageUrl(): string | null {
+    return slots[activeSlot].entry ? slots[activeSlot].entry!.url : null;
+}
+
+/** 订阅背景图变化（过渡开始时触发；天气折射源用）。返回退订函数。 */
+export function onBackgroundImageChange(listener: (url: string) => void): () => void {
+    imageListeners.add(listener);
+    return () => imageListeners.delete(listener);
+}
+
+function notifyImageListeners(url: string): void {
+    for (const listener of imageListeners) {
+        try {
+            listener(url);
+        } catch (e) {
+            debugLogger.warn('[renderer] 背景图监听器异常', e);
+        }
+    }
+}
+
+/** 背景容器显隐（视频模式隐藏整个背景；sources/index.ts 用） */
+export function showBackgroundContainer(show: boolean): void {
+    if (typeof document === 'undefined') return;
+    const container = document.getElementById(CONTAINER_ID);
+    if (container) container.style.display = show ? 'block' : 'none';
+}
+
+/** 背景容器是否就绪（shouldShow 的重试门禁） */
+export function isBackgroundReady(): boolean {
+    if (typeof document === 'undefined') return false;
+    return Boolean(document.getElementById(CONTAINER_ID));
+}
+
+/** transition_mode 配置 → 过渡曲线（styles.TransitionSwith 委托到这里） */
+export function setTransitionCurve(
+    mode: number | undefined,
+    choose0: number | undefined,
+    choose1: number | undefined,
+    custom: string | undefined
+): void {
+    curve = resolveTransitionCurve(mode, choose0, choose1, custom);
+}
+
+/** bg_style 配置 → Fit 绘制规格（styles.applyBackgroundStyle 委托到这里）。
+ * 背板开关沿用旧 CSS 语义：contain/center/free 显示模糊背板。 */
+export function setFitFromConfig(
+    bgStyle: number | undefined,
+    bgs: string | undefined,
+    bgx: string | undefined,
+    bgy: string | undefined
+): void {
+    const size = cleanToken(bgs) || '100% 100%';
+    const position = `${cleanToken(bgx) || 'center'} ${cleanToken(bgy) || 'center'}`;
+    switch (bgStyle) {
+        case 2:
+            fit = { mode: 'stretch', board: false, size: '100% 100%', position: 'center' };
+            break;
+        case 3:
+            fit = { mode: 'contain', board: true, size: 'contain', position: 'center' };
+            break;
+        case 4:
+            fit = { mode: 'tile', board: false, size: 'contain', position: 'center' };
+            break;
+        case 5:
+            fit = { mode: 'center', board: true, size: 'auto', position: 'center' };
+            break;
+        case 6:
+            fit = { mode: 'free', board: true, size, position };
+            break;
+        default:
+            fit = { mode: 'cover', board: false, size: 'cover', position: 'center' };
+    }
+    invalidate();
+}

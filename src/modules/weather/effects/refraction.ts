@@ -1,35 +1,25 @@
 /**
  * 窗上水滴折射源追踪 —— 把壁纸背景图交给特效引擎做透镜采样
  *
- * 壁纸背景是 #background-layer1 / #background-layer2 的 CSS background-image
- * （background-size: cover，幻灯片轮播时两层交替）。这里用 MutationObserver
- * 监听两层样式变化，读取当前可见层的图片 URL，加载为 Image 后交给引擎与
- * GL 雨滴层（raindrop-fx 的可选折射源：有源=水珠折射，无源=着色降级，不作启动条件）；
- * 视频壁纸模式（wallpaper_mode !== 1）不支持，保持 null 走降级。
+ * 背景已改为 renderer.ts 的 canvas 原生绘制，这里不再观察 DOM 图层样式，
+ * 直接订阅渲染器的图片变化（过渡开始时收到新图 URL），加载为 Image 后交给
+ * 引擎与 GL 雨滴层（raindrop-fx 的可选折射源：有源=水珠折射，无源=着色降级，
+ * 不作启动条件）；视频壁纸模式（wallpaper_mode !== 1）不支持，保持 null 走降级。
  */
 
+import { getBackgroundImageUrl, onBackgroundImageChange } from '@/modules/slide/renderer';
 import { useConfigStore } from '@/stores/config';
 import { debugLogger } from '@/utils/logger';
 
 import { getRaindropFxTargetRect, setRaindropFxBackgroundImage } from './raindropFxAdapter';
 import { setWeatherFxRefractionSource } from './weatherFx';
 
-let observer: MutationObserver | null = null;
+let unsubscribe: (() => void) | null = null;
 let loadToken = 0;
 let lastUrl = '';
 
-function currentVisibleLayer(): HTMLElement | null {
-    const l1 = document.querySelector<HTMLElement>('#background-layer1');
-    const l2 = document.querySelector<HTMLElement>('#background-layer2');
-    // 轮播交替显示：取不透明度更高的那层；都读不到就退回 layer1
-    const o1 = l1 ? Number(getComputedStyle(l1).opacity) : -1;
-    const o2 = l2 ? Number(getComputedStyle(l2).opacity) : -1;
-    if (o2 > o1) return l2;
-    return l1;
-}
-
 /**
- * 按壁纸在 DOM 上的真实绘制几何（`.background-layer` = 铺满视口 + cover + center）
+ * 按壁纸的真实绘制几何（背景 canvas 铺满视口；幻灯片默认 cover + center）
  * 裁出 GL 画布矩形对应的那一块，再喂给 GL 层。
  *
  * 为什么不直接喂整张图：GL 渲染器会把整张图 cover 到**画布矩形**上，而画布在面板模式下
@@ -38,18 +28,20 @@ function currentVisibleLayer(): HTMLElement | null {
  * 裁切后裁块宽高比 = 画布宽高比，渲染器的 cover 变成 1:1，水珠折射的内容与背景完全对齐。
  * 全屏模式下画布即视口，此函数退化为恒等裁切。
  */
-function cropForHost(img: HTMLImageElement, layer: HTMLElement): HTMLCanvasElement | null {
+function cropForHost(img: HTMLImageElement): HTMLCanvasElement | null {
     const target = getRaindropFxTargetRect();
     if (!target) return null;
-    const lr = layer.getBoundingClientRect();
+    const canvas = document.querySelector('#background-canvas');
+    const lr = canvas?.getBoundingClientRect();
+    const rect = lr ?? { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
     const iw = img.naturalWidth;
     const ih = img.naturalHeight;
-    if (!(iw > 0 && ih > 0) || !(lr.width > 0 && lr.height > 0)) return null;
+    if (!(iw > 0 && ih > 0) || !(rect.width > 0 && rect.height > 0)) return null;
 
-    // CSS background-size: cover + background-position: center 的映射
-    const scale = Math.max(lr.width / iw, lr.height / ih);
-    const offX = lr.left + (lr.width - iw * scale) / 2;
-    const offY = lr.top + (lr.height - ih * scale) / 2;
+    // cover + center 的映射
+    const scale = Math.max(rect.width / iw, rect.height / ih);
+    const offX = rect.left + (rect.width - iw * scale) / 2;
+    const offY = rect.top + (rect.height - ih * scale) / 2;
     const sx = (target.left - offX) / scale;
     const sy = (target.top - offY) / scale;
     const sw = target.width / scale;
@@ -59,18 +51,16 @@ function cropForHost(img: HTMLImageElement, layer: HTMLElement): HTMLCanvasEleme
     // 画布分辨率取源裁块的像素数（不额外放大/缩小），宽高比严格等于画布矩形
     const cw = Math.max(2, Math.min(4096, Math.round(sw)));
     const ch = Math.max(2, Math.round(cw * (target.height / target.width)));
-    const canvas = document.createElement('canvas');
-    canvas.width = cw;
-    canvas.height = ch;
-    const ctx = canvas.getContext('2d');
+    const out = document.createElement('canvas');
+    out.width = cw;
+    out.height = ch;
+    const ctx = out.getContext('2d');
     if (!ctx) return null;
     ctx.drawImage(img, sx, sy, sw, sh, 0, 0, cw, ch);
-    return canvas;
+    return out;
 }
 
-function loadFromLayer(layer: HTMLElement | null): void {
-    if (!layer) return;
-    const url = getComputedStyle(layer).backgroundImage.match(/url\("?([^")]+)"?\)/)?.[1];
+function loadFromUrl(url: string): void {
     if (!url || url === lastUrl) return;
     const token = ++loadToken;
     const img = new Image();
@@ -85,7 +75,7 @@ function loadFromLayer(layer: HTMLElement | null): void {
             width: img.naturalWidth,
             height: img.naturalHeight,
         });
-        setRaindropFxBackgroundImage(cropForHost(img, layer) ?? img);
+        setRaindropFxBackgroundImage(cropForHost(img) ?? img);
         debugLogger.info('[WeatherFx] refraction source loaded', { url, cropped: true });
     };
     img.src = url;
@@ -100,15 +90,13 @@ function refresh(): void {
         setRaindropFxBackgroundImage(null);
         return;
     }
-    loadFromLayer(currentVisibleLayer());
+    const url = getBackgroundImageUrl();
+    if (url) loadFromUrl(url);
 }
 
 /** 启动背景图追踪（幂等）。Weather.vue 挂载后调用一次即可 */
 export function startRefractionSourceTracking(): void {
-    if (observer) return;
-    const container = document.querySelector<HTMLElement>('#background-container');
-    if (!container) return;
+    if (unsubscribe) return;
     refresh();
-    observer = new MutationObserver(() => refresh());
-    observer.observe(container, { subtree: true, attributes: true, attributeFilter: ['style'] });
+    unsubscribe = onBackgroundImageChange(() => refresh());
 }

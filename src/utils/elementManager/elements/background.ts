@@ -28,18 +28,12 @@ type SlideMap = {
 
 const bgSelectors = {
     container: '#background-container',
-    layer1: '#background-layer1',
-    layer2: '#background-layer2',
-    blurLayer1: '#background-blur-layer1',
-    blurLayer2: '#background-blur-layer2',
+    canvas: '#background-canvas',
 } as const;
 
 type BackgroundMap = {
     container: HTMLElement;
-    layer1: HTMLElement;
-    layer2: HTMLElement;
-    blurLayer1: HTMLElement;
-    blurLayer2: HTMLElement;
+    canvas: HTMLCanvasElement;
 };
 
 export const backgroundElements = {

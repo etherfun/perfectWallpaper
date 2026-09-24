@@ -1,54 +1,19 @@
 /**
  * Background transition logic
- * Handles two-layer background system with fade transitions
+ *
+ * 交叉淡化由 renderer.ts 原生驱动（canvas 双槽位 + bgEasing 曲线），
+ * 这里只保留旧的模块边界：sources/loader 等调用 transitionBackground()，
+ * 播放列表管理 updateFileList()。
  */
 import { useRuntimeStore } from '@/stores/runtime';
 
-import { setStableUrl } from './imageApi';
-import { applyBackgroundStyle } from './styles';
-import { backgroundLayers } from './types';
+import { setBackgroundUrl } from './renderer';
 
 const runtimeStore = useRuntimeStore();
 
-/** Use two-layer background for gradient switching */
+/** 把图片应用为背景（canvas 渲染器交叉淡化） */
 export function transitionBackground(newImageUrl: string): void {
-    if (!newImageUrl || newImageUrl === 'null' || newImageUrl === 'undefined') return;
-    if (backgroundLayers.isTransitioning) return;
-
-    const isLayer1Active = backgroundLayers.currentActive === 1;
-    const activeLayer = isLayer1Active ? backgroundLayers.layer1 : backgroundLayers.layer2;
-    if (activeLayer?.style.backgroundImage) {
-        const currentBg = activeLayer.style.backgroundImage.replace(/"/g, "'");
-        if (currentBg === `url('${newImageUrl}')`) return;
-    }
-
-    backgroundLayers.isTransitioning = true;
-
-    const currentLayer = isLayer1Active ? backgroundLayers.layer1 : backgroundLayers.layer2;
-    const nextLayer = isLayer1Active ? backgroundLayers.layer2 : backgroundLayers.layer1;
-    const isBlurLayer1 = backgroundLayers.blurCurrentActive === 1;
-    const currentBlurLayer = isBlurLayer1 ? backgroundLayers.blurLayer1 : backgroundLayers.blurLayer2;
-    const nextBlurLayer = isBlurLayer1 ? backgroundLayers.blurLayer2 : backgroundLayers.blurLayer1;
-
-    nextLayer.style.backgroundImage = `url('${newImageUrl}')`;
-    if (nextBlurLayer) nextBlurLayer.style.backgroundImage = `url('${newImageUrl}')`;
-
-    applyBackgroundStyle();
-
-    setTimeout(() => {
-        currentLayer.style.opacity = '0';
-        nextLayer.style.opacity = '1';
-        if (currentBlurLayer) currentBlurLayer.style.opacity = '0';
-        if (nextBlurLayer) nextBlurLayer.style.opacity = '1';
-
-        backgroundLayers.currentActive = isLayer1Active ? 2 : 1;
-        backgroundLayers.blurCurrentActive = isBlurLayer1 ? 2 : 1;
-
-        setTimeout(() => {
-            backgroundLayers.isTransitioning = false;
-            setStableUrl(newImageUrl);
-        }, 1000);
-    }, 50);
+    setBackgroundUrl(newImageUrl);
 }
 
 /** Update playlist */

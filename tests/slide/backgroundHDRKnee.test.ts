@@ -12,7 +12,7 @@ vi.mock('@/utils/logger', () => ({
     debugLogger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
-import { kneeFromP98 } from '@/modules/slide/backgroundHDR';
+import { kneeFromP98 } from '@/modules/slide/renderer';
 
 describe('kneeFromP98', () => {
     it('亮图（P98 > 0.92）钳在 0.8：维持 v3 高光克制', () => {

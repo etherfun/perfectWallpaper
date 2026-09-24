@@ -24,39 +24,8 @@ export const pictures = {
     },
 };
 
-// Background layers (DOM elements) - shared between modules
-export const backgroundLayers = {
-    get container(): HTMLElement {
-        return document.querySelector('#background-container') as HTMLElement;
-    },
-    get layer1(): HTMLElement {
-        return document.querySelector('#background-layer1') as HTMLElement;
-    },
-    get layer2(): HTMLElement {
-        return document.querySelector('#background-layer2') as HTMLElement;
-    },
-    get blurLayer1(): HTMLElement {
-        return document.querySelector('#background-blur-layer1') as HTMLElement;
-    },
-    get blurLayer2(): HTMLElement {
-        return document.querySelector('#background-blur-layer2') as HTMLElement;
-    },
-    currentActive: 1 as 1 | 2,
-    blurCurrentActive: 1 as 1 | 2,
-    isTransitioning: false,
-};
-
-// Background layers interface
-export interface BackgroundLayers {
-    container: HTMLElement;
-    layer1: HTMLElement;
-    layer2: HTMLElement;
-    blurLayer1: HTMLElement;
-    blurLayer2: HTMLElement;
-    currentActive: 1 | 2;
-    blurCurrentActive: 1 | 2;
-    isTransitioning: boolean;
-}
+// 背景的 DOM 双层结构（#background-layer1/2 + blur 层）已由 renderer.ts 的
+// canvas 原生渲染取代，backgroundLayers 状态与其类型一并移除。
 
 // Photo info structure
 export interface PhotoInfo {

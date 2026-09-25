@@ -133,6 +133,8 @@ let activateBackoff = ACTIVATE_BACKOFF_MIN;
 let lastKneeSampleAt = -Infinity;
 let appliedKneeOverride: number | null = null;
 let kneeSampler: HTMLCanvasElement | null = null;
+/** 可读性探针画布（1×1，willReadFrequently） */
+let probeCanvas: HTMLCanvasElement | null = null;
 let statsExposed = false;
 const stats = { frames: 0, renders: 0, uploads: 0, skip: '', autoKnee: null as number | null };
 
@@ -371,12 +373,25 @@ function drawTiled(
 
 /** 读回 1×1 像素判定源画布是否可读。跨域图 drawImage 会让画布永久污染，之后
  * copyExternalImageToTexture 必然抛错——每个 URL 只探一次；污染只停 HDR 增益，
- * 2D 显示不受影响。 */
+ * 2D 显示不受影响。读回走 1×1 的 willReadFrequently 小画布（污染随 drawImage
+ * 传递，判定语义相同）：主画布（2560×1600）反复 getImageData 会触发 Chromium
+ * 的 willReadFrequently 警告，且每次都带整幅回读的同步开销。 */
 function probeReadable(ctx: CanvasRenderingContext2D, url: string): boolean {
     if (readableUrls.has(url)) return true;
     if (unreadableUrls.has(url)) return false;
     try {
-        ctx.getImageData(0, 0, 1, 1);
+        if (!probeCanvas) {
+            probeCanvas = document.createElement('canvas');
+            probeCanvas.width = 1;
+            probeCanvas.height = 1;
+        }
+        const pctx = probeCanvas.getContext('2d', { willReadFrequently: true });
+        if (!pctx) {
+            rememberUrl(readableUrls, url); // 探针不可用：乐观放行（tick 的 try/catch 兜底）
+            return true;
+        }
+        pctx.drawImage(ctx.canvas, 0, 0, 1, 1, 0, 0, 1, 1);
+        pctx.getImageData(0, 0, 1, 1);
         rememberUrl(readableUrls, url);
         return true;
     } catch {

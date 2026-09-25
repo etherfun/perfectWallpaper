@@ -319,19 +319,38 @@ export function setHDRCanvasParams(key: string, params: HDRCanvasParams | null):
 let device: GPUDeviceLike | null = null;
 let pipeline: GPUPipelineLike | null = null;
 let sampler: unknown = null;
+/** 共享初始化的单飞 Promise：并发激活（调用方重试 + retryHDRCanvasLayers）必须
+ * 复用同一个设备，否则一次 await 期间另一个调用会再 requestDevice()，输的设备
+ * 创建的 buffer/texture 被赢的设备使用 → 一串
+ * 「X is associated with [Device], and cannot be used with [Device]」。 */
+let sharedInit: Promise<boolean> | null = null;
 
-/** 设备/管线惰性初始化（共享；失败返回 false 并保持无设备状态） */
-async function ensureShared(): Promise<boolean> {
-    if (device && pipeline) return true;
-    device = await requestWebGPUDevice();
-    if (!device) return false;
-    const module = device.createShaderModule({ code: WGSL });
-    pipeline = device.createRenderPipeline({
+/** 设备/管线惰性初始化（共享单例；失败返回 false 并允许下次重试） */
+function ensureShared(): Promise<boolean> {
+    if (device && pipeline) return Promise.resolve(true);
+    if (!sharedInit) {
+        sharedInit = initShared().finally(() => {
+            sharedInit = null; // 成功后走上面短路；失败则允许下次重试
+        });
+    }
+    return sharedInit;
+}
+
+async function initShared(): Promise<boolean> {
+    const nextDevice = await requestWebGPUDevice();
+    if (!nextDevice) return false;
+    const module = nextDevice.createShaderModule({ code: WGSL });
+    const nextPipeline = nextDevice.createRenderPipeline({
         layout: 'auto',
         vertex: { module, entryPoint: 'vs' },
         fragment: { module, entryPoint: 'fs', targets: [{ format: 'rgba16float' }] },
     });
-    sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+    const nextSampler = nextDevice.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+    // 全部就绪后才写共享变量：避免「device 已写、pipeline 未写」的半初始化窗口
+    // 又触发第二次 requestDevice
+    device = nextDevice;
+    pipeline = nextPipeline;
+    sampler = nextSampler;
     return true;
 }
 
@@ -457,7 +476,9 @@ export async function ensureHDRCanvas(
             canvas,
             ctx: null as unknown as GPULayerContext,
             texture: null as unknown as GPUTextureLike,
-            uniformBuffer: device!.createBuffer({ size: 48, usage: BUFFER_USAGE }),
+            // 64B ≥ WGSL struct U 的 minBindingSize：12 个字段 = 52B，uniform
+            // 地址空间按 8 对齐取整到 56（48 会触发 CreateBindGroup 校验失败）
+            uniformBuffer: device!.createBuffer({ size: 64, usage: BUFFER_USAGE }),
             bindGroup: null,
             texWidth: 0,
             texHeight: 0,

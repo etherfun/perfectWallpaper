@@ -1,0 +1,134 @@
+// @vitest-environment jsdom
+/**
+ * Tests for src/modules/hdr/canvasHDR.ts — 显示层的设备共享与资源尺寸门禁。
+ *
+ * 回归两个真实事故（WE 控制台验证的 WebGPU 校验错误）：
+ * 1. uniform buffer 尺寸必须 ≥ WGSL struct U 的 minBindingSize（加 dither 后
+ *    12 字段 = 52B → uniform 布局取整 56B；buffer 仍是 48 会 BindGroup 校验失败，
+ *    进而整条命令缓冲失效）；
+ * 2. 并发激活必须复用同一个 GPUDevice：旧实现「先 await 再赋值」，两个调用
+ *    （接入方重试 + retryHDRCanvasLayers）会各自 requestDevice()，输的设备的
+ *    buffer 被赢的设备使用 → 「X is associated with [Device], cannot be used
+ *    with [Device]」。
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const canvasMod = vi.hoisted(() => ({
+    requestWebGPUDevice: vi.fn(),
+    detectWebGPUHDRSupport: vi.fn(async () => true),
+}));
+
+vi.mock('@/modules/hdr/canvas', () => ({
+    requestWebGPUDevice: canvasMod.requestWebGPUDevice,
+    detectWebGPUHDRSupport: canvasMod.detectWebGPUHDRSupport,
+}));
+vi.mock('@/modules/hdr/detect', () => ({
+    detectHDRSupport: () => true,
+    detectHDRSupportRaw: () => true,
+    setHDRForceDetected: () => {},
+}));
+vi.mock('@/stores/config', () => ({
+    useConfigStore: () => ({
+        hdr_enabled: true,
+        hdr_intensity: 150,
+        hdr_gain_mode: 'gain_map',
+        hdr_area_cap: true,
+        hdr_desat: 25,
+        hdr_shoulder: true,
+        hdr_knee: 80,
+        hdr_auto_knee: true,
+    }),
+}));
+vi.mock('@/utils/logger', () => ({
+    debugLogger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+type FakeDevice = ReturnType<typeof makeDevice>;
+
+function makeDevice() {
+    return {
+        createShaderModule: vi.fn(() => ({})),
+        createRenderPipeline: vi.fn(() => ({ getBindGroupLayout: () => ({}) })),
+        createBindGroup: vi.fn(() => ({})),
+        createSampler: vi.fn(() => ({})),
+        createBuffer: vi.fn((options: { size: number }) => ({ destroy: vi.fn(), options })),
+        createTexture: vi.fn(() => ({ createView: () => ({}), destroy: vi.fn() })),
+        createCommandEncoder: vi.fn(() => ({
+            beginRenderPass: () => ({
+                setPipeline: () => {},
+                setBindGroup: () => {},
+                draw: () => {},
+                end: () => {},
+            }),
+            finish: () => ({}),
+        })),
+        queue: { submit: vi.fn(), writeBuffer: vi.fn(), copyExternalImageToTexture: vi.fn() },
+        pushErrorScope: vi.fn(),
+        popErrorScope: vi.fn(async () => null),
+        destroy: vi.fn(),
+    };
+}
+
+let device: FakeDevice;
+
+function makeSource(): HTMLCanvasElement {
+    const el = document.createElement('canvas');
+    el.width = 64;
+    el.height = 64;
+    document.body.appendChild(el);
+    return el;
+}
+
+beforeEach(() => {
+    document.body.innerHTML = '';
+    device = makeDevice();
+    canvasMod.requestWebGPUDevice.mockImplementation(async () => device);
+    canvasMod.detectWebGPUHDRSupport.mockImplementation(async () => true);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((id: string) =>
+        id === 'webgpu'
+            ? { configure: vi.fn(), getCurrentTexture: () => ({ createView: () => ({}) }) }
+            : null) as never);
+});
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
+    vi.resetModules();
+});
+
+describe('canvasHDR 设备共享与资源尺寸', () => {
+    it('uniform buffer 尺寸 ≥ WGSL 结构体 minBindingSize（56B）', async () => {
+        const mod = await import('@/modules/hdr/canvasHDR');
+        const ok = await mod.ensureHDRCanvas('bg-image', makeSource());
+        expect(ok).toBe(true);
+        const sizes = device.createBuffer.mock.calls.map(call => call[0].size);
+        expect(sizes.length).toBeGreaterThan(0);
+        expect(Math.min(...sizes)).toBeGreaterThanOrEqual(64);
+    });
+
+    it('并发激活复用同一个设备（单飞初始化）', async () => {
+        const mod = await import('@/modules/hdr/canvasHDR');
+        const [a, b] = await Promise.all([
+            mod.ensureHDRCanvas('layer-a', makeSource()),
+            mod.ensureHDRCanvas('layer-b', makeSource()),
+        ]);
+        expect(a).toBe(true);
+        expect(b).toBe(true);
+        expect(canvasMod.requestWebGPUDevice).toHaveBeenCalledTimes(1);
+        const status = mod.getHDRCanvasLayerStatus();
+        expect(status.layers.map(l => l.key).sort()).toEqual(['layer-a', 'layer-b']);
+    });
+
+    it('同一 key 的并发激活只挂一块画布（await 后复查）', async () => {
+        const mod = await import('@/modules/hdr/canvasHDR');
+        const source = makeSource();
+        const [a, b] = await Promise.all([
+            mod.ensureHDRCanvas('bg-image', source),
+            mod.ensureHDRCanvas('bg-image', source),
+        ]);
+        expect(a).toBe(true);
+        expect(b).toBe(true);
+        expect(document.querySelectorAll('#hdr-bg-image').length).toBe(1);
+    });
+});

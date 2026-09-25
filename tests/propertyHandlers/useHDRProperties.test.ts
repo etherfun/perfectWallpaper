@@ -91,15 +91,6 @@ describe('useHDRProperties', () => {
         expect(store.hdr_knee).toBe(95); // 非法值不写入
     });
 
-    test('patches hdr_auto_knee as boolean', () => {
-        stubMatchMedia(true);
-        const store = useConfigStore();
-        useHDRProperties({ hdr_auto_knee: { value: false } } as never);
-        expect(store.hdr_auto_knee).toBe(false);
-        useHDRProperties({ hdr_auto_knee: { value: true } } as never);
-        expect(store.hdr_auto_knee).toBe(true);
-    });
-
     test('patches bg_hdr_* (背景独立参数) with clamping', () => {
         stubMatchMedia(true);
         const store = useConfigStore();
@@ -108,13 +99,13 @@ describe('useHDRProperties', () => {
             hdr_intensity: { value: 150 },
             bg_hdr_intensity: { value: 260 },
             bg_hdr_knee: { value: 60 },
-            bg_hdr_auto_knee: { value: true },
+            bg_hdr_auto_strength: { value: true },
             bg_hdr_dither: { value: true },
         } as never);
 
         expect(store.bg_hdr_intensity).toBe(260);
         expect(store.bg_hdr_knee).toBe(60);
-        expect(store.bg_hdr_auto_knee).toBe(true);
+        expect(store.bg_hdr_auto_strength).toBe(true);
         expect(store.bg_hdr_dither).toBe(true);
 
         useHDRProperties({ bg_hdr_intensity: { value: 10 } } as never);
@@ -127,8 +118,8 @@ describe('useHDRProperties', () => {
         expect(store.bg_hdr_knee).toBe(50);
         useHDRProperties({ bg_hdr_knee: { value: 120 } } as never);
         expect(store.bg_hdr_knee).toBe(95);
-        useHDRProperties({ bg_hdr_auto_knee: { value: false } } as never);
-        expect(store.bg_hdr_auto_knee).toBe(false);
+        useHDRProperties({ bg_hdr_auto_strength: { value: false } } as never);
+        expect(store.bg_hdr_auto_strength).toBe(false);
         useHDRProperties({ bg_hdr_dither: { value: false } } as never);
         expect(store.bg_hdr_dither).toBe(false);
     });

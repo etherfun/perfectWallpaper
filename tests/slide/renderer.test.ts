@@ -18,7 +18,6 @@ const hdrCanvas = vi.hoisted(() => ({
     isHDRCanvasActive: vi.fn(() => false),
     removeHDRCanvas: vi.fn(),
     tickHDRCanvas: vi.fn(),
-    setHDRCanvasKneeOverride: vi.fn(),
     setHDRCanvasParams: vi.fn(),
     setHDRCanvasAuxSource: vi.fn(),
 }));
@@ -39,10 +38,9 @@ const storeState = vi.hoisted(() => ({
     hdr_desat: 25,
     hdr_shoulder: true,
     hdr_knee: 80,
-    hdr_auto_knee: true,
     bg_hdr_intensity: 150,
     bg_hdr_knee: 80,
-    bg_hdr_auto_knee: true,
+    bg_hdr_auto_strength: true,
     bg_hdr_dither: true,
 }));
 
@@ -116,7 +114,7 @@ beforeEach(async () => {
     storeState.hdr_enabled = false;
     storeState.bg_hdr_intensity = 150;
     storeState.bg_hdr_knee = 80;
-    storeState.bg_hdr_auto_knee = true;
+    storeState.bg_hdr_auto_strength = true;
     storeState.bg_hdr_dither = true;
     hdrCanvas.ensureHDRCanvas.mockImplementation(async () => true);
     hdrCanvas.isHDRCanvasActive.mockReturnValue(false);
@@ -303,6 +301,56 @@ describe('renderer HDR 层维持', () => {
         // jsdom 视口 1024x768 → 1/16 = 64x48
         expect(aux.width).toBe(64);
         expect(aux.height).toBe(48);
+    });
+
+    it('大面积过曝 → 自适应下调强度到下限 140%，膝点不受影响', async () => {
+        storeState.hdr_enabled = true;
+        let active = false;
+        hdrCanvas.ensureHDRCanvas.mockImplementation(async () => {
+            active = true;
+            return true;
+        });
+        hdrCanvas.isHDRCanvasActive.mockImplementation(() => active);
+        // 全画布 ≥254/255：P_ov = 1 → 因子 0.7 → 150 × 0.7 = 105 < 下限 140
+        (ctxStub.getImageData as ReturnType<typeof vi.fn>).mockImplementation(() => ({
+            data: new Uint8ClampedArray([255, 255, 255, 255]),
+        }));
+        mod!.setBackgroundUrl('file:///a.jpg', { immediate: true });
+        await loadLastImage();
+        await Promise.resolve();
+        // 采样间隔 1s：每帧先唤醒（否则会落到 500ms 空闲定时器上）
+        for (let i = 0; i < 70; i++) {
+            mod!.setFitFromConfig(1, undefined, undefined, undefined);
+            pump(1);
+        }
+        const calls = hdrCanvas.setHDRCanvasParams.mock.calls;
+        const last = calls[calls.length - 1]?.[1] as { intensity: number; knee: number };
+        expect(last.intensity).toBe(140); // 下调但守住肩部起点下限
+        expect(last.knee).toBe(80); // 膝点固定由面板决定，内容不参与
+    });
+
+    it('关掉自适应强度 → 过曝也不降档（强度仍为面板值）', async () => {
+        storeState.hdr_enabled = true;
+        storeState.bg_hdr_auto_strength = false;
+        let active = false;
+        hdrCanvas.ensureHDRCanvas.mockImplementation(async () => {
+            active = true;
+            return true;
+        });
+        hdrCanvas.isHDRCanvasActive.mockImplementation(() => active);
+        (ctxStub.getImageData as ReturnType<typeof vi.fn>).mockImplementation(() => ({
+            data: new Uint8ClampedArray([255, 255, 255, 255]),
+        }));
+        mod!.setBackgroundUrl('file:///a.jpg', { immediate: true });
+        await loadLastImage();
+        await Promise.resolve();
+        for (let i = 0; i < 70; i++) {
+            mod!.setFitFromConfig(1, undefined, undefined, undefined);
+            pump(1);
+        }
+        const calls = hdrCanvas.setHDRCanvasParams.mock.calls;
+        const last = calls[calls.length - 1]?.[1] as { intensity: number };
+        expect(last.intensity).toBe(150);
     });
 
     it('hdr 关闭时不生成均值画布（不做无谓降采样）', async () => {

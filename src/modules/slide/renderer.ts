@@ -13,7 +13,7 @@
  * - HDR：这块 canvas 直接作为 canvasHDR 的源（'bg-image' 层，标准挂载——
  *   激活后源被隐藏、WebGPU 画布顶上，拆除时自动还原），渲染后 tick 上传；
  *   过渡期 tick 限频（40ms，≈25fps）平衡平滑度与纹理上传开销；
- * - 跨域污染只影响像素读取（HDR 增益 + 膝点采样），2D 显示照常——比旧镜像
+ * - 跨域污染只影响像素读取（HDR 增益 + 自适应强度采样），2D 显示照常——比旧镜像
  *   方案（不可读 → 整层不画、只剩 CSS 背景）的降级更合理；
  * - 图片解码：createImageBitmap 离线程解码 + cover 预缩放（drawImage 退化为
  *   1:1 拷贝），失败退回 img.decode() 路径；URL+目标尺寸为缓存键。
@@ -27,7 +27,6 @@ import {
     isHDRCanvasActive,
     removeHDRCanvas,
     setHDRCanvasAuxSource,
-    setHDRCanvasKneeOverride,
     setHDRCanvasParams,
     tickHDRCanvas,
 } from '@/modules/hdr/canvasHDR';
@@ -65,12 +64,18 @@ const URL_MEMO_MAX = 32;
 /** 模糊背板降采样倍数：blur 半径同比缩小，CPU 与内存约省 n² 倍 */
 const BLUR_DOWNSCALE = 4;
 const BLUR_RADIUS = 24;
-/** 自适应膝点采样宽度（px）与采样间隔（ms）；P98 与膝点的偏移 */
-const KNEE_SAMPLE_WIDTH = 128;
-const KNEE_SAMPLE_INTERVAL = 1000;
-const KNEE_P98_OFFSET = 0.12;
-const KNEE_MIN = 0.5;
-const KNEE_MAX = 0.8;
+/** 自适应强度采样宽度（px）与采样间隔（ms） */
+const POV_SAMPLE_WIDTH = 128;
+const POV_SAMPLE_INTERVAL = 1000;
+/** 过曝判据：编码值 ≥254/255 ≈ 线性 ≥0.991（与参考实现同阈值） */
+const POV_OVER_CODE = 254;
+/** P_ov 5% 起负反馈、50% 打满，最多下调 30% */
+const POV_LO = 0.05;
+const POV_HI = 0.5;
+const POV_MAX_DROP = 0.3;
+/** 下调后的强度下限（140%）：肩部起点 t = 0.75·Lmax 必须 ≥ 1，
+ * 否则连 SDR 白都会被肩部压暗（参考实现 strengthEff 的下限） */
+const STRENGTH_FLOOR = 140;
 /** 过渡期间 HDR 纹理上传的最小间隔（ms，≈25fps） */
 const FADE_TICK_MIN = 40;
 /** 局部均值画布的总降采样倍数（两级 4× 抽样的乘积）：1/16 分辨率，
@@ -135,16 +140,25 @@ let lastSig = ''; // HDR 参数 + 开关签名
 let lastTickAt = 0; // HDR 纹理上传节流
 let lastActivateAt = -Infinity; // 首次激活不等退避
 let activateBackoff = ACTIVATE_BACKOFF_MIN;
-let lastKneeSampleAt = -Infinity;
-let appliedKneeOverride: number | null = null;
-let kneeSampler: HTMLCanvasElement | null = null;
+let lastPovSampleAt = -Infinity;
+let strengthFactor = 1; // 自适应强度因子（1 = 不降档）
+/** 已下发的层参数（去重：自适应每秒算一次，值没变就不重算 uniform） */
+let pushedParams: { intensity: number; knee: number; dither: boolean } | null = null;
+let povSampler: HTMLCanvasElement | null = null;
 /** 可读性探针画布（1×1，willReadFrequently） */
 let probeCanvas: HTMLCanvasElement | null = null;
 /** 局部均值画布（1/16）与其中间降采样暂存 */
 let meanCanvas: HTMLCanvasElement | null = null;
 let meanScratch: HTMLCanvasElement | null = null;
 let statsExposed = false;
-const stats = { frames: 0, renders: 0, uploads: 0, skip: '', autoKnee: null as number | null };
+const stats = {
+    frames: 0,
+    renders: 0,
+    uploads: 0,
+    skip: '',
+    pOv: null as number | null,
+    strengthFactor: 1,
+};
 
 const imageListeners = new Set<(url: string) => void>();
 
@@ -531,43 +545,50 @@ function updateMeanCanvas(source: HTMLCanvasElement): void {
     setHDRCanvasAuxSource(KEY, meanCanvas);
 }
 
-/** P98（渲染结果 max 通道线性亮度的 98 分位）→ 增益膝点。
- * 有界 [0.5, 0.8]：亮图不低于 0.8（维持 v3 的高光克制），暗图最多降到 0.5
- * （dev 实测膝点 0.5 才能让普通照片产生可见增益，见 0.02% → 2.4% 的扫描数据）。 */
-export function kneeFromP98(p98: number): number {
-    if (!Number.isFinite(p98)) return KNEE_MAX;
-    return Math.min(KNEE_MAX, Math.max(KNEE_MIN, p98 - KNEE_P98_OFFSET));
+function smoothstep(a: number, b: number, x: number): number {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
 }
 
-/** 采样渲染结果的自适应膝点（128px 降采样读回；画布不可读时返回 null） */
-function sampleKnee(): number | null {
+/** 过曝像素占比 P_ov → 强度因子（1 = 不降档）。
+ * 内容自适应只体现在「乘子」上，膝点固定不动——BT.2446-B/HDRCNN 等参考实现的共识是
+ * 「断点固定、乘子才是关键」；把膝点压进中间调会让亮彩色整片越过 SDR 白、三通道一起
+ * 溢出成发白（实测踩过）。 */
+export function autoStrengthFactor(pOv: number): number {
+    if (!Number.isFinite(pOv)) return 1;
+    return 1 - POV_MAX_DROP * smoothstep(POV_LO, POV_HI, pOv);
+}
+
+/** 生效强度（%）：强度 × 自适应因子，下限 min(强度, 140%)——见 STRENGTH_FLOOR */
+export function effectiveIntensity(intensity: number, factor: number): number {
+    if (!Number.isFinite(factor) || factor <= 0) return intensity;
+    return Math.max(intensity * factor, Math.min(intensity, STRENGTH_FLOOR));
+}
+
+/** 采样渲染结果的过曝占比（128px 降采样读回；画布不可读时返回 null） */
+function samplePov(): number | null {
     const canvas = boundCanvas;
     if (!canvas || canvas.width < 8) return null;
-    if (!kneeSampler) kneeSampler = document.createElement('canvas');
-    const w = KNEE_SAMPLE_WIDTH;
+    if (!povSampler) povSampler = document.createElement('canvas');
+    const w = POV_SAMPLE_WIDTH;
     const h = Math.max(2, Math.round((w * canvas.height) / canvas.width));
-    if (kneeSampler.width !== w || kneeSampler.height !== h) {
-        kneeSampler.width = w;
-        kneeSampler.height = h;
+    if (povSampler.width !== w || povSampler.height !== h) {
+        povSampler.width = w;
+        povSampler.height = h;
     }
-    const ctx = kneeSampler.getContext('2d', { willReadFrequently: true });
+    const ctx = povSampler.getContext('2d', { willReadFrequently: true });
     if (!ctx) return null;
     try {
         ctx.drawImage(canvas, 0, 0, w, h);
         const data = ctx.getImageData(0, 0, w, h).data;
-        const maxes: number[] = [];
+        let over = 0;
+        let count = 0;
         for (let i = 0; i < data.length; i += 4) {
-            let m = 0;
-            for (let k = 0; k < 3; k++) {
-                const e = (data[i + k] ?? 255) / 255;
-                const l = e <= 0.04045 ? e / 12.92 : Math.pow((e + 0.055) / 1.055, 2.4);
-                if (l > m) m = l;
-            }
-            maxes.push(m);
+            const m = Math.max(data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0);
+            if (m >= POV_OVER_CODE) over++;
+            count++;
         }
-        maxes.sort((a, b) => a - b);
-        const p98 = maxes[Math.min(maxes.length - 1, Math.floor(0.98 * maxes.length))] ?? 0;
-        return kneeFromP98(p98);
+        return count > 0 ? over / count : null;
     } catch {
         return null; // 画布不可读（污染）——自适应跳过
     }
@@ -617,7 +638,7 @@ function ensureCanvas(): HTMLCanvasElement | null {
 type ConfigSnapshot = {
     mode: number;
     hdrOn: boolean;
-    autoKnee: boolean;
+    autoStrength: boolean;
     gainMapMode: boolean;
     bgIntensity: number;
     bgKnee: number;
@@ -631,7 +652,7 @@ function readConfig(): ConfigSnapshot | null {
         return {
             mode: Number(config.wallpaper_mode ?? 1),
             hdrOn: config.hdr_enabled === true,
-            autoKnee: config.bg_hdr_auto_knee !== false,
+            autoStrength: config.bg_hdr_auto_strength !== false,
             gainMapMode: config.hdr_gain_mode !== 'uniform',
             bgIntensity:
                 typeof config.bg_hdr_intensity === 'number' ? config.bg_hdr_intensity : 150,
@@ -644,7 +665,7 @@ function readConfig(): ConfigSnapshot | null {
                 config.hdr_shoulder,
                 config.bg_hdr_intensity,
                 config.bg_hdr_knee,
-                config.bg_hdr_auto_knee,
+                config.bg_hdr_auto_strength,
                 config.bg_hdr_dither,
             ].join(','),
         };
@@ -689,31 +710,58 @@ function hdrOps(now: number, fadeActive: boolean, config: ConfigSnapshot): void 
         lastTickAt = now;
         stats.uploads++;
         tickHDRCanvas(KEY);
-        kneeOps(now, config, fadeActive);
+        strengthOps(now, config, fadeActive);
     }
 }
 
-/** 自适应膝点维护（关闭自适应/均匀倍率时清除覆盖）。过渡期间不采样：合成结果
- * 是两张图的混合，采样值会把整幅亮度带偏。 */
-function kneeOps(now: number, config: ConfigSnapshot, fadeActive: boolean): void {
-    if (appliedKneeOverride !== null && (!config.autoKnee || !config.gainMapMode)) {
-        appliedKneeOverride = null;
-        stats.autoKnee = null;
-        setHDRCanvasKneeOverride(KEY, null);
+/** 把面板参数（含自适应因子）下发给 HDR 层；值没变则跳过（避免每秒重算 uniform） */
+function pushLayerParams(config: ConfigSnapshot): void {
+    const intensity = config.autoStrength
+        ? effectiveIntensity(config.bgIntensity, strengthFactor)
+        : config.bgIntensity;
+    const prev = pushedParams;
+    if (
+        prev &&
+        prev.intensity === intensity &&
+        prev.knee === config.bgKnee &&
+        prev.dither === config.bgDither
+    ) {
+        return;
+    }
+    pushedParams = { intensity, knee: config.bgKnee, dither: config.bgDither };
+    setHDRCanvasParams(KEY, {
+        intensity,
+        knee: config.bgKnee,
+        dither: config.bgDither,
+    });
+}
+
+/** 自适应强度维护（关闭时因子回到 1）。过渡期间不采样：合成结果是两张图的
+ * 混合，过曝占比不能代表任何一张。膝点不受此影响——固定由面板决定。 */
+function strengthOps(now: number, config: ConfigSnapshot, fadeActive: boolean): void {
+    if (!config.autoStrength || !config.gainMapMode) {
+        if (strengthFactor !== 1) {
+            strengthFactor = 1;
+            stats.pOv = null;
+            stats.strengthFactor = 1;
+            pushLayerParams(config);
+        }
         return;
     }
     if (fadeActive) {
-        lastKneeSampleAt = -Infinity; // 过渡一结束立刻按稳定的新图采样
+        lastPovSampleAt = -Infinity; // 过渡一结束立刻按稳定的新图采样
         return;
     }
-    if (config.autoKnee && config.gainMapMode && now - lastKneeSampleAt >= KNEE_SAMPLE_INTERVAL) {
-        lastKneeSampleAt = now;
-        const knee = sampleKnee();
-        if (knee !== null && knee !== appliedKneeOverride) {
-            appliedKneeOverride = knee;
-            stats.autoKnee = knee;
-            setHDRCanvasKneeOverride(KEY, knee);
-        }
+    if (now - lastPovSampleAt < POV_SAMPLE_INTERVAL) return;
+    lastPovSampleAt = now;
+    const pOv = samplePov();
+    if (pOv === null) return;
+    const factor = autoStrengthFactor(pOv);
+    stats.pOv = pOv;
+    stats.strengthFactor = factor;
+    if (Math.abs(factor - strengthFactor) > 1e-3) {
+        strengthFactor = factor;
+        pushLayerParams(config);
     }
 }
 
@@ -769,16 +817,12 @@ function frame(): number {
         return IDLE_DELAY; // 无图模式：不渲染不激活，慢轮询等切回
     }
     const now = performance.now();
-    // HDR 参数 / 开关变化（静止背景也要即时响应；膝点需要重采样）
+    // HDR 参数 / 开关变化（静止背景也要即时响应）
     if (config.sig !== lastSig) {
         lastSig = config.sig;
-        lastKneeSampleAt = -Infinity;
+        lastPovSampleAt = -Infinity; // 参数变了重新评估自适应强度
         // 背景专属参数：强度/膝点/抖动独立于全局 HDR 设置（层未激活时登记，激活即生效）
-        setHDRCanvasParams(KEY, {
-            intensity: config.bgIntensity,
-            knee: config.bgKnee,
-            dither: config.bgDither,
-        });
+        pushLayerParams(config);
         if (contentDrawn) renderDirty = true;
     }
     if (!statsExposed) exposeStats();

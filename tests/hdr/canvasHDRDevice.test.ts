@@ -36,8 +36,7 @@ vi.mock('@/stores/config', () => ({
         hdr_desat: 25,
         hdr_shoulder: true,
         hdr_knee: 80,
-        hdr_auto_knee: true,
-    }),
+        }),
 }));
 vi.mock('@/utils/logger', () => ({
     debugLogger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -172,12 +171,12 @@ describe('uniformArray 槽位布局', () => {
     it('auxOn 槽位：默认 0，传入即 1（长度不变）', async () => {
         const mod = await import('@/modules/hdr/canvasHDR');
         expect(mod.uniformArray(64, 64)[10]).toBe(0);
-        expect(mod.uniformArray(64, 64, false, null, null, 1)[10]).toBe(1);
+        expect(mod.uniformArray(64, 64, false, null, 1)[10]).toBe(1);
     });
 
-    it('每层覆盖按槽位写入（强度/膝点/抖动/平滑），膝点覆盖优先', async () => {
+    it('每层覆盖按槽位写入（强度/膝点/抖动）', async () => {
         const mod = await import('@/modules/hdr/canvasHDR');
-        const arr = mod.uniformArray(64, 64, false, null, {
+        const arr = mod.uniformArray(64, 64, false, {
             intensity: 250,
             knee: 60,
             gainMapMode: true,
@@ -190,12 +189,14 @@ describe('uniformArray 槽位布局', () => {
         const expected = [64, 64, 2.5, 1, 0.6, 0.8, 0, 0, 0, 1, 0, 0, 0];
         arr.forEach((v, i) => expect(v).toBeCloseTo(expected[i] ?? Number.NaN, 5));
 
-        const withOverride = mod.uniformArray(64, 64, false, 0.55, { knee: 60 });
-        expect(withOverride[4]).toBeCloseTo(0.55, 6); // 每图自适应膝点覆盖手动膝点
-        expect(withOverride[5]).toBeCloseTo(0.75, 6);
+        // 膝点斜坡 = [膝点, 膝点 + 0.2]：面板值直接决定，任何内容自适应都不覆盖它
+        // （把膝点压进中间调会让亮彩色整片越过 SDR 白 → 发白，见 renderer.ts）
+        const ramped = mod.uniformArray(64, 64, false, { knee: 80 });
+        expect(ramped[4]).toBeCloseTo(0.8, 6);
+        expect(ramped[5]).toBeCloseTo(1.0, 6);
     });
 
-    it('无覆盖时回落 store 全局值，dither/smooth 默认关', async () => {
+    it('无覆盖时回落 store 全局值，dither/auxOn 默认关', async () => {
         const mod = await import('@/modules/hdr/canvasHDR');
         const arr = mod.uniformArray(64, 64);
         expect(arr[2]).toBe(1.5); // hdr_intensity 150 → 1.5

@@ -186,8 +186,6 @@ interface Layer {
     placement?: HDRCanvasPlacement;
     /** 上次写入的 uniform 快照（静态源跳帧后，参数变化仍能触发一次重渲） */
     lastUniform: Float32Array | null;
-    /** 每图自适应膝点覆盖（null = 用 store 的手动膝点；背景层按图片内容计算） */
-    kneeOverride: number | null;
     /** 每层增益参数覆盖（背景层：独立强度/膝点/抖动，不牵动全局 HDR 设置） */
     params: HDRCanvasParams | null;
     /** 局部均值纹理源（1/16 降采样画布；null = 无，着色器退回稀疏环近似） */
@@ -218,7 +216,7 @@ export function hdrIntensityToMultiplier(intensity: number): number {
 export interface HDRCanvasParams {
     /** 强度 %（100 = 1x，与 hdrIntensityToMultiplier 同一换算） */
     intensity?: number;
-    /** 增益膝点 %（50-95）；被 kneeOverride（每图自适应）覆盖 */
+    /** 增益膝点 %（50-95）：增益斜坡起点，斜坡终点 = 起点 + 0.2（80 = BT.2446-B 固定膝点） */
     knee?: number;
     /** 增益图模式（false = 均匀倍率 v2） */
     gainMapMode?: boolean;
@@ -242,7 +240,6 @@ export function uniformArray(
     width: number,
     height: number,
     bypass = false,
-    kneeOverride?: number | null,
     params?: HDRCanvasParams | null,
     auxOn = 0
 ): Float32Array {
@@ -291,10 +288,6 @@ export function uniformArray(
         if (params.shoulder !== undefined) shoulderOn = params.shoulder ? 1 : 0;
         if (params.dither !== undefined) dither = params.dither ? 1 : 0;
     }
-    if (kneeOverride != null && Number.isFinite(kneeOverride)) {
-        // 每图自适应膝点覆盖（背景层按合成结果采样；手动膝点在此模式下不生效）
-        kneeLow = Math.min(0.95, Math.max(0.5, kneeOverride));
-    }
     return new Float32Array([
         width,
         height,
@@ -336,14 +329,6 @@ export function setHDRCanvasBypass(key: string, on: boolean): void {
     tickHDRCanvas(key);
 }
 
-/** 设置每图自适应膝点覆盖（null = 恢复 store 的手动膝点）。只写状态，由调用方
- * 的下一次 tick 带上——背景镜像在合成后的同一次 tick 里应用，避免重复上传。 */
-export function setHDRCanvasKneeOverride(key: string, knee: number | null): void {
-    const layer = layers.get(key);
-    if (!layer) return;
-    layer.kneeOverride = knee;
-}
-
 /** 每层参数覆盖的登记表：层还没激活（pending）时也要记住，激活后立即生效 */
 const layerParams = new Map<string, HDRCanvasParams>();
 
@@ -360,10 +345,10 @@ export function setHDRCanvasParams(key: string, params: HDRCanvasParams | null):
 }
 
 /**
- * 设置/清除局部均值纹理源（建议 1/16 降采样画布）。这是增益的低通驱动源
- * （膝点平滑与大亮区限幅都改由它驱动）——稀疏环形采样对局部均值的估计误差
- * 是位置相关的周期结构，会表现为条纹/放射状伪影，不能用作低通量。
- * 未提供均值纹理的层保持原行为（稀疏环近似）。同一画布对象重复调用为 no-op。
+ * 设置/清除局部均值纹理源（建议 1/16 降采样画布）：大亮区限幅用它做低频判据。
+ * 稀疏环形采样对局部均值的估计误差是位置相关的周期结构，会表现为条纹/放射状
+ * 伪影，不能用作低通量。未提供均值纹理的层保持原行为（稀疏环近似）。
+ * 同一画布对象重复调用为 no-op。
  */
 export function setHDRCanvasAuxSource(key: string, source: HTMLCanvasElement | null): void {
     if (source) layerAux.set(key, source);
@@ -478,14 +463,7 @@ function recreateTexture(layer: Layer, width: number, height: number, bypass = f
     device.queue.writeBuffer(
         layer.uniformBuffer,
         0,
-        uniformArray(
-            width,
-            height,
-            bypass,
-            layer.kneeOverride,
-            layer.params,
-            layer.auxSource ? 1 : 0
-        )
+        uniformArray(width, height, bypass, layer.params, layer.auxSource ? 1 : 0)
     );
     layer.bindGroup = buildBindGroup(layer);
 }
@@ -579,7 +557,6 @@ export async function ensureHDRCanvas(
             noStyleSync: placement?.skipStyleSync === true,
             placement,
             lastUniform: null,
-            kneeOverride: null,
             params: layerParams.get(key) ?? null,
             auxSource: layerAux.get(key) ?? null,
             auxTexture: null as unknown as GPUTextureLike,
@@ -631,7 +608,6 @@ export function tickHDRCanvas(key: string, dirty = true): void {
         src.width,
         src.height,
         bypassKeys.has(key),
-        layer.kneeOverride,
         layer.params,
         layer.auxSource ? 1 : 0
     );

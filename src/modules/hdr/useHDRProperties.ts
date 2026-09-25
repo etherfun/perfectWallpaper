@@ -25,10 +25,9 @@ export function useHDRProperties(properties: WallpaperProperties, FirstLoad: boo
         properties.hdr_desat !== undefined ||
         properties.hdr_shoulder !== undefined ||
         properties.hdr_knee !== undefined ||
-        properties.hdr_auto_knee !== undefined ||
         properties.bg_hdr_intensity !== undefined ||
         properties.bg_hdr_knee !== undefined ||
-        properties.bg_hdr_auto_knee !== undefined ||
+        properties.bg_hdr_auto_strength !== undefined ||
         properties.bg_hdr_dither !== undefined;
     if (!hasHDRKeys) return;
 
@@ -66,9 +65,6 @@ export function useHDRProperties(properties: WallpaperProperties, FirstLoad: boo
             patch.hdr_knee = Math.min(95, Math.max(50, v));
         }
     }
-    if (properties.hdr_auto_knee !== undefined) {
-        patch.hdr_auto_knee = properties.hdr_auto_knee.value === true;
-    }
     // 背景专属参数（bg-image 层用，见 slide/renderer.ts）：不牵动文字/樱花/音频层
     if (properties.bg_hdr_intensity !== undefined) {
         const v = properties.bg_hdr_intensity.value;
@@ -82,8 +78,8 @@ export function useHDRProperties(properties: WallpaperProperties, FirstLoad: boo
             patch.bg_hdr_knee = Math.min(95, Math.max(50, v));
         }
     }
-    if (properties.bg_hdr_auto_knee !== undefined) {
-        patch.bg_hdr_auto_knee = properties.bg_hdr_auto_knee.value === true;
+    if (properties.bg_hdr_auto_strength !== undefined) {
+        patch.bg_hdr_auto_strength = properties.bg_hdr_auto_strength.value === true;
     }
     if (properties.bg_hdr_dither !== undefined) {
         patch.bg_hdr_dither = properties.bg_hdr_dither.value === true;

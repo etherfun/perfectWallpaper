@@ -417,10 +417,9 @@
                 "ui_hdr_desat": "Highlight Desaturation (%)",
                 "ui_hdr_shoulder": "Highlight Shoulder Compression",
                 "ui_hdr_knee": "Gain Knee (%): text / effect layers (lower = more highlights boosted)",
-                "ui_hdr_auto_knee": "Adaptive Knee Per Image: effect layers (overrides the manual knee)",
-                "ui_bg_hdr_intensity": "Background HDR Boost (%) (independent from text/sakura)",
-                "ui_bg_hdr_knee": "Background Gain Knee (%)",
-                "ui_bg_hdr_auto_knee": "Background Adaptive Knee Per Image",
+                "ui_bg_hdr_intensity": "Background HDR Boost (%): also the output brightness ceiling (150 = up to 1.5x SDR white). Raise this for a stronger effect — not the knee",
+                "ui_bg_hdr_knee": "Background Gain Knee (%): 80 = BT.2446-B standard knee (lower = more content boosted, bright colors wash out)",
+                "ui_bg_hdr_auto_strength": "Background Adaptive Strength (auto-reduce boost when large areas are blown out)",
                 "ui_bg_hdr_dither": "Background Dither (reduce banding / noise)",
                 "ui_music_MuiscVolume": "Volume",
                 "ui_music_directory": "Music Folder (Playlist)",
@@ -998,10 +997,9 @@
                 "ui_hdr_desat": "高光去饱和（%）",
                 "ui_hdr_shoulder": "高光肩部压缩",
                 "ui_hdr_knee": "增益膝点（%）：文字/特效层（越低参与提亮的高光越多）",
-                "ui_hdr_auto_knee": "每图自适应膝点（特效层，开启时覆盖上面的手动膝点）",
-                "ui_bg_hdr_intensity": "背景 HDR 增强强度（%，独立于文字/樱花等其他 HDR）",
-                "ui_bg_hdr_knee": "背景增益膝点（%，越低参与提亮的高光越多）",
-                "ui_bg_hdr_auto_knee": "背景每图自适应膝点（开启时覆盖上面的背景膝点）",
+                "ui_bg_hdr_intensity": "背景 HDR 增强强度（%：同时是输出亮度上限，150 = 最高 1.5× SDR 白。想更抓眼提这里，不要压膝点）",
+                "ui_bg_hdr_knee": "背景增益膝点（%：80 = BT.2446-B 标准膝点；越低参与提亮的内容越多，亮彩色会发白）",
+                "ui_bg_hdr_auto_strength": "背景自适应强度（大面积过曝时自动下调增益；膝点不受影响）",
                 "ui_bg_hdr_dither": "背景输出抖动（抑制增益放大的色带/噪点，推荐开）",
                 "ui_music_MuiscVolume": "音量",
                 "ui_music_directory": "音乐文件夹（播放列表）",
@@ -2023,11 +2021,11 @@
                 "type": "slider",
                 "value": 80
             },
-            "bg_hdr_auto_knee": {
+            "bg_hdr_auto_strength": {
                 "condition": "(hdr_enabled.value == true)",
                 "index": 527,
                 "order": 178,
-                "text": "ui_bg_hdr_auto_knee",
+                "text": "ui_bg_hdr_auto_strength",
                 "type": "bool",
                 "value": true
             },
@@ -2049,14 +2047,6 @@
                 "text": "ui_hdr_knee",
                 "type": "slider",
                 "value": 80
-            },
-            "hdr_auto_knee": {
-                "condition": "(hdr_enabled.value == true)",
-                "index": 524,
-                "order": 624,
-                "text": "ui_hdr_auto_knee",
-                "type": "bool",
-                "value": true
             },
             "hdr_gain_mode": {
                 "condition": "(hdr_enabled.value == true)",

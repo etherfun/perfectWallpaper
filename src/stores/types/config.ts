@@ -291,13 +291,12 @@ export interface ConfigStoreState {
     /** 增益膝点（%，50-95，默认 80；越低参与提亮的高光越多） */
     hdr_knee?: number;
     /** 每图自适应膝点（默认开：按合成结果 P98 计算并覆盖 hdr_knee） */
-    hdr_auto_knee?: boolean;
     /** 背景 HDR 增强强度 %（独立于 hdr_intensity；100-400，默认 150） */
     bg_hdr_intensity?: number;
     /** 背景增益膝点 %（独立于 hdr_knee；50-95，默认 80） */
     bg_hdr_knee?: number;
-    /** 背景每图自适应膝点（默认开，独立于 hdr_auto_knee） */
-    bg_hdr_auto_knee?: boolean;
+    /** 背景自适应强度（默认开，独立于全局设置）：大面积过曝时自动下调增益，膝点不变 */
+    bg_hdr_auto_strength?: boolean;
     /** 背景输出抖动（默认开：抑制增益放大 8-bit 量化台阶的色带/噪点） */
     bg_hdr_dither?: boolean;
 

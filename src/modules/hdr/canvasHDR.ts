@@ -1,15 +1,22 @@
 /**
  * canvas HDR 显示层管理器（WebGPU rgba16float + extended toneMapping）
  *
- * 从樱花 hdrDisplay.ts 通用化的共享底座；当前接入樱花与播放器 aubar。
+ * 从樱花 hdrDisplay.ts 通用化的共享底座；当前接入樱花、播放器 aubar 与背景图
+ * （slide/renderer.ts 的 'bg-image' 层，直接以背景 canvas 为源）。
  *
- * 增益与 DOM 文字 HDR（dom.ts hdrColorValue 的 color(display-p3 编码值×倍率)）
- * 严格同一条变换：copyExternalImageToTexture 已把源 sRGB 编码转线性，shader
- * 先按 CSS Color 4 的**分段 sRGB 曲线**重编码回编码域 × 倍率、再解码输出；
- * 倍率与文字同源（hdrIntensityToMultiplier 单点换算，每帧随 tick 刷新），
- * 强度滑条对两侧即时同步。曾用 pow 2.2 近似曲线——暗部（sRGB 线性 toe 区，
- * 相对偏差可达 ~25%）与亮部（2.4 γ + 0.055 偏移，150% 差 ~4%、400% 差
- * ~20%）都偏离文字的分段曲线，正是「canvas 层与文字倍率不一致」的来源。
+ * 增益有两条路径，域语义不同（2026-09 按业界规范校正，见各处注释）：
+ * - v2「均匀倍率」：编码域 × mult 再解码（mult=1.5 时线性约 2.54×）。与 DOM 文字
+ *   HDR（dom.ts hdrColorValue 的 color(display-p3 编码值×倍率)）同域同曲线，
+ *   这是 CSS 文字唯一能表达的语义，保留为兼容模式；
+ * - v3「增益图」：**线性域** out = c·k（ISO 21496-1 / Ultra HDR 的
+ *   HDR = SDR × 2^logBoost 语义，也是 hdr-test 参考实现的默认域）。膝点、Lmax
+ *   （mult）、肩部、去饱和阈值都在线性尺度上定义，必须在同一域里应用。
+ *   曾按编码域乘 k：实际线性增益 ≈ k^2.4，高光被多提 1.7~2 倍——颗粒感的主因。
+ *
+ * 颗粒/色带的三道处理（均由调用方按层开启，见 HDRCanvasParams）：
+ * - 增益平滑：膝点由「局部均值 + 自身」混合驱动，避免逐像素噪声调制增益；
+ * - 大亮区限幅：亮平坦区（天空/白墙）增益减半；
+ * - 输出抖动：编码域、量化前，10-bit 半 LSB、三角分布（过强会自己变成颗粒）。
  *
  * ⚠️ 带辉光的内容（shadowBlur 一类模糊）**不要直接接入**：辉光与清晰主体
  * 在像素域不可分（8937 实测：圆环本体峰值 α 0.847、无 >0.95 像素，α 软膝/
@@ -19,6 +26,9 @@
  *
  * 共享资源：全部显示层共用一个 GPUDevice、一条管线、一个采样器
  * （管线用 uniform 传尺寸，与画布分辨率无关）；每层独享画布/纹理/uniform。
+ * 设备初始化是单飞 Promise——并发激活（调用方重试 + retryHDRCanvasLayers）
+ * 必须复用同一个设备，否则会出现「X is associated with [Device], cannot be
+ * used with [Device]」的跨设备校验失败。
  *
  * 接入方式：
  *   1. 源画布创建后 `void ensureHDRCanvas(key, canvas)`（幂等，异步探测）；
@@ -124,22 +134,29 @@ fn shoulderC(x: f32, lmax: f32, t: f32) -> f32 {
     if (u.shoulderOn > 0.5) { mout = shoulderC(mout, u.mult, 0.75 * u.mult); }
     // k 恒 ≥ 1：gain map 只提不压（肩部在 Lmax 偏小时可能压出负增益）
     let k = max(mout / max(m, 1e-4), 1.0);
-    // 编码域 × k（与文字 HDR 同域同曲线），再按 max 通道做峰值去饱和
-    var boosted = linearToSrgb(c.rgb) * k;
+    // 线性域增益（HDR = SDR × 2^logBoost，ISO 21496-1 / Ultra HDR 语义，也是
+    // hdr-test 参考实现的默认域）。曾在编码域乘 k：k 是按线性域算出的比值，
+    // 再经 sRGB 曲线解码输出，实际线性增益 ≈ k^2.4（mult 1.5 时实为 2.54×），
+    // 肩部的 Lmax 上限与去饱和阈值全部失准——多出来的那 1.7 倍正是颗粒放大器
+    var outL = c.rgb * k;
     if (u.desat > 0.001) {
-        let mc = max(boosted.r, max(boosted.g, boosted.b));
+        // 峰值去饱和：max 通道超 SDR 白（1.0）后向亮度收敛，防通道裁剪偏色。
+        // 线性域与 mult（Lmax，线性）同尺度，阈值不再失准
+        let mc = max(outL.r, max(outL.g, outL.b));
         let td = smoothstep(1.0, u.mult, mc) * u.desat;
-        let l2 = dot(boosted, vec3f(0.2126, 0.7152, 0.0722));
-        boosted = mix(boosted, vec3f(l2), vec3f(td));
+        let l2 = dot(outL, vec3f(0.2126, 0.7152, 0.0722));
+        outL = mix(outL, vec3f(l2), vec3f(td));
     }
     if (u.dither > 0.001) {
-        // 输出抖动（编码域 ±0.5/255）：增益会放大 8-bit 源图的量化台阶，
-        // 天空/渐变上表现为可见色带（噪点感）；半 LSB 的空间噪声把台阶打散，
-        // 人眼不可见但色带消失
-        let n = (ign(pos.xy) - 0.5) / 255.0;
-        boosted = boosted + vec3f(n);
+        // 抖动：编码域、量化前，幅度 = 10-bit 半 LSB，三角分布（两个独立 IGN 之和）。
+        // 原先 ±0.5/255 是按 8-bit 输出取的振幅，HDR 链路实际是 10-bit 级，
+        // 大了 4 倍——本身就会读成细颗粒（见 momentsingraphics.de/BlueNoise.html）
+        let n1 = ign(pos.xy);
+        let n2 = ign(pos.xy * 1.6180339887 + vec2f(17.0, 31.0));
+        let n = (n1 + n2 - 1.0) * (0.5 / 1023.0);
+        return vec4f(srgbToLinear(linearToSrgb(outL) + vec3f(n)), c.a);
     }
-    return vec4f(srgbToLinear(boosted), c.a);
+    return vec4f(outL, c.a);
 }`;
 
 interface GPULayerContext {

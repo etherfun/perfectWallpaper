@@ -110,14 +110,12 @@ describe('useHDRProperties', () => {
             bg_hdr_knee: { value: 60 },
             bg_hdr_auto_knee: { value: true },
             bg_hdr_dither: { value: true },
-            bg_hdr_smooth: { value: true },
         } as never);
 
         expect(store.bg_hdr_intensity).toBe(260);
         expect(store.bg_hdr_knee).toBe(60);
         expect(store.bg_hdr_auto_knee).toBe(true);
         expect(store.bg_hdr_dither).toBe(true);
-        expect(store.bg_hdr_smooth).toBe(true);
 
         useHDRProperties({ bg_hdr_intensity: { value: 10 } } as never);
         expect(store.bg_hdr_intensity).toBe(100);
@@ -133,8 +131,6 @@ describe('useHDRProperties', () => {
         expect(store.bg_hdr_auto_knee).toBe(false);
         useHDRProperties({ bg_hdr_dither: { value: false } } as never);
         expect(store.bg_hdr_dither).toBe(false);
-        useHDRProperties({ bg_hdr_smooth: { value: false } } as never);
-        expect(store.bg_hdr_smooth).toBe(false);
     });
 
     test('bg_hdr_* push does not change the global text HDR level', () => {

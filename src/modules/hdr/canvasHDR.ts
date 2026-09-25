@@ -13,10 +13,10 @@
  *   （mult）、肩部、去饱和阈值都在线性尺度上定义，必须在同一域里应用。
  *   曾按编码域乘 k：实际线性增益 ≈ k^2.4，高光被多提 1.7~2 倍——颗粒感的主因。
  *
- * 颗粒/色带的三道处理（均由调用方按层开启，见 HDRCanvasParams）：
- * - 增益平滑：膝点由「局部均值 + 自身」混合驱动，避免逐像素噪声调制增益；
- * - 大亮区限幅：亮平坦区（天空/白墙）增益减半；
+ * 颗粒/色带的处理（均由调用方按层开启，见 HDRCanvasParams）：
+ * - 大亮区限幅：亮平坦区（天空/白墙）增益减半，用真实 1/16 降采样均值驱动；
  * - 输出抖动：编码域、量化前，10-bit 半 LSB、三角分布（过强会自己变成颗粒）。
+ * 膝点保持**逐像素**驱动（与参考实现一致）——用局部均值驱动会产生光晕。
  *
  * ⚠️ 带辉光的内容（shadowBlur 一类模糊）**不要直接接入**：辉光与清晰主体
  * 在像素域不可分（8937 实测：圆环本体峰值 α 0.847、无 >0.95 像素，α 软膝/
@@ -53,6 +53,8 @@ import { detectHDRSupport } from './detect';
 const TEXTURE_USAGE =
     0x04 /* TEXTURE_BINDING */ | 0x02 /* COPY_DST */ | 0x10; /* RENDER_ATTACHMENT */
 const BUFFER_USAGE = 0x40 /* UNIFORM */ | 0x08; /* COPY_DST */
+/** 均值纹理：TEXTURE_BINDING | COPY_DST（不需要 RENDER_ATTACHMENT） */
+const AUX_TEXTURE_USAGE = 0x04 /* TEXTURE_BINDING */ | 0x02; /* COPY_DST */
 
 const WGSL = `
 struct U {
@@ -65,13 +67,16 @@ struct U {
     desat: f32,       // 峰值去饱和 0~1
     shoulderOn: f32,  // 指数肩部 0/1
     dither: f32,      // 输出抖动 0/1（抑制增益放大 8-bit 量化台阶的可见色带）
-    smoothOn: f32,    // 增益平滑 0/1（局部均值驱动膝点，抑制逐像素噪声调制出的颗粒）
+    auxOn: f32,       // 是否绑定局部均值纹理（1 = 大亮区限幅用真实低通均值）
     pad1: f32,
     pad2: f32,
 }
 @group(0) @binding(0) var s: sampler;
 @group(0) @binding(1) var t: texture_2d<f32>;
 @group(0) @binding(2) var<uniform> u: U;
+// 局部均值纹理：调用方按 1/16 降采样（Ultra HDR 的 gain map 同构），
+// 线性过滤器做双线性上采样——只用它驱动膝点/限幅这些低频量
+@group(0) @binding(3) var tMean: texture_2d<f32>;
 // CSS Color 4 的 sRGB 分段传递函数（display-p3 沿用同一条曲线）；
 // >1 的扩展分量走同一公式，与 DOM 文字 HDR 的 color() 编解码路径一致
 fn srgbToLinear(c: vec3f) -> vec3f {
@@ -107,28 +112,28 @@ fn shoulderC(x: f32, lmax: f32, t: f32) -> f32 {
     // v3 增益图（hdr-test/sdr-to-hdr.html 同款算法）：
     // 膝点判据用 max(R,G,B)——饱和彩色的亮度天然低于膝点，亮度判据会让彩色无效果
     let m = max(c.r, max(c.g, c.b));
-    var mDrive = m; // 驱动膝点的亮度（可换成局部均值，见下）
-    var capFactor = 1.0; // 大亮区限幅系数
-    if (u.smoothOn > 0.5 || u.areaCapOn > 0.5) {
-        // 8-tap 圆形采样（半径 = 短边 1/16，Rempel 视场角约束 ≤0.5cyc/deg 的简化）
+    // 膝点判据用**逐像素** max(R,G,B)——与参考实现一致。⚠️ 不要用局部均值驱动
+    // 膝点：那样 k 由均值决定、却乘在像素自身值上，亮区附近的暗像素会被一起
+    // 提亮（光晕/拖影），稀疏均值估计下表现为成片条纹（实测踩过）
+    var h = smoothstep(u.kneeLow, u.kneeHigh, m);
+    if (u.auxOn > 0.5) {
+        if (u.areaCapOn > 0.5) {
+            // 大亮区限幅：真实 1/16 降采样均值（线性过滤上采样）——天空/白墙等
+            // 大面积亮区增益减半。低通量必须来自真实降采样，稀疏环估计有伪影
+            let meanC = textureSample(tMean, s, uv).rgb;
+            h = h * (1.0 - 0.5 * smoothstep(0.4, 0.8, lumaE(meanC)));
+        }
+    } else if (u.areaCapOn > 0.5) {
+        // 兜底（未提供均值纹理的层）：8-tap 环形稀疏近似
         let rad = min(u.size.x, u.size.y) / 16.0 / u.size;
-        var accM = 0.0;
         var accL = 0.0;
         for (var i = 0; i < 8; i++) {
             let ang = f32(i) * 0.7853981634;
             let smp = textureSample(t, s, clamp(uv + vec2f(cos(ang), sin(ang)) * rad, vec2f(0.0), vec2f(1.0)));
-            accM += max(smp.r, max(smp.g, smp.b));
             accL += lumaE(smp.rgb);
         }
-        // 增益平滑：膝点由「局部均值 75% + 自身 25%」混合驱动。逐像素亮度驱动时，
-        // 图像噪声会让增益逐像素起伏（放大成可见颗粒）；局部均值让增益在空间上
-        // 平滑变化——Ultra HDR 的 gain map 同样是低分辨率存储 + 双线性上采样。
-        // 保留 25% 自身值以维持边缘处的局部适应性。
-        if (u.smoothOn > 0.5) { mDrive = mix(m, accM / 8.0, 0.75); }
-        // 大亮区限幅：天空/白墙等大面积亮区增益减半
-        if (u.areaCapOn > 0.5) { capFactor = 1.0 - 0.5 * smoothstep(0.4, 0.8, accL / 8.0); }
+        h = h * (1.0 - 0.5 * smoothstep(0.4, 0.8, accL / 8.0));
     }
-    let h = smoothstep(u.kneeLow, u.kneeHigh, mDrive) * capFactor;
     let gain = 1.0 + h * (u.mult - 1.0);
     var mout = m * gain;
     if (u.shoulderOn > 0.5) { mout = shoulderC(mout, u.mult, 0.75 * u.mult); }
@@ -185,6 +190,11 @@ interface Layer {
     kneeOverride: number | null;
     /** 每层增益参数覆盖（背景层：独立强度/膝点/抖动，不牵动全局 HDR 设置） */
     params: HDRCanvasParams | null;
+    /** 局部均值纹理源（1/16 降采样画布；null = 无，着色器退回稀疏环近似） */
+    auxSource: HTMLCanvasElement | null;
+    auxTexture: GPUTextureLike;
+    auxWidth: number;
+    auxHeight: number;
 }
 
 /**
@@ -220,14 +230,12 @@ export interface HDRCanvasParams {
     shoulder?: boolean;
     /** 输出抖动（抑制增益放大 8-bit 量化台阶的可见色带，默认关） */
     dither?: boolean;
-    /** 增益平滑：膝点由局部均值驱动（抑制逐像素噪声调制出的颗粒，默认关） */
-    gainSmooth?: boolean;
 }
 
 /**
  * 增益参数快照（store + 每层覆盖 → shader uniform；任何读取失败回退 v2 均匀倍率语义）
  * 布局与 WGSL struct U 一致：[size.x, size.y, mult, mode, kneeLow, kneeHigh,
- * areaCapOn, desat, shoulderOn, dither, smoothOn, 0]
+ * areaCapOn, desat, shoulderOn, dither, auxOn, 0, 0]
  * （导出供单测锁定槽位顺序——曾因字段追加后 buffer 尺寸没跟上导致 WebGPU 校验失败）
  */
 export function uniformArray(
@@ -235,13 +243,14 @@ export function uniformArray(
     height: number,
     bypass = false,
     kneeOverride?: number | null,
-    params?: HDRCanvasParams | null
+    params?: HDRCanvasParams | null,
+    auxOn = 0
 ): Float32Array {
     if (bypass) {
         // SDR 对照：mode=0（均匀路径）+ mult=1 ⇒ 输出与源逐像素一致。
         // 调试器用它做肉眼 A/B：切开关看画面变不变，区分「管线没输出」与
         // 「合成器把 >1 钳回 SDR」。
-        return new Float32Array([width, height, 1, 0, 0.8, 1.0, 0, 0, 0, 0, 0, 0]);
+        return new Float32Array([width, height, 1, 0, 0.8, 1.0, 0, 0, 0, 0, 0, 0, 0]);
     }
     let intensity = 150;
     let mode = 0;
@@ -250,7 +259,6 @@ export function uniformArray(
     let shoulderOn = 0;
     let kneeLow = 0.8;
     let dither = 0;
-    let smoothOn = 0;
     try {
         const config = useConfigStore();
         if (typeof config.hdr_intensity === 'number') intensity = config.hdr_intensity;
@@ -282,7 +290,6 @@ export function uniformArray(
         }
         if (params.shoulder !== undefined) shoulderOn = params.shoulder ? 1 : 0;
         if (params.dither !== undefined) dither = params.dither ? 1 : 0;
-        if (params.gainSmooth !== undefined) smoothOn = params.gainSmooth ? 1 : 0;
     }
     if (kneeOverride != null && Number.isFinite(kneeOverride)) {
         // 每图自适应膝点覆盖（背景层按合成结果采样；手动膝点在此模式下不生效）
@@ -299,7 +306,8 @@ export function uniformArray(
         desat,
         shoulderOn,
         dither,
-        smoothOn,
+        auxOn ? 1 : 0,
+        0,
         0,
     ]);
 }
@@ -339,6 +347,9 @@ export function setHDRCanvasKneeOverride(key: string, knee: number | null): void
 /** 每层参数覆盖的登记表：层还没激活（pending）时也要记住，激活后立即生效 */
 const layerParams = new Map<string, HDRCanvasParams>();
 
+/** 每层均值纹理源的登记表（同上：未激活时登记，激活即生效） */
+const layerAux = new Map<string, HTMLCanvasElement>();
+
 /** 设置每层增益参数覆盖（null = 恢复全局设置）。传入后由该层下一次 tick 带上；
  * 层尚未激活时登记，ensureHDRCanvas 创建层时自动应用。 */
 export function setHDRCanvasParams(key: string, params: HDRCanvasParams | null): void {
@@ -346,6 +357,24 @@ export function setHDRCanvasParams(key: string, params: HDRCanvasParams | null):
     else layerParams.delete(key);
     const layer = layers.get(key);
     if (layer) layer.params = params;
+}
+
+/**
+ * 设置/清除局部均值纹理源（建议 1/16 降采样画布）。这是增益的低通驱动源
+ * （膝点平滑与大亮区限幅都改由它驱动）——稀疏环形采样对局部均值的估计误差
+ * 是位置相关的周期结构，会表现为条纹/放射状伪影，不能用作低通量。
+ * 未提供均值纹理的层保持原行为（稀疏环近似）。同一画布对象重复调用为 no-op。
+ */
+export function setHDRCanvasAuxSource(key: string, source: HTMLCanvasElement | null): void {
+    if (source) layerAux.set(key, source);
+    else layerAux.delete(key);
+    const layer = layers.get(key);
+    if (!layer || layer.auxSource === source) return;
+    layer.auxSource = source;
+    if (!device || !pipeline) return;
+    recreateAuxTexture(layer);
+    layer.bindGroup = buildBindGroup(layer);
+    layer.lastUniform = null; // auxOn 槽位变化 → 下一次 tick 必须重算 uniform
 }
 
 let device: GPUDeviceLike | null = null;
@@ -403,7 +432,38 @@ function configureLayer(layer: Layer): void {
     });
 }
 
-function recreateTexture(layer: Layer, width: number, height: number): void {
+/** 绑定组（含均值纹理 binding 3；均值纹理重建后须重新构建） */
+function buildBindGroup(layer: Layer): unknown {
+    if (!pipeline) return null;
+    return device!.createBindGroup({
+        layout: pipeline.getBindGroupLayout(0),
+        entries: [
+            { binding: 0, resource: sampler },
+            { binding: 1, resource: layer.texture.createView() },
+            { binding: 2, resource: { buffer: layer.uniformBuffer } },
+            { binding: 3, resource: layer.auxTexture.createView() },
+        ],
+    });
+}
+
+/** 均值纹理：有源时按源尺寸建（1/16 降采样画布），无源时 1×1 占位
+ * （着色器靠 auxOn 槽位判断是否采样，占位内容不会被读） */
+function recreateAuxTexture(layer: Layer): void {
+    if (!device) return;
+    layer.auxTexture?.destroy();
+    const src = layer.auxSource;
+    const w = src && src.width > 0 ? src.width : 1;
+    const h = src && src.height > 0 ? src.height : 1;
+    layer.auxWidth = w;
+    layer.auxHeight = h;
+    layer.auxTexture = device.createTexture({
+        size: [w, h, 1],
+        format: 'rgba8unorm',
+        usage: AUX_TEXTURE_USAGE,
+    });
+}
+
+function recreateTexture(layer: Layer, width: number, height: number, bypass = false): void {
     if (!device || !pipeline) return;
     // texture 在 Layer 构造时为 null 占位，首次创建无旧纹理可销毁
     layer.texture?.destroy();
@@ -414,19 +474,20 @@ function recreateTexture(layer: Layer, width: number, height: number): void {
         format: 'rgba16float',
         usage: TEXTURE_USAGE,
     });
+    recreateAuxTexture(layer);
     device.queue.writeBuffer(
         layer.uniformBuffer,
         0,
-        uniformArray(width, height, false, layer.kneeOverride, layer.params)
+        uniformArray(
+            width,
+            height,
+            bypass,
+            layer.kneeOverride,
+            layer.params,
+            layer.auxSource ? 1 : 0
+        )
     );
-    layer.bindGroup = device.createBindGroup({
-        layout: pipeline.getBindGroupLayout(0),
-        entries: [
-            { binding: 0, resource: sampler },
-            { binding: 1, resource: layer.texture.createView() },
-            { binding: 2, resource: { buffer: layer.uniformBuffer } },
-        ],
-    });
+    layer.bindGroup = buildBindGroup(layer);
 }
 
 /** 复制源的定位信息到显示画布（cssText 只带 inline，定位常在样式表里） */
@@ -508,7 +569,7 @@ export async function ensureHDRCanvas(
             canvas,
             ctx: null as unknown as GPULayerContext,
             texture: null as unknown as GPUTextureLike,
-            // 64B ≥ WGSL struct U 的 minBindingSize：12 个字段 = 52B，uniform
+            // 64B ≥ WGSL struct U 的 minBindingSize：13 个 float = 52B，uniform
             // 地址空间按 8 对齐取整到 56（48 会触发 CreateBindGroup 校验失败）
             uniformBuffer: device!.createBuffer({ size: 64, usage: BUFFER_USAGE }),
             bindGroup: null,
@@ -520,6 +581,10 @@ export async function ensureHDRCanvas(
             lastUniform: null,
             kneeOverride: null,
             params: layerParams.get(key) ?? null,
+            auxSource: layerAux.get(key) ?? null,
+            auxTexture: null as unknown as GPUTextureLike,
+            auxWidth: 0,
+            auxHeight: 0,
         };
         layers.set(key, layer);
         if (!layer.noStyleSync) syncStyle(layer);
@@ -567,7 +632,8 @@ export function tickHDRCanvas(key: string, dirty = true): void {
         src.height,
         bypassKeys.has(key),
         layer.kneeOverride,
-        layer.params
+        layer.params,
+        layer.auxSource ? 1 : 0
     );
     const prev = layer.lastUniform;
     const paramsChanged =
@@ -588,8 +654,16 @@ export function tickHDRCanvas(key: string, dirty = true): void {
     if (src.width !== layer.texWidth || src.height !== layer.texHeight) {
         layer.canvas.width = src.width;
         layer.canvas.height = src.height;
-        recreateTexture(layer, src.width, src.height);
+        recreateTexture(layer, src.width, src.height, bypassKeys.has(key));
         configureLayer(layer);
+    } else if (
+        layer.auxSource &&
+        (layer.auxSource.width !== layer.auxWidth || layer.auxSource.height !== layer.auxHeight)
+    ) {
+        // 均值画布随视口重建 → 纹理尺寸与绑定组同步跟上
+        recreateAuxTexture(layer);
+        layer.bindGroup = buildBindGroup(layer);
+        device.queue.writeBuffer(layer.uniformBuffer, 0, nextUniform);
     } else {
         // 增益参数同步（上面 paramsChanged 已判定需要时才会走到这里）
         device.queue.writeBuffer(layer.uniformBuffer, 0, nextUniform);
@@ -600,6 +674,14 @@ export function tickHDRCanvas(key: string, dirty = true): void {
             { texture: layer.texture, premultipliedAlpha: true },
             [layer.texWidth, layer.texHeight]
         );
+        if (layer.auxSource && layer.auxWidth > 0 && layer.auxHeight > 0) {
+            // 1/16 均值：每 tick 重传（百 KB 级，可忽略；主纹理才是 16MB 级开销）
+            device.queue.copyExternalImageToTexture(
+                { source: layer.auxSource },
+                { texture: layer.auxTexture, premultipliedAlpha: true },
+                [layer.auxWidth, layer.auxHeight]
+            );
+        }
         const encoder = device.createCommandEncoder();
         const pass = encoder.beginRenderPass({
             colorAttachments: [
@@ -633,6 +715,7 @@ function destroyLayer(key: string): void {
         setSourceHidden(layer, false);
         layer.canvas.remove();
         layer.texture?.destroy();
+        layer.auxTexture?.destroy();
     } catch (e) {
         debugLogger.warn(`[HDR] canvas 显示层清理异常: ${key}`, e);
     }

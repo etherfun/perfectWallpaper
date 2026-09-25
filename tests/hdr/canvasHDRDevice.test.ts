@@ -120,6 +120,32 @@ describe('canvasHDR 设备共享与资源尺寸', () => {
         expect(status.layers.map(l => l.key).sort()).toEqual(['layer-a', 'layer-b']);
     });
 
+    it('绑定组含均值纹理（binding 3）；设置均值源后绑定组重建并拷贝辅助纹理', async () => {
+        const mod = await import('@/modules/hdr/canvasHDR');
+        const source = makeSource();
+        expect(await mod.ensureHDRCanvas('bg-image', source)).toBe(true);
+        const bg = device.createBindGroup.mock.calls[0]?.[0] as {
+            entries: { binding: number }[];
+        };
+        expect(bg.entries.map(e => e.binding)).toEqual([0, 1, 2, 3]);
+
+        const mean = document.createElement('canvas');
+        mean.width = 16;
+        mean.height = 12;
+        const before = device.createBindGroup.mock.calls.length;
+        mod.setHDRCanvasAuxSource('bg-image', mean);
+        expect(device.createBindGroup.mock.calls.length).toBeGreaterThan(before); // auxOn 变化 → 重建
+        mod.tickHDRCanvas('bg-image');
+        // 主纹理 + 均值纹理各一次拷贝
+        const copies = device.queue.copyExternalImageToTexture.mock.calls as unknown as [
+            { source: unknown },
+            unknown,
+            [number, number],
+        ][];
+        expect(copies.length).toBe(2);
+        expect(copies[copies.length - 1]?.[2]).toEqual([16, 12]);
+    });
+
     it('同一 key 的并发激活只挂一块画布（await 后复查）', async () => {
         const mod = await import('@/modules/hdr/canvasHDR');
         const source = makeSource();
@@ -137,8 +163,16 @@ describe('uniformArray 槽位布局', () => {
     it('字段数与 buffer 容量匹配（长度 × 4 ≤ 64B）', async () => {
         const mod = await import('@/modules/hdr/canvasHDR');
         const arr = mod.uniformArray(64, 64);
-        expect(arr.length).toBe(12);
+        // 与 WGSL struct U 一一对应：vec2f + 11 个 f32 = 13 个 float = 52B，
+        // uniform 布局按 8 对齐取整 56B，必须 ≤ buffer 的 64B
+        expect(arr.length).toBe(13);
         expect(arr.length * 4).toBeLessThanOrEqual(64);
+    });
+
+    it('auxOn 槽位：默认 0，传入即 1（长度不变）', async () => {
+        const mod = await import('@/modules/hdr/canvasHDR');
+        expect(mod.uniformArray(64, 64)[10]).toBe(0);
+        expect(mod.uniformArray(64, 64, false, null, null, 1)[10]).toBe(1);
     });
 
     it('每层覆盖按槽位写入（强度/膝点/抖动/平滑），膝点覆盖优先', async () => {
@@ -151,10 +185,9 @@ describe('uniformArray 槽位布局', () => {
             desat: 0,
             shoulder: false,
             dither: true,
-            gainSmooth: true,
         });
-        // 槽位：[w, h, mult, mode, kneeLow, kneeHigh, areaCap, desat, shoulder, dither, smooth, 0]
-        const expected = [64, 64, 2.5, 1, 0.6, 0.8, 0, 0, 0, 1, 1, 0];
+        // 槽位：[w, h, mult, mode, kneeLow, kneeHigh, areaCap, desat, shoulder, dither, auxOn, 0, 0]
+        const expected = [64, 64, 2.5, 1, 0.6, 0.8, 0, 0, 0, 1, 0, 0, 0];
         arr.forEach((v, i) => expect(v).toBeCloseTo(expected[i] ?? Number.NaN, 5));
 
         const withOverride = mod.uniformArray(64, 64, false, 0.55, { knee: 60 });
@@ -172,6 +205,6 @@ describe('uniformArray 槽位布局', () => {
         expect(arr[7]).toBeCloseTo(0.25, 6); // desat 25%
         expect(arr[8]).toBe(1); // shoulder on
         expect(arr[9]).toBe(0); // dither 默认关（背景层经 params 打开）
-        expect(arr[10]).toBe(0); // smooth 默认关
+        expect(arr[10]).toBe(0); // auxOn 默认关（由层是否绑定均值纹理决定）
     });
 });

@@ -20,6 +20,7 @@ const hdrCanvas = vi.hoisted(() => ({
     tickHDRCanvas: vi.fn(),
     setHDRCanvasKneeOverride: vi.fn(),
     setHDRCanvasParams: vi.fn(),
+    setHDRCanvasAuxSource: vi.fn(),
 }));
 
 const logger = vi.hoisted(() => ({
@@ -43,7 +44,6 @@ const storeState = vi.hoisted(() => ({
     bg_hdr_knee: 80,
     bg_hdr_auto_knee: true,
     bg_hdr_dither: true,
-    bg_hdr_smooth: true,
 }));
 
 vi.mock('@/modules/hdr/canvasHDR', () => hdrCanvas);
@@ -118,7 +118,6 @@ beforeEach(async () => {
     storeState.bg_hdr_knee = 80;
     storeState.bg_hdr_auto_knee = true;
     storeState.bg_hdr_dither = true;
-    storeState.bg_hdr_smooth = true;
     hdrCanvas.ensureHDRCanvas.mockImplementation(async () => true);
     hdrCanvas.isHDRCanvasActive.mockReturnValue(false);
     rafQueue = [];
@@ -279,7 +278,6 @@ describe('renderer HDR 层维持', () => {
             intensity: 250,
             knee: 60,
             dither: false,
-            gainSmooth: true,
         });
         // 参数变化（静止背景）：属性推送 → store → 下一轮帧循环带上新值
         storeState.bg_hdr_dither = true;
@@ -290,8 +288,28 @@ describe('renderer HDR 层维持', () => {
             intensity: 250,
             knee: 60,
             dither: true,
-            gainSmooth: true,
         });
+    });
+
+    it('hdr 开启时生成 1/16 局部均值画布并交给 HDR 层（低通驱动源）', async () => {
+        storeState.hdr_enabled = true;
+        mod!.setBackgroundUrl('file:///a.jpg', { immediate: true });
+        await loadLastImage();
+        expect(hdrCanvas.setHDRCanvasAuxSource).toHaveBeenCalledWith(
+            'bg-image',
+            expect.any(HTMLCanvasElement)
+        );
+        const aux = hdrCanvas.setHDRCanvasAuxSource.mock.calls[0]?.[1] as HTMLCanvasElement;
+        // jsdom 视口 1024x768 → 1/16 = 64x48
+        expect(aux.width).toBe(64);
+        expect(aux.height).toBe(48);
+    });
+
+    it('hdr 关闭时不生成均值画布（不做无谓降采样）', async () => {
+        storeState.hdr_enabled = false;
+        mod!.setBackgroundUrl('file:///a.jpg', { immediate: true });
+        await loadLastImage();
+        expect(hdrCanvas.setHDRCanvasAuxSource).not.toHaveBeenCalled();
     });
 });
 

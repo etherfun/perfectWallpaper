@@ -26,6 +26,7 @@ import {
     ensureHDRCanvas,
     isHDRCanvasActive,
     removeHDRCanvas,
+    setHDRCanvasAuxSource,
     setHDRCanvasKneeOverride,
     setHDRCanvasParams,
     tickHDRCanvas,
@@ -72,6 +73,10 @@ const KNEE_MIN = 0.5;
 const KNEE_MAX = 0.8;
 /** 过渡期间 HDR 纹理上传的最小间隔（ms，≈25fps） */
 const FADE_TICK_MIN = 40;
+/** 局部均值画布的总降采样倍数（两级 4× 抽样的乘积）：1/16 分辨率，
+ * 与 Ultra HDR gain map 的默认比例一致 */
+const MEAN_DOWNSCALE = 16;
+const MEAN_STEP = 4;
 
 type ImgState = 'loading' | 'ready' | 'error';
 
@@ -135,6 +140,9 @@ let appliedKneeOverride: number | null = null;
 let kneeSampler: HTMLCanvasElement | null = null;
 /** 可读性探针画布（1×1，willReadFrequently） */
 let probeCanvas: HTMLCanvasElement | null = null;
+/** 局部均值画布（1/16）与其中间降采样暂存 */
+let meanCanvas: HTMLCanvasElement | null = null;
+let meanScratch: HTMLCanvasElement | null = null;
 let statsExposed = false;
 const stats = { frames: 0, renders: 0, uploads: 0, skip: '', autoKnee: null as number | null };
 
@@ -483,7 +491,44 @@ function render(now: number, probe: boolean): boolean {
     ctx.globalAlpha = 1;
     stats.renders++;
     lastRenderReadable = drew ? readable : null;
+    // HDR 开启且像素可读时，顺带生成 1/16 局部均值（增益的低通驱动源）
+    if (probe && drew && readable) updateMeanCanvas(canvas);
     return drew;
+}
+
+/** 局部均值画布（两级 4× 抽样，避免一次 16× 双线性走样）：供 HDR 增益层
+ * 做低通驱动（膝点平滑 / 大亮区限幅）——低通量必须来自真实降采样，
+ * 稀疏采样估计会引入条纹状伪影 */
+function updateMeanCanvas(source: HTMLCanvasElement): void {
+    const mw = Math.max(2, Math.ceil(source.width / MEAN_DOWNSCALE));
+    const mh = Math.max(2, Math.ceil(source.height / MEAN_DOWNSCALE));
+    const sw = Math.max(2, Math.ceil(source.width / MEAN_STEP));
+    const sh = Math.max(2, Math.ceil(source.height / MEAN_STEP));
+    if (!meanCanvas) meanCanvas = document.createElement('canvas');
+    if (!meanScratch) meanScratch = document.createElement('canvas');
+    if (meanCanvas.width !== mw || meanCanvas.height !== mh) {
+        meanCanvas.width = mw;
+        meanCanvas.height = mh;
+    }
+    if (meanScratch.width !== sw || meanScratch.height !== sh) {
+        meanScratch.width = sw;
+        meanScratch.height = sh;
+    }
+    const sctx = meanScratch.getContext('2d');
+    const mctx = meanCanvas.getContext('2d');
+    if (!sctx || !mctx) return;
+    sctx.drawImage(source, 0, 0, sw, sh);
+    // 支撑域对齐参考实现（全分辨率半径 ≈ 短边/16）：模糊半径按 1/16 网格折算。
+    // 否则降采样均值只反映十几像素的邻域，大亮区判定会过局部
+    const blurPx = Math.max(2, Math.round(Math.min(source.width, source.height) / 256));
+    const savedFilter = mctx.filter;
+    try {
+        mctx.filter = `blur(${blurPx}px)`;
+        mctx.drawImage(meanScratch, 0, 0, mw, mh);
+    } finally {
+        mctx.filter = savedFilter;
+    }
+    setHDRCanvasAuxSource(KEY, meanCanvas);
 }
 
 /** P98（渲染结果 max 通道线性亮度的 98 分位）→ 增益膝点。
@@ -577,7 +622,6 @@ type ConfigSnapshot = {
     bgIntensity: number;
     bgKnee: number;
     bgDither: boolean;
-    bgSmooth: boolean;
     sig: string;
 };
 
@@ -593,7 +637,6 @@ function readConfig(): ConfigSnapshot | null {
                 typeof config.bg_hdr_intensity === 'number' ? config.bg_hdr_intensity : 150,
             bgKnee: typeof config.bg_hdr_knee === 'number' ? config.bg_hdr_knee : 80,
             bgDither: config.bg_hdr_dither !== false,
-            bgSmooth: config.bg_hdr_smooth !== false,
             sig: [
                 config.hdr_gain_mode,
                 config.hdr_area_cap,
@@ -603,7 +646,6 @@ function readConfig(): ConfigSnapshot | null {
                 config.bg_hdr_knee,
                 config.bg_hdr_auto_knee,
                 config.bg_hdr_dither,
-                config.bg_hdr_smooth,
             ].join(','),
         };
     } catch {
@@ -736,7 +778,6 @@ function frame(): number {
             intensity: config.bgIntensity,
             knee: config.bgKnee,
             dither: config.bgDither,
-            gainSmooth: config.bgSmooth,
         });
         if (contentDrawn) renderDirty = true;
     }

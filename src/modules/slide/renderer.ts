@@ -143,7 +143,14 @@ let activateBackoff = ACTIVATE_BACKOFF_MIN;
 let lastPovSampleAt = -Infinity;
 let strengthFactor = 1; // 自适应强度因子（1 = 不降档）
 /** 已下发的层参数（去重：自适应每秒算一次，值没变就不重算 uniform） */
-let pushedParams: { intensity: number; knee: number; dither: boolean } | null = null;
+let pushedParams: {
+    intensity: number;
+    knee: number;
+    areaCap: boolean;
+    desat: number;
+    shoulder: boolean;
+    dither: boolean;
+} | null = null;
 let povSampler: HTMLCanvasElement | null = null;
 /** 可读性探针画布（1×1，willReadFrequently） */
 let probeCanvas: HTMLCanvasElement | null = null;
@@ -632,9 +639,8 @@ function ensureCanvas(): HTMLCanvasElement | null {
 }
 
 /** store 读取快照（pinia 未就绪返回 null）。
- * 强度/膝点/自适应/抖动取背景自己的 bg_hdr_* 字段（独立于全局 HDR 设置，
- * 调背景不牵动文字/樱花/音频层）；gain_mode/area_cap/desat/shoulder 是算法
- * 形状参数，仍与全局共用。 */
+ * 全部增益参数取背景自己的 bg_hdr_* 字段（独立于全局 HDR 设置，调背景不牵动
+ * 文字/樱花/音频层）；「HDR 增强」组里的 hdr_* 只服务特效层。 */
 type ConfigSnapshot = {
     mode: number;
     hdrOn: boolean;
@@ -642,6 +648,9 @@ type ConfigSnapshot = {
     gainMapMode: boolean;
     bgIntensity: number;
     bgKnee: number;
+    bgAreaCap: boolean;
+    bgDesat: number;
+    bgShoulder: boolean;
     bgDither: boolean;
     sig: string;
 };
@@ -653,16 +662,19 @@ function readConfig(): ConfigSnapshot | null {
             mode: Number(config.wallpaper_mode ?? 1),
             hdrOn: config.hdr_enabled === true,
             autoStrength: config.bg_hdr_auto_strength !== false,
-            gainMapMode: config.hdr_gain_mode !== 'uniform',
+            gainMapMode: config.bg_hdr_gain_mode !== 'uniform',
             bgIntensity:
                 typeof config.bg_hdr_intensity === 'number' ? config.bg_hdr_intensity : 150,
             bgKnee: typeof config.bg_hdr_knee === 'number' ? config.bg_hdr_knee : 80,
+            bgAreaCap: config.bg_hdr_area_cap !== false,
+            bgDesat: typeof config.bg_hdr_desat === 'number' ? config.bg_hdr_desat : 25,
+            bgShoulder: config.bg_hdr_shoulder !== false,
             bgDither: config.bg_hdr_dither !== false,
             sig: [
-                config.hdr_gain_mode,
-                config.hdr_area_cap,
-                config.hdr_desat,
-                config.hdr_shoulder,
+                config.bg_hdr_gain_mode,
+                config.bg_hdr_area_cap,
+                config.bg_hdr_desat,
+                config.bg_hdr_shoulder,
                 config.bg_hdr_intensity,
                 config.bg_hdr_knee,
                 config.bg_hdr_auto_strength,
@@ -724,14 +736,29 @@ function pushLayerParams(config: ConfigSnapshot): void {
         prev &&
         prev.intensity === intensity &&
         prev.knee === config.bgKnee &&
+        prev.areaCap === config.bgAreaCap &&
+        prev.desat === config.bgDesat &&
+        prev.shoulder === config.bgShoulder &&
         prev.dither === config.bgDither
     ) {
         return;
     }
-    pushedParams = { intensity, knee: config.bgKnee, dither: config.bgDither };
+    // 七项全部来自背景专属字段：背景 HDR 与「HDR 增强」组的特效层参数互不影响
+    pushedParams = {
+        intensity,
+        knee: config.bgKnee,
+        areaCap: config.bgAreaCap,
+        desat: config.bgDesat,
+        shoulder: config.bgShoulder,
+        dither: config.bgDither,
+    };
     setHDRCanvasParams(KEY, {
         intensity,
         knee: config.bgKnee,
+        gainMapMode: config.gainMapMode,
+        areaCap: config.bgAreaCap,
+        desat: config.bgDesat,
+        shoulder: config.bgShoulder,
         dither: config.bgDither,
     });
 }

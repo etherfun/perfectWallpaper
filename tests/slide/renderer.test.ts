@@ -39,7 +39,11 @@ const storeState = vi.hoisted(() => ({
     hdr_shoulder: true,
     hdr_knee: 80,
     bg_hdr_intensity: 150,
+    bg_hdr_gain_mode: 'gain_map',
     bg_hdr_knee: 80,
+    bg_hdr_area_cap: true,
+    bg_hdr_desat: 25,
+    bg_hdr_shoulder: true,
     bg_hdr_auto_strength: true,
     bg_hdr_dither: true,
 }));
@@ -113,7 +117,11 @@ async function stableUrl(): Promise<string | null> {
 beforeEach(async () => {
     storeState.hdr_enabled = false;
     storeState.bg_hdr_intensity = 150;
+    storeState.bg_hdr_gain_mode = 'gain_map';
     storeState.bg_hdr_knee = 80;
+    storeState.bg_hdr_area_cap = true;
+    storeState.bg_hdr_desat = 25;
+    storeState.bg_hdr_shoulder = true;
     storeState.bg_hdr_auto_strength = true;
     storeState.bg_hdr_dither = true;
     hdrCanvas.ensureHDRCanvas.mockImplementation(async () => true);
@@ -264,17 +272,29 @@ describe('renderer HDR 层维持', () => {
         expect(hdrCanvas.tickHDRCanvas).not.toHaveBeenCalled();
     });
 
-    it('背景独立参数（bg_hdr_*）同步进 HDR 层，不受全局 hdr_* 影响', async () => {
+    it('背景独立参数（bg_hdr_* 七项）同步进 HDR 层，不受全局 hdr_* 影响', async () => {
         storeState.hdr_enabled = true;
-        storeState.hdr_intensity = 300; // 全局值只作用于文字/其他层
+        // 全局值只作用于文字/樱花/音频条等特效层
+        storeState.hdr_intensity = 300;
+        storeState.hdr_gain_mode = 'uniform';
+        storeState.hdr_area_cap = false;
+        storeState.hdr_desat = 0;
+        storeState.hdr_shoulder = false;
         storeState.bg_hdr_intensity = 250;
         storeState.bg_hdr_knee = 60;
+        storeState.bg_hdr_area_cap = true;
+        storeState.bg_hdr_desat = 40;
+        storeState.bg_hdr_shoulder = true;
         storeState.bg_hdr_dither = false;
         mod!.setBackgroundUrl('file:///a.jpg', { immediate: true });
         await loadLastImage();
         expect(hdrCanvas.setHDRCanvasParams).toHaveBeenCalledWith('bg-image', {
             intensity: 250,
             knee: 60,
+            gainMapMode: true,
+            areaCap: true,
+            desat: 40,
+            shoulder: true,
             dither: false,
         });
         // 参数变化（静止背景）：属性推送 → store → 下一轮帧循环带上新值
@@ -285,6 +305,10 @@ describe('renderer HDR 层维持', () => {
         expect(calls[calls.length - 1]?.[1]).toEqual({
             intensity: 250,
             knee: 60,
+            gainMapMode: true,
+            areaCap: true,
+            desat: 40,
+            shoulder: true,
             dither: true,
         });
     });

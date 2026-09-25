@@ -26,7 +26,11 @@ export function useHDRProperties(properties: WallpaperProperties, FirstLoad: boo
         properties.hdr_shoulder !== undefined ||
         properties.hdr_knee !== undefined ||
         properties.bg_hdr_intensity !== undefined ||
+        properties.bg_hdr_gain_mode !== undefined ||
         properties.bg_hdr_knee !== undefined ||
+        properties.bg_hdr_area_cap !== undefined ||
+        properties.bg_hdr_desat !== undefined ||
+        properties.bg_hdr_shoulder !== undefined ||
         properties.bg_hdr_auto_strength !== undefined ||
         properties.bg_hdr_dither !== undefined;
     if (!hasHDRKeys) return;
@@ -71,6 +75,23 @@ export function useHDRProperties(properties: WallpaperProperties, FirstLoad: boo
         if (typeof v === 'number' && Number.isFinite(v)) {
             patch.bg_hdr_intensity = Math.min(400, Math.max(100, v));
         }
+    }
+    if (properties.bg_hdr_gain_mode !== undefined) {
+        // combo 推 string；非法值回退 gain_map（v3 增益图）
+        patch.bg_hdr_gain_mode =
+            properties.bg_hdr_gain_mode.value === 'uniform' ? 'uniform' : 'gain_map';
+    }
+    if (properties.bg_hdr_area_cap !== undefined) {
+        patch.bg_hdr_area_cap = properties.bg_hdr_area_cap.value === true;
+    }
+    if (properties.bg_hdr_desat !== undefined) {
+        const v = properties.bg_hdr_desat.value;
+        if (typeof v === 'number' && Number.isFinite(v)) {
+            patch.bg_hdr_desat = Math.min(100, Math.max(0, v));
+        }
+    }
+    if (properties.bg_hdr_shoulder !== undefined) {
+        patch.bg_hdr_shoulder = properties.bg_hdr_shoulder.value === true;
     }
     if (properties.bg_hdr_knee !== undefined) {
         const v = properties.bg_hdr_knee.value;

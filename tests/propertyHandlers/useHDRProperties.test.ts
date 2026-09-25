@@ -98,13 +98,21 @@ describe('useHDRProperties', () => {
             hdr_enabled: { value: true },
             hdr_intensity: { value: 150 },
             bg_hdr_intensity: { value: 260 },
+            bg_hdr_gain_mode: { value: 'uniform' },
             bg_hdr_knee: { value: 60 },
+            bg_hdr_area_cap: { value: false },
+            bg_hdr_desat: { value: 300 },
+            bg_hdr_shoulder: { value: false },
             bg_hdr_auto_strength: { value: true },
             bg_hdr_dither: { value: true },
         } as never);
 
         expect(store.bg_hdr_intensity).toBe(260);
+        expect(store.bg_hdr_gain_mode).toBe('uniform');
         expect(store.bg_hdr_knee).toBe(60);
+        expect(store.bg_hdr_area_cap).toBe(false);
+        expect(store.bg_hdr_desat).toBe(100); // 300 钳到 100
+        expect(store.bg_hdr_shoulder).toBe(false);
         expect(store.bg_hdr_auto_strength).toBe(true);
         expect(store.bg_hdr_dither).toBe(true);
 
@@ -118,6 +126,14 @@ describe('useHDRProperties', () => {
         expect(store.bg_hdr_knee).toBe(50);
         useHDRProperties({ bg_hdr_knee: { value: 120 } } as never);
         expect(store.bg_hdr_knee).toBe(95);
+        useHDRProperties({ bg_hdr_gain_mode: { value: '乱码' } } as never);
+        expect(store.bg_hdr_gain_mode).toBe('gain_map'); // 非法值回退增益图
+        useHDRProperties({ bg_hdr_desat: { value: Number.NaN } } as never);
+        expect(store.bg_hdr_desat).toBe(100); // 非法值不写入
+        useHDRProperties({ bg_hdr_area_cap: { value: true } } as never);
+        expect(store.bg_hdr_area_cap).toBe(true);
+        useHDRProperties({ bg_hdr_shoulder: { value: true } } as never);
+        expect(store.bg_hdr_shoulder).toBe(true);
         useHDRProperties({ bg_hdr_auto_strength: { value: false } } as never);
         expect(store.bg_hdr_auto_strength).toBe(false);
         useHDRProperties({ bg_hdr_dither: { value: false } } as never);

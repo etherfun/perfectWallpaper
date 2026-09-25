@@ -24,9 +24,20 @@ export function useBackgroundProperties(properties: WallpaperProperties, FirstLo
     const store = useConfigStore();
     const patch: Record<string, unknown> = {};
 
+    /** 立即落地已累积的 patch。
+     * 本函数末尾才统一 $patch，但 shouldShow/changeBackground 会同步读 store：
+     * 不先落地，它们读到的还是旧值——实测「换壁纸图不刷新」即此：模式 9 改 URL 时
+     * changeBackground 用的是旧 pictures_url，重载了旧图（renders 完全不变）。 */
+    function flushPatch(): void {
+        if (Object.keys(patch).length === 0) return;
+        store.$patch(patch);
+        for (const key of Object.keys(patch)) delete patch[key];
+    }
+
     if (properties.image) {
         patch.custom = properties.image.value;
         if (FirstLoad === false) {
+            flushPatch(); // shouldShow 读 store.custom，必须先落地
             shouldShow();
         }
     }
@@ -57,6 +68,7 @@ export function useBackgroundProperties(properties: WallpaperProperties, FirstLo
         }
         patch.chiyuanapi = apiUrl;
         if (FirstLoad === false) {
+            flushPatch(); // 模式 7 的加载器读 store.chiyuanapi
             shouldShow();
         }
     }
@@ -68,6 +80,7 @@ export function useBackgroundProperties(properties: WallpaperProperties, FirstLo
         patch.customdirectory = properties.customdirectory.value;
         timerManager.remove('backgroundChange');
         if (FirstLoad === false) {
+            flushPatch();
             changeBackground();
         }
     }
@@ -81,8 +94,7 @@ export function useBackgroundProperties(properties: WallpaperProperties, FirstLo
         }
         timerManager.remove('backgroundChange');
         patch.wallpaper_mode = properties.wallpapermode.value;
-        // 绔嬪嵆鍚屾鍒?store锛屼繚璇?changeBackground() 璇诲埌鏈€鏂板€?
-        store.$patch({ wallpaper_mode: properties.wallpapermode.value });
+        flushPatch(); // changeBackground 读 store.wallpaper_mode
         if (FirstLoad) {
             setTimeout(function () {
                 changeBackground();
@@ -124,6 +136,7 @@ export function useBackgroundProperties(properties: WallpaperProperties, FirstLo
 
     if (properties.background_wallpapermode_9_URL) {
         patch.pictures_url = properties.background_wallpapermode_9_URL.value;
+        flushPatch(); // 模式 9 的加载器读 store.pictures_url（顺序错了就是「换图不刷新」）
         if (store.wallpaper_mode === 9) {
             changeBackground();
         }

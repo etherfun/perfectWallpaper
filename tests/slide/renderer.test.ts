@@ -246,7 +246,7 @@ describe('renderer HDR 层维持', () => {
             'bg-image',
             expect.any(HTMLCanvasElement)
         );
-        expect(hdrCanvas.tickHDRCanvas).toHaveBeenCalledWith('bg-image');
+        expect(hdrCanvas.tickHDRCanvas).toHaveBeenCalledWith('bg-image', true); // 激活后强制首帧上传（dirty=true）
     });
 
     it('hdr 关 → removeHDRCanvas', async () => {
@@ -311,6 +311,90 @@ describe('renderer HDR 层维持', () => {
             shoulder: true,
             dither: true,
         });
+    });
+
+    it('静止背景下开启 HDR：没有新渲染也要激活（回归：hdrOps 曾只在渲染时跑）', async () => {
+        vi.useFakeTimers();
+        storeState.hdr_enabled = false;
+        mod!.setBackgroundUrl('file:///a.jpg', { immediate: true });
+        await loadLastImage();
+        pump(3);
+        expect(hdrCanvas.ensureHDRCanvas).not.toHaveBeenCalled();
+
+        // 只让空闲轮询往前走，不触发任何 setBackgroundUrl/resize/参数变化
+        storeState.hdr_enabled = true;
+        await vi.advanceTimersByTimeAsync(1500);
+        expect(hdrCanvas.ensureHDRCanvas).toHaveBeenCalledWith(
+            'bg-image',
+            expect.any(HTMLCanvasElement)
+        );
+    });
+
+    it('静止背景下关闭 HDR：层被拆除（回归：否则旧显示画布残留、源画布保持隐藏）', async () => {
+        vi.useFakeTimers();
+        storeState.hdr_enabled = true;
+        let active = false;
+        hdrCanvas.ensureHDRCanvas.mockImplementation(async () => {
+            active = true;
+            return true;
+        });
+        hdrCanvas.isHDRCanvasActive.mockImplementation(() => active);
+        mod!.setBackgroundUrl('file:///a.jpg', { immediate: true });
+        await loadLastImage();
+        await Promise.resolve();
+        pump(3);
+        expect(hdrCanvas.ensureHDRCanvas).toHaveBeenCalled();
+
+        storeState.hdr_enabled = false;
+        await vi.advanceTimersByTimeAsync(1500);
+        expect(hdrCanvas.removeHDRCanvas).toHaveBeenCalledWith('bg-image');
+    });
+
+    it('静止时 tick 传 dirty=false（静态源不重传纹理），有重绘时传 true', async () => {
+        vi.useFakeTimers();
+        storeState.hdr_enabled = true;
+        let active = false;
+        hdrCanvas.ensureHDRCanvas.mockImplementation(async () => {
+            active = true;
+            return true;
+        });
+        hdrCanvas.isHDRCanvasActive.mockImplementation(() => active);
+        mod!.setBackgroundUrl('file:///a.jpg', { immediate: true });
+        await loadLastImage();
+        await Promise.resolve();
+        pump(3);
+        hdrCanvas.tickHDRCanvas.mockClear();
+
+        // 静止若干轮：不应出现 dirty=true 的调用
+        await vi.advanceTimersByTimeAsync(2500);
+        const still = hdrCanvas.tickHDRCanvas.mock.calls;
+        expect(still.length).toBeGreaterThan(0);
+        expect(still.every(call => call[1] === false)).toBe(true);
+
+        // 新图 → 渲染 → dirty=true
+        hdrCanvas.tickHDRCanvas.mockClear();
+        mod!.setBackgroundUrl('file:///b.jpg', { immediate: true });
+        await loadLastImage();
+        pump(3);
+        expect(hdrCanvas.tickHDRCanvas.mock.calls.some(call => call[1] === true)).toBe(true);
+    });
+
+    it('静止背景下激活失败仍按退避重试（回归：hdrOps 必须每轮都跑）', async () => {
+        vi.useFakeTimers();
+        storeState.hdr_enabled = true;
+        hdrCanvas.ensureHDRCanvas.mockImplementation(async () => false); // 首次失败
+        mod!.setBackgroundUrl('file:///a.jpg', { immediate: true });
+        await loadLastImage();
+        await Promise.resolve();
+        pump(3);
+        const first = hdrCanvas.ensureHDRCanvas.mock.calls.length;
+        expect(first).toBeGreaterThan(0);
+
+        // 静止（无新渲染）：退避窗口过后必须再试一次
+        // （performance.now 是本测试自己打桩的时钟，必须一并前进）
+        clock.now += 2500;
+        await vi.advanceTimersByTimeAsync(600);
+        expect(hdrCanvas.ensureHDRCanvas.mock.calls.length).toBeGreaterThan(first);
     });
 
     it('hdr 开启时生成 1/16 局部均值画布并交给 HDR 层（低通驱动源）', async () => {

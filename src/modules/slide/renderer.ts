@@ -41,13 +41,19 @@ import { WALLPAPER_MODE } from './types';
 const KEY = 'bg-image';
 const CONTAINER_ID = 'background-container';
 const CANVAS_ID = 'background-canvas';
-// 有背景图像的壁纸模式（视频 3 / 纯色 4 / NASA 6 / 自定义 URL 9 不走图像增益）
+// 有静态背景图的壁纸模式（唯视频 3 排除：它走 <video>，没有可增益的画布内容）。
+// 必应 4 / NASA 6 / 自定义 URL 9 早期被误排除，导致这些模式下背景 HDR 静默失效——
+// 它们的加载器同样走 onImageLoad → transitionBackground，与 picsum/聚焦一致。
+// 跨域图会被污染探针判为不可读，HDR 自动跳过、SDR 照常（不会硬撑出错误画面）。
 const IMAGE_MODES = new Set<number>([
     WALLPAPER_MODE.SINGLE,
     WALLPAPER_MODE.RANDOM,
+    WALLPAPER_MODE.BING,
     WALLPAPER_MODE.LOREM_PICSUM,
+    WALLPAPER_MODE.NASA,
     WALLPAPER_MODE.CIYUAN,
     WALLPAPER_MODE.WINDOWS,
+    WALLPAPER_MODE.CUSTOM,
 ]);
 
 /** 静止时的兜底轮询间隔（ms）；渲染是事件驱动的，轮询只负责参数/开关变化 */
@@ -161,7 +167,7 @@ let statsExposed = false;
 const stats = {
     frames: 0,
     renders: 0,
-    uploads: 0,
+    ticks: 0,
     skip: '',
     pOv: null as number | null,
     strengthFactor: 1,
@@ -671,6 +677,7 @@ function readConfig(): ConfigSnapshot | null {
             bgShoulder: config.bg_hdr_shoulder !== false,
             bgDither: config.bg_hdr_dither !== false,
             sig: [
+                config.hdr_enabled,
                 config.bg_hdr_gain_mode,
                 config.bg_hdr_area_cap,
                 config.bg_hdr_desat,
@@ -686,8 +693,24 @@ function readConfig(): ConfigSnapshot | null {
     }
 }
 
-/** HDR 增益层的维持（确保/移除/上传/自适应膝点）。fadeActive 用于上传限频。 */
-function hdrOps(now: number, fadeActive: boolean, config: ConfigSnapshot): void {
+/** HDR 增益层的维持（激活/拆除/参数/上传）。
+ *
+ * ⚠️ 每轮都要调用，不能只在「发生了渲染」时调用：静止壁纸下没有新渲染，而
+ * HDR 开关、算法参数、可读性判定都可能在这一轮变化——早先把它关在
+ * `if (renderDirty)` 分支里，实测两个后果：
+ * 1) 开着 HDR 打开壁纸（静止）→ 背景层永不激活（dev 预览 uploads 恒为 0）；
+ * 2) 关掉 HDR → 拆除代码不跑，旧显示画布留在源画布上方、源画布还是
+ *    visibility:hidden → 画面卡在最后一帧 HDR，既不回退 SDR 也不随换图刷新。
+ *
+ * contentChanged = 本轮是否重绘了源内容：false 时给 tick 传 dirty=false，
+ * 静态源不重传纹理（跳帧优化），但参数变化仍由 tick 内部的 uniform 比对触发。
+ * fadeActive 用于上传限频。 */
+function hdrOps(
+    now: number,
+    fadeActive: boolean,
+    config: ConfigSnapshot,
+    contentChanged: boolean
+): void {
     const hdrWanted = config.hdrOn && IMAGE_MODES.has(config.mode);
     const allowed = hdrWanted && contentDrawn && lastRenderReadable === true;
     if (!allowed) {
@@ -720,8 +743,9 @@ function hdrOps(now: number, fadeActive: boolean, config: ConfigSnapshot): void 
     const min = fadeActive ? FADE_TICK_MIN : 0;
     if (now - lastTickAt >= min) {
         lastTickAt = now;
-        stats.uploads++;
-        tickHDRCanvas(KEY);
+        stats.ticks++;
+        tickHDRCanvas(KEY, contentChanged || hdrNeedsTick);
+        hdrNeedsTick = false;
         strengthOps(now, config, fadeActive);
     }
 }
@@ -863,17 +887,17 @@ function frame(): number {
         if (tt >= 1) finishFade();
         contentDrawn = render(now, config.hdrOn);
         // 完成帧用 min=0：终态（alpha 精确到位）必须上传，不吃过渡期限频
-        hdrOps(now, fade !== null, config);
+        hdrOps(now, fade !== null, config, true);
         return fade ? 0 : IDLE_DELAY; // 过渡未完 → 下一帧继续
     }
     if (renderDirty) {
         renderDirty = false;
         contentDrawn = render(now, config.hdrOn);
-        hdrOps(now, false, config);
-    } else if (hdrNeedsTick) {
-        // 激活成功但无新渲染：也要把已有内容上传一次（首帧）
-        hdrNeedsTick = false;
-        hdrOps(now, false, config);
+        hdrOps(now, false, config, true);
+    } else {
+        // 静止背景：内容没变也要维护 HDR 层（开关 / 参数 / 可读性判定），
+        // 只是不重传纹理（dirty=false 走 canvasHDR 的静态跳帧）
+        hdrOps(now, false, config, false);
     }
     return IDLE_DELAY;
 }

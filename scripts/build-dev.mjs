@@ -82,10 +82,14 @@ const defaultsScript = (() => {
 })();
 
 // Inject defaults + URL param before the dev-kit script
-const kitScriptTag = '<script src="./we-dev-kit/index.global.js"></script>';
+// （0.1.1 起 dev-kit 会带 data-we-dev-kit 属性，故用正则匹配标签、保留其全部属性）
+const kitTagRe =
+    /^[ \t]*<script\b[^>]*src="\.\/we-dev-kit\/index\.global\.js"[^>]*><\/script>[ \t]*$/m;
 let html = fs.readFileSync(htmlPath, 'utf8');
+const kitTagMatch = html.match(kitTagRe);
 
-if (html.includes(kitScriptTag)) {
+if (kitTagMatch) {
+    const kitScriptTag = kitTagMatch[0].trim();
     const prefix = [
         defaultsScript && `    ${defaultsScript}`,
         `    <script>`,
@@ -99,7 +103,7 @@ if (html.includes(kitScriptTag)) {
         .filter(Boolean)
         .join('\n');
 
-    html = html.replace(kitScriptTag, prefix + '\n' + kitScriptTag);
+    html = html.replace(kitTagRe, prefix + '\n' + kitScriptTag);
 } else {
     console.warn('  ⚠ dev-kit script tag not found, skipping injection');
 }

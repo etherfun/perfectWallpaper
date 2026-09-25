@@ -55,9 +55,9 @@ struct U {
     desat: f32,       // 峰值去饱和 0~1
     shoulderOn: f32,  // 指数肩部 0/1
     dither: f32,      // 输出抖动 0/1（抑制增益放大 8-bit 量化台阶的可见色带）
+    smoothOn: f32,    // 增益平滑 0/1（局部均值驱动膝点，抑制逐像素噪声调制出的颗粒）
     pad1: f32,
     pad2: f32,
-    pad3: f32,
 }
 @group(0) @binding(0) var s: sampler;
 @group(0) @binding(1) var t: texture_2d<f32>;
@@ -97,19 +97,28 @@ fn shoulderC(x: f32, lmax: f32, t: f32) -> f32 {
     // v3 增益图（hdr-test/sdr-to-hdr.html 同款算法）：
     // 膝点判据用 max(R,G,B)——饱和彩色的亮度天然低于膝点，亮度判据会让彩色无效果
     let m = max(c.r, max(c.g, c.b));
-    var h = smoothstep(u.kneeLow, u.kneeHigh, m);
-    if (u.areaCapOn > 0.5) {
-        // 大亮区限幅：8-tap 圆形采样局部均值（sRGB 编码域，半径=短边 1/16，
-        // Rempel 视场角约束 ≤0.5cyc/deg 的简化）——天空/白墙等大面积亮区增益减半
+    var mDrive = m; // 驱动膝点的亮度（可换成局部均值，见下）
+    var capFactor = 1.0; // 大亮区限幅系数
+    if (u.smoothOn > 0.5 || u.areaCapOn > 0.5) {
+        // 8-tap 圆形采样（半径 = 短边 1/16，Rempel 视场角约束 ≤0.5cyc/deg 的简化）
         let rad = min(u.size.x, u.size.y) / 16.0 / u.size;
-        var acc = 0.0;
+        var accM = 0.0;
+        var accL = 0.0;
         for (var i = 0; i < 8; i++) {
             let ang = f32(i) * 0.7853981634;
             let smp = textureSample(t, s, clamp(uv + vec2f(cos(ang), sin(ang)) * rad, vec2f(0.0), vec2f(1.0)));
-            acc += lumaE(smp.rgb);
+            accM += max(smp.r, max(smp.g, smp.b));
+            accL += lumaE(smp.rgb);
         }
-        h = h * (1.0 - 0.5 * smoothstep(0.4, 0.8, acc / 8.0));
+        // 增益平滑：膝点由「局部均值 75% + 自身 25%」混合驱动。逐像素亮度驱动时，
+        // 图像噪声会让增益逐像素起伏（放大成可见颗粒）；局部均值让增益在空间上
+        // 平滑变化——Ultra HDR 的 gain map 同样是低分辨率存储 + 双线性上采样。
+        // 保留 25% 自身值以维持边缘处的局部适应性。
+        if (u.smoothOn > 0.5) { mDrive = mix(m, accM / 8.0, 0.75); }
+        // 大亮区限幅：天空/白墙等大面积亮区增益减半
+        if (u.areaCapOn > 0.5) { capFactor = 1.0 - 0.5 * smoothstep(0.4, 0.8, accL / 8.0); }
     }
+    let h = smoothstep(u.kneeLow, u.kneeHigh, mDrive) * capFactor;
     let gain = 1.0 + h * (u.mult - 1.0);
     var mout = m * gain;
     if (u.shoulderOn > 0.5) { mout = shoulderC(mout, u.mult, 0.75 * u.mult); }
@@ -194,13 +203,17 @@ export interface HDRCanvasParams {
     shoulder?: boolean;
     /** 输出抖动（抑制增益放大 8-bit 量化台阶的可见色带，默认关） */
     dither?: boolean;
+    /** 增益平滑：膝点由局部均值驱动（抑制逐像素噪声调制出的颗粒，默认关） */
+    gainSmooth?: boolean;
 }
 
 /**
  * 增益参数快照（store + 每层覆盖 → shader uniform；任何读取失败回退 v2 均匀倍率语义）
- * 布局与 WGSL struct U 一致：[size.x, size.y, mult, mode, kneeLow, kneeHigh, areaCapOn, desat, shoulderOn, dither, 0, 0]
+ * 布局与 WGSL struct U 一致：[size.x, size.y, mult, mode, kneeLow, kneeHigh,
+ * areaCapOn, desat, shoulderOn, dither, smoothOn, 0]
+ * （导出供单测锁定槽位顺序——曾因字段追加后 buffer 尺寸没跟上导致 WebGPU 校验失败）
  */
-function uniformArray(
+export function uniformArray(
     width: number,
     height: number,
     bypass = false,
@@ -220,6 +233,7 @@ function uniformArray(
     let shoulderOn = 0;
     let kneeLow = 0.8;
     let dither = 0;
+    let smoothOn = 0;
     try {
         const config = useConfigStore();
         if (typeof config.hdr_intensity === 'number') intensity = config.hdr_intensity;
@@ -236,7 +250,7 @@ function uniformArray(
     } catch {
         /* store 不可用时按 v2 均匀倍率渲染 */
     }
-    // 每层覆盖（背景层：独立强度/膝点/抖动，不牵动全局设置）
+    // 每层覆盖（背景层：独立强度/膝点/抖动/平滑，不牵动全局设置）
     if (params) {
         if (typeof params.intensity === 'number' && Number.isFinite(params.intensity)) {
             intensity = params.intensity;
@@ -251,6 +265,7 @@ function uniformArray(
         }
         if (params.shoulder !== undefined) shoulderOn = params.shoulder ? 1 : 0;
         if (params.dither !== undefined) dither = params.dither ? 1 : 0;
+        if (params.gainSmooth !== undefined) smoothOn = params.gainSmooth ? 1 : 0;
     }
     if (kneeOverride != null && Number.isFinite(kneeOverride)) {
         // 每图自适应膝点覆盖（背景层按合成结果采样；手动膝点在此模式下不生效）
@@ -267,7 +282,7 @@ function uniformArray(
         desat,
         shoulderOn,
         dither,
-        0,
+        smoothOn,
         0,
     ]);
 }

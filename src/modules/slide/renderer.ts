@@ -577,6 +577,7 @@ type ConfigSnapshot = {
     bgIntensity: number;
     bgKnee: number;
     bgDither: boolean;
+    bgSmooth: boolean;
     sig: string;
 };
 
@@ -592,6 +593,7 @@ function readConfig(): ConfigSnapshot | null {
                 typeof config.bg_hdr_intensity === 'number' ? config.bg_hdr_intensity : 150,
             bgKnee: typeof config.bg_hdr_knee === 'number' ? config.bg_hdr_knee : 80,
             bgDither: config.bg_hdr_dither !== false,
+            bgSmooth: config.bg_hdr_smooth !== false,
             sig: [
                 config.hdr_gain_mode,
                 config.hdr_area_cap,
@@ -601,6 +603,7 @@ function readConfig(): ConfigSnapshot | null {
                 config.bg_hdr_knee,
                 config.bg_hdr_auto_knee,
                 config.bg_hdr_dither,
+                config.bg_hdr_smooth,
             ].join(','),
         };
     } catch {
@@ -733,6 +736,7 @@ function frame(): number {
             intensity: config.bgIntensity,
             knee: config.bgKnee,
             dither: config.bgDither,
+            gainSmooth: config.bgSmooth,
         });
         if (contentDrawn) renderDirty = true;
     }

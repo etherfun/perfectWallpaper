@@ -43,6 +43,7 @@ const storeState = vi.hoisted(() => ({
     bg_hdr_knee: 80,
     bg_hdr_auto_knee: true,
     bg_hdr_dither: true,
+    bg_hdr_smooth: true,
 }));
 
 vi.mock('@/modules/hdr/canvasHDR', () => hdrCanvas);
@@ -117,6 +118,7 @@ beforeEach(async () => {
     storeState.bg_hdr_knee = 80;
     storeState.bg_hdr_auto_knee = true;
     storeState.bg_hdr_dither = true;
+    storeState.bg_hdr_smooth = true;
     hdrCanvas.ensureHDRCanvas.mockImplementation(async () => true);
     hdrCanvas.isHDRCanvasActive.mockReturnValue(false);
     rafQueue = [];
@@ -277,6 +279,7 @@ describe('renderer HDR 层维持', () => {
             intensity: 250,
             knee: 60,
             dither: false,
+            gainSmooth: true,
         });
         // 参数变化（静止背景）：属性推送 → store → 下一轮帧循环带上新值
         storeState.bg_hdr_dither = true;
@@ -287,6 +290,7 @@ describe('renderer HDR 层维持', () => {
             intensity: 250,
             knee: 60,
             dither: true,
+            gainSmooth: true,
         });
     });
 });

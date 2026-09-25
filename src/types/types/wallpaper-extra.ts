@@ -97,4 +97,6 @@ export interface WallpaperPropertiesExtra {
     bg_hdr_auto_knee?: { value: boolean };
     /** 输出抖动：抑制增益放大 8-bit 量化台阶的可见色带/噪点 */
     bg_hdr_dither?: { value: boolean };
+    /** 增益平滑：膝点由局部均值驱动，抑制逐像素噪声调制出的颗粒 */
+    bg_hdr_smooth?: { value: boolean };
 }

@@ -132,3 +132,46 @@ describe('canvasHDR 设备共享与资源尺寸', () => {
         expect(document.querySelectorAll('#hdr-bg-image').length).toBe(1);
     });
 });
+
+describe('uniformArray 槽位布局', () => {
+    it('字段数与 buffer 容量匹配（长度 × 4 ≤ 64B）', async () => {
+        const mod = await import('@/modules/hdr/canvasHDR');
+        const arr = mod.uniformArray(64, 64);
+        expect(arr.length).toBe(12);
+        expect(arr.length * 4).toBeLessThanOrEqual(64);
+    });
+
+    it('每层覆盖按槽位写入（强度/膝点/抖动/平滑），膝点覆盖优先', async () => {
+        const mod = await import('@/modules/hdr/canvasHDR');
+        const arr = mod.uniformArray(64, 64, false, null, {
+            intensity: 250,
+            knee: 60,
+            gainMapMode: true,
+            areaCap: false,
+            desat: 0,
+            shoulder: false,
+            dither: true,
+            gainSmooth: true,
+        });
+        // 槽位：[w, h, mult, mode, kneeLow, kneeHigh, areaCap, desat, shoulder, dither, smooth, 0]
+        const expected = [64, 64, 2.5, 1, 0.6, 0.8, 0, 0, 0, 1, 1, 0];
+        arr.forEach((v, i) => expect(v).toBeCloseTo(expected[i] ?? Number.NaN, 5));
+
+        const withOverride = mod.uniformArray(64, 64, false, 0.55, { knee: 60 });
+        expect(withOverride[4]).toBeCloseTo(0.55, 6); // 每图自适应膝点覆盖手动膝点
+        expect(withOverride[5]).toBeCloseTo(0.75, 6);
+    });
+
+    it('无覆盖时回落 store 全局值，dither/smooth 默认关', async () => {
+        const mod = await import('@/modules/hdr/canvasHDR');
+        const arr = mod.uniformArray(64, 64);
+        expect(arr[2]).toBe(1.5); // hdr_intensity 150 → 1.5
+        expect(arr[3]).toBe(1); // gain_map
+        expect(arr[4]).toBeCloseTo(0.8, 6); // hdr_knee 80
+        expect(arr[6]).toBe(1); // area_cap on
+        expect(arr[7]).toBeCloseTo(0.25, 6); // desat 25%
+        expect(arr[8]).toBe(1); // shoulder on
+        expect(arr[9]).toBe(0); // dither 默认关（背景层经 params 打开）
+        expect(arr[10]).toBe(0); // smooth 默认关
+    });
+});

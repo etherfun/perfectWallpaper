@@ -29,7 +29,8 @@ export function useHDRProperties(properties: WallpaperProperties, FirstLoad: boo
         properties.bg_hdr_intensity !== undefined ||
         properties.bg_hdr_knee !== undefined ||
         properties.bg_hdr_auto_knee !== undefined ||
-        properties.bg_hdr_dither !== undefined;
+        properties.bg_hdr_dither !== undefined ||
+        properties.bg_hdr_smooth !== undefined;
     if (!hasHDRKeys) return;
 
     const store = useConfigStore();
@@ -87,6 +88,9 @@ export function useHDRProperties(properties: WallpaperProperties, FirstLoad: boo
     }
     if (properties.bg_hdr_dither !== undefined) {
         patch.bg_hdr_dither = properties.bg_hdr_dither.value === true;
+    }
+    if (properties.bg_hdr_smooth !== undefined) {
+        patch.bg_hdr_smooth = properties.bg_hdr_smooth.value === true;
     }
     if (Object.keys(patch).length > 0) store.$patch(patch);
 

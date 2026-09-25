@@ -186,6 +186,7 @@ const BUILTIN_DEFAULTS: ConfigStoreState = {
     bg_hdr_knee: 80,
     bg_hdr_auto_knee: true,
     bg_hdr_dither: true,
+    bg_hdr_smooth: true,
 
     custom: '',
     customdirectory: '',

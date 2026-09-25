@@ -54,7 +54,10 @@ struct U {
     areaCapOn: f32,   // 大亮区限幅 0/1
     desat: f32,       // 峰值去饱和 0~1
     shoulderOn: f32,  // 指数肩部 0/1
-    pad: f32,
+    dither: f32,      // 输出抖动 0/1（抑制增益放大 8-bit 量化台阶的可见色带）
+    pad1: f32,
+    pad2: f32,
+    pad3: f32,
 }
 @group(0) @binding(0) var s: sampler;
 @group(0) @binding(1) var t: texture_2d<f32>;
@@ -69,6 +72,10 @@ fn linearToSrgb(c: vec3f) -> vec3f {
 }
 fn lumaE(c: vec3f) -> f32 {
     return dot(linearToSrgb(c), vec3f(0.2126, 0.7152, 0.0722));
+}
+// interleaved gradient noise（Jimenez 2014）：廉价的空间去相关噪声
+fn ign(p: vec2f) -> f32 {
+    return fract(52.9829189 * fract(0.06711056 * p.x + 0.00583715 * p.y));
 }
 // 高光肩部：x ≤ t 恒等；x > t 指数收敛于 lmax（t 处导数连续，BT.2446-B 同构）
 fn shoulderC(x: f32, lmax: f32, t: f32) -> f32 {
@@ -116,6 +123,13 @@ fn shoulderC(x: f32, lmax: f32, t: f32) -> f32 {
         let l2 = dot(boosted, vec3f(0.2126, 0.7152, 0.0722));
         boosted = mix(boosted, vec3f(l2), vec3f(td));
     }
+    if (u.dither > 0.001) {
+        // 输出抖动（编码域 ±0.5/255）：增益会放大 8-bit 源图的量化台阶，
+        // 天空/渐变上表现为可见色带（噪点感）；半 LSB 的空间噪声把台阶打散，
+        // 人眼不可见但色带消失
+        let n = (ign(pos.xy) - 0.5) / 255.0;
+        boosted = boosted + vec3f(n);
+    }
     return vec4f(srgbToLinear(boosted), c.a);
 }`;
 
@@ -143,6 +157,8 @@ interface Layer {
     lastUniform: Float32Array | null;
     /** 每图自适应膝点覆盖（null = 用 store 的手动膝点；背景层按图片内容计算） */
     kneeOverride: number | null;
+    /** 每层增益参数覆盖（背景层：独立强度/膝点/抖动，不牵动全局 HDR 设置） */
+    params: HDRCanvasParams | null;
 }
 
 /**
@@ -159,26 +175,37 @@ export function hdrIntensityToMultiplier(intensity: number): number {
     return Math.min(4, Math.max(1, intensity / 100));
 }
 
-/** 当前 HDR 倍率（store.hdr_intensity，默认 150 → 1.5） */
-function currentMultiplier(): number {
-    try {
-        const config = useConfigStore();
-        const intensity = typeof config.hdr_intensity === 'number' ? config.hdr_intensity : 150;
-        return hdrIntensityToMultiplier(intensity);
-    } catch {
-        return 1.5;
-    }
+/**
+ * 每层的增益参数覆盖（背景层用：独立于全局 HDR 设置——调背景不牵动
+ * 文字/樱花/音频层）。未提供的字段回落到 store 的全局值。
+ */
+export interface HDRCanvasParams {
+    /** 强度 %（100 = 1x，与 hdrIntensityToMultiplier 同一换算） */
+    intensity?: number;
+    /** 增益膝点 %（50-95）；被 kneeOverride（每图自适应）覆盖 */
+    knee?: number;
+    /** 增益图模式（false = 均匀倍率 v2） */
+    gainMapMode?: boolean;
+    /** 大亮区限幅 */
+    areaCap?: boolean;
+    /** 峰值去饱和 %（0-100） */
+    desat?: number;
+    /** 指数肩部 */
+    shoulder?: boolean;
+    /** 输出抖动（抑制增益放大 8-bit 量化台阶的可见色带，默认关） */
+    dither?: boolean;
 }
 
 /**
- * 增益参数快照（store → shader uniform；任何读取失败回退 v2 均匀倍率语义）
- * 布局与 WGSL struct U 一致：[size.x, size.y, mult, mode, kneeLow, kneeHigh, areaCapOn, desat, shoulderOn, 0, 0, 0]
+ * 增益参数快照（store + 每层覆盖 → shader uniform；任何读取失败回退 v2 均匀倍率语义）
+ * 布局与 WGSL struct U 一致：[size.x, size.y, mult, mode, kneeLow, kneeHigh, areaCapOn, desat, shoulderOn, dither, 0, 0]
  */
 function uniformArray(
     width: number,
     height: number,
     bypass = false,
-    kneeOverride?: number | null
+    kneeOverride?: number | null,
+    params?: HDRCanvasParams | null
 ): Float32Array {
     if (bypass) {
         // SDR 对照：mode=0（均匀路径）+ mult=1 ⇒ 输出与源逐像素一致。
@@ -186,13 +213,16 @@ function uniformArray(
         // 「合成器把 >1 钳回 SDR」。
         return new Float32Array([width, height, 1, 0, 0.8, 1.0, 0, 0, 0, 0, 0, 0]);
     }
+    let intensity = 150;
     let mode = 0;
     let areaCapOn = 0;
     let desat = 0;
     let shoulderOn = 0;
     let kneeLow = 0.8;
+    let dither = 0;
     try {
         const config = useConfigStore();
+        if (typeof config.hdr_intensity === 'number') intensity = config.hdr_intensity;
         mode = config.hdr_gain_mode === 'uniform' ? 0 : 1;
         areaCapOn = config.hdr_area_cap === true ? 1 : 0;
         shoulderOn = config.hdr_shoulder === true ? 1 : 0;
@@ -206,6 +236,22 @@ function uniformArray(
     } catch {
         /* store 不可用时按 v2 均匀倍率渲染 */
     }
+    // 每层覆盖（背景层：独立强度/膝点/抖动，不牵动全局设置）
+    if (params) {
+        if (typeof params.intensity === 'number' && Number.isFinite(params.intensity)) {
+            intensity = params.intensity;
+        }
+        if (typeof params.knee === 'number' && Number.isFinite(params.knee)) {
+            kneeLow = Math.min(0.95, Math.max(0.5, params.knee / 100));
+        }
+        if (params.gainMapMode !== undefined) mode = params.gainMapMode ? 1 : 0;
+        if (params.areaCap !== undefined) areaCapOn = params.areaCap ? 1 : 0;
+        if (typeof params.desat === 'number' && Number.isFinite(params.desat)) {
+            desat = Math.min(1, Math.max(0, params.desat / 100));
+        }
+        if (params.shoulder !== undefined) shoulderOn = params.shoulder ? 1 : 0;
+        if (params.dither !== undefined) dither = params.dither ? 1 : 0;
+    }
     if (kneeOverride != null && Number.isFinite(kneeOverride)) {
         // 每图自适应膝点覆盖（背景层按合成结果采样；手动膝点在此模式下不生效）
         kneeLow = Math.min(0.95, Math.max(0.5, kneeOverride));
@@ -213,14 +259,14 @@ function uniformArray(
     return new Float32Array([
         width,
         height,
-        currentMultiplier(),
+        hdrIntensityToMultiplier(intensity),
         mode,
         kneeLow,
         Math.min(1, kneeLow + 0.2),
         areaCapOn,
         desat,
         shoulderOn,
-        0,
+        dither,
         0,
         0,
     ]);
@@ -256,6 +302,18 @@ export function setHDRCanvasKneeOverride(key: string, knee: number | null): void
     const layer = layers.get(key);
     if (!layer) return;
     layer.kneeOverride = knee;
+}
+
+/** 每层参数覆盖的登记表：层还没激活（pending）时也要记住，激活后立即生效 */
+const layerParams = new Map<string, HDRCanvasParams>();
+
+/** 设置每层增益参数覆盖（null = 恢复全局设置）。传入后由该层下一次 tick 带上；
+ * 层尚未激活时登记，ensureHDRCanvas 创建层时自动应用。 */
+export function setHDRCanvasParams(key: string, params: HDRCanvasParams | null): void {
+    if (params) layerParams.set(key, params);
+    else layerParams.delete(key);
+    const layer = layers.get(key);
+    if (layer) layer.params = params;
 }
 
 let device: GPUDeviceLike | null = null;
@@ -305,7 +363,11 @@ function recreateTexture(layer: Layer, width: number, height: number): void {
         format: 'rgba16float',
         usage: TEXTURE_USAGE,
     });
-    device.queue.writeBuffer(layer.uniformBuffer, 0, uniformArray(width, height));
+    device.queue.writeBuffer(
+        layer.uniformBuffer,
+        0,
+        uniformArray(width, height, false, layer.kneeOverride, layer.params)
+    );
     layer.bindGroup = device.createBindGroup({
         layout: pipeline.getBindGroupLayout(0),
         entries: [
@@ -404,6 +466,7 @@ export async function ensureHDRCanvas(
             placement,
             lastUniform: null,
             kneeOverride: null,
+            params: layerParams.get(key) ?? null,
         };
         layers.set(key, layer);
         if (!layer.noStyleSync) syncStyle(layer);
@@ -450,7 +513,8 @@ export function tickHDRCanvas(key: string, dirty = true): void {
         src.width,
         src.height,
         bypassKeys.has(key),
-        layer.kneeOverride
+        layer.kneeOverride,
+        layer.params
     );
     const prev = layer.lastUniform;
     const paramsChanged =

@@ -91,4 +91,10 @@ export interface WallpaperPropertiesExtra {
     hdr_shoulder?: { value: boolean };
     hdr_knee?: { value: number };
     hdr_auto_knee?: { value: boolean };
+    /** 背景专属 HDR 参数（独立于全局 hdr_intensity/hdr_knee/hdr_auto_knee，见 slide/renderer.ts） */
+    bg_hdr_intensity?: { value: number };
+    bg_hdr_knee?: { value: number };
+    bg_hdr_auto_knee?: { value: boolean };
+    /** 输出抖动：抑制增益放大 8-bit 量化台阶的可见色带/噪点 */
+    bg_hdr_dither?: { value: boolean };
 }

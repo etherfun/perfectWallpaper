@@ -100,6 +100,54 @@ describe('useHDRProperties', () => {
         expect(store.hdr_auto_knee).toBe(true);
     });
 
+    test('patches bg_hdr_* (背景独立参数) with clamping', () => {
+        stubMatchMedia(true);
+        const store = useConfigStore();
+        useHDRProperties({
+            hdr_enabled: { value: true },
+            hdr_intensity: { value: 150 },
+            bg_hdr_intensity: { value: 260 },
+            bg_hdr_knee: { value: 60 },
+            bg_hdr_auto_knee: { value: true },
+            bg_hdr_dither: { value: true },
+        } as never);
+
+        expect(store.bg_hdr_intensity).toBe(260);
+        expect(store.bg_hdr_knee).toBe(60);
+        expect(store.bg_hdr_auto_knee).toBe(true);
+        expect(store.bg_hdr_dither).toBe(true);
+
+        useHDRProperties({ bg_hdr_intensity: { value: 10 } } as never);
+        expect(store.bg_hdr_intensity).toBe(100);
+        useHDRProperties({ bg_hdr_intensity: { value: 999 } } as never);
+        expect(store.bg_hdr_intensity).toBe(400);
+        useHDRProperties({ bg_hdr_intensity: { value: Number.NaN } } as never);
+        expect(store.bg_hdr_intensity).toBe(400); // 非法值不写入
+        useHDRProperties({ bg_hdr_knee: { value: 10 } } as never);
+        expect(store.bg_hdr_knee).toBe(50);
+        useHDRProperties({ bg_hdr_knee: { value: 120 } } as never);
+        expect(store.bg_hdr_knee).toBe(95);
+        useHDRProperties({ bg_hdr_auto_knee: { value: false } } as never);
+        expect(store.bg_hdr_auto_knee).toBe(false);
+        useHDRProperties({ bg_hdr_dither: { value: false } } as never);
+        expect(store.bg_hdr_dither).toBe(false);
+    });
+
+    test('bg_hdr_* push does not change the global text HDR level', () => {
+        stubMatchMedia(true);
+        useHDRProperties({
+            hdr_enabled: { value: true },
+            hdr_intensity: { value: 150 },
+        } as never);
+        expect(document.body.style.getPropertyValue('--hdr-level')).toBe('1.50');
+
+        useHDRProperties({ bg_hdr_intensity: { value: 400 } } as never);
+        // 文字层倍率仍按全局 hdr_intensity；背景走自己的 bg_hdr_intensity
+        expect(document.body.style.getPropertyValue('--hdr-level')).toBe('1.50');
+        expect(useConfigStore().bg_hdr_intensity).toBe(400);
+        expect(useConfigStore().hdr_intensity).toBe(150);
+    });
+
     test('patches hdr_compat_mode and toggles the compat body class', () => {
         stubMatchMedia(true);
         const store = useConfigStore();

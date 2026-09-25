@@ -19,6 +19,7 @@ const hdrCanvas = vi.hoisted(() => ({
     removeHDRCanvas: vi.fn(),
     tickHDRCanvas: vi.fn(),
     setHDRCanvasKneeOverride: vi.fn(),
+    setHDRCanvasParams: vi.fn(),
 }));
 
 const logger = vi.hoisted(() => ({
@@ -38,6 +39,10 @@ const storeState = vi.hoisted(() => ({
     hdr_shoulder: true,
     hdr_knee: 80,
     hdr_auto_knee: true,
+    bg_hdr_intensity: 150,
+    bg_hdr_knee: 80,
+    bg_hdr_auto_knee: true,
+    bg_hdr_dither: true,
 }));
 
 vi.mock('@/modules/hdr/canvasHDR', () => hdrCanvas);
@@ -108,6 +113,10 @@ async function stableUrl(): Promise<string | null> {
 
 beforeEach(async () => {
     storeState.hdr_enabled = false;
+    storeState.bg_hdr_intensity = 150;
+    storeState.bg_hdr_knee = 80;
+    storeState.bg_hdr_auto_knee = true;
+    storeState.bg_hdr_dither = true;
     hdrCanvas.ensureHDRCanvas.mockImplementation(async () => true);
     hdrCanvas.isHDRCanvasActive.mockReturnValue(false);
     rafQueue = [];
@@ -254,6 +263,31 @@ describe('renderer HDR 层维持', () => {
         expect(drawCalls()).toBeGreaterThan(0); // SDR 显示不受影响
         expect(hdrCanvas.ensureHDRCanvas).not.toHaveBeenCalled();
         expect(hdrCanvas.tickHDRCanvas).not.toHaveBeenCalled();
+    });
+
+    it('背景独立参数（bg_hdr_*）同步进 HDR 层，不受全局 hdr_* 影响', async () => {
+        storeState.hdr_enabled = true;
+        storeState.hdr_intensity = 300; // 全局值只作用于文字/其他层
+        storeState.bg_hdr_intensity = 250;
+        storeState.bg_hdr_knee = 60;
+        storeState.bg_hdr_dither = false;
+        mod!.setBackgroundUrl('file:///a.jpg', { immediate: true });
+        await loadLastImage();
+        expect(hdrCanvas.setHDRCanvasParams).toHaveBeenCalledWith('bg-image', {
+            intensity: 250,
+            knee: 60,
+            dither: false,
+        });
+        // 参数变化（静止背景）：属性推送 → store → 下一轮帧循环带上新值
+        storeState.bg_hdr_dither = true;
+        mod!.setFitFromConfig(1, undefined, undefined, undefined); // 触发一次唤醒
+        pump(3);
+        const calls = hdrCanvas.setHDRCanvasParams.mock.calls;
+        expect(calls[calls.length - 1]?.[1]).toEqual({
+            intensity: 250,
+            knee: 60,
+            dither: true,
+        });
     });
 });
 

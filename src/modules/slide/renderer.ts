@@ -27,6 +27,7 @@ import {
     isHDRCanvasActive,
     removeHDRCanvas,
     setHDRCanvasKneeOverride,
+    setHDRCanvasParams,
     tickHDRCanvas,
 } from '@/modules/hdr/canvasHDR';
 import { useConfigStore } from '@/stores/config';
@@ -549,12 +550,18 @@ function ensureCanvas(): HTMLCanvasElement | null {
     return boundCanvas;
 }
 
-/** store 读取快照（pinia 未就绪返回 null） */
+/** store 读取快照（pinia 未就绪返回 null）。
+ * 强度/膝点/自适应/抖动取背景自己的 bg_hdr_* 字段（独立于全局 HDR 设置，
+ * 调背景不牵动文字/樱花/音频层）；gain_mode/area_cap/desat/shoulder 是算法
+ * 形状参数，仍与全局共用。 */
 type ConfigSnapshot = {
     mode: number;
     hdrOn: boolean;
     autoKnee: boolean;
     gainMapMode: boolean;
+    bgIntensity: number;
+    bgKnee: number;
+    bgDither: boolean;
     sig: string;
 };
 
@@ -564,16 +571,21 @@ function readConfig(): ConfigSnapshot | null {
         return {
             mode: Number(config.wallpaper_mode ?? 1),
             hdrOn: config.hdr_enabled === true,
-            autoKnee: config.hdr_auto_knee !== false,
+            autoKnee: config.bg_hdr_auto_knee !== false,
             gainMapMode: config.hdr_gain_mode !== 'uniform',
+            bgIntensity:
+                typeof config.bg_hdr_intensity === 'number' ? config.bg_hdr_intensity : 150,
+            bgKnee: typeof config.bg_hdr_knee === 'number' ? config.bg_hdr_knee : 80,
+            bgDither: config.bg_hdr_dither !== false,
             sig: [
-                config.hdr_intensity,
                 config.hdr_gain_mode,
                 config.hdr_area_cap,
                 config.hdr_desat,
                 config.hdr_shoulder,
-                config.hdr_knee,
-                config.hdr_auto_knee,
+                config.bg_hdr_intensity,
+                config.bg_hdr_knee,
+                config.bg_hdr_auto_knee,
+                config.bg_hdr_dither,
             ].join(','),
         };
     } catch {
@@ -617,16 +629,21 @@ function hdrOps(now: number, fadeActive: boolean, config: ConfigSnapshot): void 
         lastTickAt = now;
         stats.uploads++;
         tickHDRCanvas(KEY);
-        kneeOps(now, config);
+        kneeOps(now, config, fadeActive);
     }
 }
 
-/** 自适应膝点维护（关闭自适应/均匀倍率时清除覆盖） */
-function kneeOps(now: number, config: ConfigSnapshot): void {
+/** 自适应膝点维护（关闭自适应/均匀倍率时清除覆盖）。过渡期间不采样：合成结果
+ * 是两张图的混合，采样值会把整幅亮度带偏。 */
+function kneeOps(now: number, config: ConfigSnapshot, fadeActive: boolean): void {
     if (appliedKneeOverride !== null && (!config.autoKnee || !config.gainMapMode)) {
         appliedKneeOverride = null;
         stats.autoKnee = null;
         setHDRCanvasKneeOverride(KEY, null);
+        return;
+    }
+    if (fadeActive) {
+        lastKneeSampleAt = -Infinity; // 过渡一结束立刻按稳定的新图采样
         return;
     }
     if (config.autoKnee && config.gainMapMode && now - lastKneeSampleAt >= KNEE_SAMPLE_INTERVAL) {
@@ -696,6 +713,12 @@ function frame(): number {
     if (config.sig !== lastSig) {
         lastSig = config.sig;
         lastKneeSampleAt = -Infinity;
+        // 背景专属参数：强度/膝点/抖动独立于全局 HDR 设置（层未激活时登记，激活即生效）
+        setHDRCanvasParams(KEY, {
+            intensity: config.bgIntensity,
+            knee: config.bgKnee,
+            dither: config.bgDither,
+        });
         if (contentDrawn) renderDirty = true;
     }
     if (!statsExposed) exposeStats();

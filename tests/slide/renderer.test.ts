@@ -45,7 +45,7 @@ const storeState = vi.hoisted(() => ({
     bg_hdr_desat: 25,
     bg_hdr_shoulder: true,
     bg_hdr_auto_strength: true,
-    bg_hdr_dither: true,
+    bg_hdr_dither: 100,
 }));
 
 vi.mock('@/modules/hdr/canvasHDR', () => hdrCanvas);
@@ -123,7 +123,7 @@ beforeEach(async () => {
     storeState.bg_hdr_desat = 25;
     storeState.bg_hdr_shoulder = true;
     storeState.bg_hdr_auto_strength = true;
-    storeState.bg_hdr_dither = true;
+    storeState.bg_hdr_dither = 100;
     hdrCanvas.ensureHDRCanvas.mockImplementation(async () => true);
     hdrCanvas.isHDRCanvasActive.mockReturnValue(false);
     rafQueue = [];
@@ -285,7 +285,7 @@ describe('renderer HDR 层维持', () => {
         storeState.bg_hdr_area_cap = true;
         storeState.bg_hdr_desat = 40;
         storeState.bg_hdr_shoulder = true;
-        storeState.bg_hdr_dither = false;
+        storeState.bg_hdr_dither = 0;
         mod!.setBackgroundUrl('file:///a.jpg', { immediate: true });
         await loadLastImage();
         expect(hdrCanvas.setHDRCanvasParams).toHaveBeenCalledWith('bg-image', {
@@ -295,10 +295,11 @@ describe('renderer HDR 层维持', () => {
             areaCap: true,
             desat: 40,
             shoulder: true,
-            dither: false,
+            dither: 0,
+            autoFactor: 1,
         });
         // 参数变化（静止背景）：属性推送 → store → 下一轮帧循环带上新值
-        storeState.bg_hdr_dither = true;
+        storeState.bg_hdr_dither = 100;
         mod!.setFitFromConfig(1, undefined, undefined, undefined); // 触发一次唤醒
         pump(3);
         const calls = hdrCanvas.setHDRCanvasParams.mock.calls;
@@ -309,7 +310,8 @@ describe('renderer HDR 层维持', () => {
             areaCap: true,
             desat: 40,
             shoulder: true,
-            dither: true,
+            dither: 100,
+            autoFactor: 1,
         });
     });
 
@@ -411,7 +413,7 @@ describe('renderer HDR 层维持', () => {
         expect(aux.height).toBe(48);
     });
 
-    it('大面积过曝 → 自适应下调强度到下限 140%，膝点不受影响', async () => {
+    it('画面几乎全亮（提亮权重 1.0）→ 自适应下调强度到下限 140%，膝点不受影响', async () => {
         storeState.hdr_enabled = true;
         let active = false;
         hdrCanvas.ensureHDRCanvas.mockImplementation(async () => {
@@ -419,7 +421,7 @@ describe('renderer HDR 层维持', () => {
             return true;
         });
         hdrCanvas.isHDRCanvasActive.mockImplementation(() => active);
-        // 全画布 ≥254/255：P_ov = 1 → 因子 0.7 → 150 × 0.7 = 105 < 下限 140
+        // 全画布纯白：平均提亮权重 = 1 → 因子 0.7 → 150 × 0.7 = 105 < 下限 140
         (ctxStub.getImageData as ReturnType<typeof vi.fn>).mockImplementation(() => ({
             data: new Uint8ClampedArray([255, 255, 255, 255]),
         }));
@@ -437,7 +439,7 @@ describe('renderer HDR 层维持', () => {
         expect(last.knee).toBe(80); // 膝点固定由面板决定，内容不参与
     });
 
-    it('关掉自适应强度 → 过曝也不降档（强度仍为面板值）', async () => {
+    it('关掉自适应强度 → 全亮画面也不降档（强度仍为面板值）', async () => {
         storeState.hdr_enabled = true;
         storeState.bg_hdr_auto_strength = false;
         let active = false;

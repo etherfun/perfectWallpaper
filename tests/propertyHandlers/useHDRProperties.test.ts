@@ -104,7 +104,7 @@ describe('useHDRProperties', () => {
             bg_hdr_desat: { value: 300 },
             bg_hdr_shoulder: { value: false },
             bg_hdr_auto_strength: { value: true },
-            bg_hdr_dither: { value: true },
+            bg_hdr_dither: { value: 150 },
         } as never);
 
         expect(store.bg_hdr_intensity).toBe(260);
@@ -114,7 +114,7 @@ describe('useHDRProperties', () => {
         expect(store.bg_hdr_desat).toBe(100); // 300 钳到 100
         expect(store.bg_hdr_shoulder).toBe(false);
         expect(store.bg_hdr_auto_strength).toBe(true);
-        expect(store.bg_hdr_dither).toBe(true);
+        expect(store.bg_hdr_dither).toBe(150);
 
         useHDRProperties({ bg_hdr_intensity: { value: 10 } } as never);
         expect(store.bg_hdr_intensity).toBe(100);
@@ -136,8 +136,12 @@ describe('useHDRProperties', () => {
         expect(store.bg_hdr_shoulder).toBe(true);
         useHDRProperties({ bg_hdr_auto_strength: { value: false } } as never);
         expect(store.bg_hdr_auto_strength).toBe(false);
-        useHDRProperties({ bg_hdr_dither: { value: false } } as never);
-        expect(store.bg_hdr_dither).toBe(false);
+        useHDRProperties({ bg_hdr_dither: { value: 0 } } as never);
+        expect(store.bg_hdr_dither).toBe(0);
+        useHDRProperties({ bg_hdr_dither: { value: 999 } } as never);
+        expect(store.bg_hdr_dither).toBe(200); // 上限钳制
+        useHDRProperties({ bg_hdr_dither: { value: Number.NaN } } as never);
+        expect(store.bg_hdr_dither).toBe(200); // 非法值不写入
     });
 
     test('bg_hdr_* push does not change the global text HDR level', () => {

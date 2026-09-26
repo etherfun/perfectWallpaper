@@ -103,7 +103,10 @@ export function useHDRProperties(properties: WallpaperProperties, FirstLoad: boo
         patch.bg_hdr_auto_strength = properties.bg_hdr_auto_strength.value === true;
     }
     if (properties.bg_hdr_dither !== undefined) {
-        patch.bg_hdr_dither = properties.bg_hdr_dither.value === true;
+        const v = properties.bg_hdr_dither.value;
+        if (typeof v === 'number' && Number.isFinite(v)) {
+            patch.bg_hdr_dither = Math.min(200, Math.max(0, v));
+        }
     }
     if (Object.keys(patch).length > 0) store.$patch(patch);
 

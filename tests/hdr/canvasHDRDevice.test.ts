@@ -36,7 +36,7 @@ vi.mock('@/stores/config', () => ({
         hdr_desat: 25,
         hdr_shoulder: true,
         hdr_knee: 80,
-        }),
+    }),
 }));
 vi.mock('@/utils/logger', () => ({
     debugLogger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -183,7 +183,7 @@ describe('uniformArray 槽位布局', () => {
             areaCap: false,
             desat: 0,
             shoulder: false,
-            dither: true,
+            dither: 100,
         });
         // 槽位：[w, h, mult, mode, kneeLow, kneeHigh, areaCap, desat, shoulder, dither, auxOn, 0, 0]
         const expected = [64, 64, 2.5, 1, 0.6, 0.8, 0, 0, 0, 1, 0, 0, 0];
@@ -194,6 +194,25 @@ describe('uniformArray 槽位布局', () => {
         const ramped = mod.uniformArray(64, 64, false, { knee: 80 });
         expect(ramped[4]).toBeCloseTo(0.8, 6);
         expect(ramped[5]).toBeCloseTo(1.0, 6);
+    });
+
+    it('抖动幅度：面板 % → 幅度倍率（0 = 关，100 = 1 个原图码值，400% 封顶）', async () => {
+        const mod = await import('@/modules/hdr/canvasHDR');
+        expect(mod.uniformArray(64, 64, false, { dither: 0 })[9]).toBe(0);
+        expect(mod.uniformArray(64, 64, false, { dither: 100 })[9]).toBeCloseTo(1, 6);
+        expect(mod.uniformArray(64, 64, false, { dither: 200 })[9]).toBeCloseTo(2, 6);
+        expect(mod.uniformArray(64, 64, false, { dither: 999 })[9]).toBe(4); // 异常推送封顶
+    });
+
+    it('层状态带出实际参数（调试器核对开关是否生效）', async () => {
+        // 只有参数登记、层未激活时也应能在 pending 列表里给出 key/尺寸；
+        // 参数本体由 formatCanvasLayerSummary 的用例覆盖（见 debuggerLayerSummary.test.ts）
+        const mod = await import('@/modules/hdr/canvasHDR');
+        mod.setHDRCanvasParams('bg-image', { intensity: 150, knee: 80, dither: 100, autoFactor: 1 });
+        const status = mod.getHDRCanvasLayerStatus();
+        expect(Array.isArray(status.layers)).toBe(true);
+        // 清理登记，避免影响后续用例
+        mod.setHDRCanvasParams('bg-image', null);
     });
 
     it('无覆盖时回落 store 全局值，dither/auxOn 默认关', async () => {

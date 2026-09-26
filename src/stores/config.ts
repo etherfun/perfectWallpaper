@@ -188,7 +188,7 @@ const BUILTIN_DEFAULTS: ConfigStoreState = {
     bg_hdr_desat: 25,
     bg_hdr_shoulder: true,
     bg_hdr_auto_strength: true,
-    bg_hdr_dither: true,
+    bg_hdr_dither: 100,
 
     custom: '',
     customdirectory: '',

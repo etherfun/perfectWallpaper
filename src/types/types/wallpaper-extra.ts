@@ -99,5 +99,5 @@ export interface WallpaperPropertiesExtra {
     bg_hdr_shoulder?: { value: boolean };
     bg_hdr_auto_strength?: { value: boolean };
     /** 输出抖动：抑制增益放大 8-bit 量化台阶的可见色带/噪点 */
-    bg_hdr_dither?: { value: boolean };
+    bg_hdr_dither?: { value: number };
 }

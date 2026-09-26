@@ -462,6 +462,7 @@ import {
     toggleForce,
     toggleHDRBisect,
     toggleHDRCompatMode,
+    formatCanvasLayerSummary,
 } from './index';
 import {
     hdrGradientCssText,
@@ -479,24 +480,7 @@ const canvasSupport = getHDRCanvasSupport();
 
 /** canvas HDR 显示层状态摘要（读 store 快照，随 1s 自动刷新更新；直接读模块
  * 状态会被 computed 缓存住、永远停在面板首次渲染时的值） */
-const canvasLayerSummary = computed(() => {
-    const layers = dbg.canvasLayers;
-    if (layers.length === 0) {
-        return { active: false, text: '无注册层（HDR 关闭或无接入方）' };
-    }
-    const on = layers.filter(l => l.active);
-    const off = layers.filter(l => !l.active);
-    const detail = on
-        .map(l => `${l.key} ${l.sourceSize}${l.bypass ? '（SDR 对照中）' : ''}`)
-        .join('、');
-    const offText = off.length
-        ? `；待激活: ${off.map(l => `${l.key}（${l.reason || '等待重试'}）`).join('、')}`
-        : '';
-    return {
-        active: on.length > 0,
-        text: `${on.length}/${layers.length} 激活: ${detail}${offText}`,
-    };
-});
+const canvasLayerSummary = computed(() => formatCanvasLayerSummary(dbg.canvasLayers));
 
 /** 激活状态徽章（标题栏） */
 const activeBadge = computed(() => {

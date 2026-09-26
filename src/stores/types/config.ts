@@ -305,8 +305,8 @@ export interface ConfigStoreState {
     bg_hdr_shoulder?: boolean;
     /** 背景自适应强度（默认开，独立于全局设置）：大面积过曝时自动下调增益，膝点不变 */
     bg_hdr_auto_strength?: boolean;
-    /** 背景输出抖动（默认开：抑制增益放大 8-bit 量化台阶的色带/噪点） */
-    bg_hdr_dither?: boolean;
+    /** 背景输出抖动幅度 %（0 = 关；100 = 1 个原图码值峰-峰，随增益等比放大） */
+    bg_hdr_dither?: number;
 
     // PlayerControl 补强
     color_pickup_method?: number;

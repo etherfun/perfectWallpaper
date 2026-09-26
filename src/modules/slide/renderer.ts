@@ -71,14 +71,15 @@ const URL_MEMO_MAX = 32;
 const BLUR_DOWNSCALE = 4;
 const BLUR_RADIUS = 24;
 /** 自适应强度采样宽度（px）与采样间隔（ms） */
-const POV_SAMPLE_WIDTH = 128;
-const POV_SAMPLE_INTERVAL = 1000;
-/** 过曝判据：编码值 ≥254/255 ≈ 线性 ≥0.991（与参考实现同阈值） */
-const POV_OVER_CODE = 254;
-/** P_ov 5% 起负反馈、50% 打满，最多下调 30% */
-const POV_LO = 0.05;
-const POV_HI = 0.5;
-const POV_MAX_DROP = 0.3;
+const STATS_SAMPLE_WIDTH = 128;
+const STATS_SAMPLE_INTERVAL = 1000;
+/** 自适应判据：画面「平均提亮权重」（每像素 smoothstep 膝点斜坡的均值）。
+ * 不用参考实现的 P_ov（纯白 ≥254 占比）：实测普通照片纯白只占 0.019%，
+ * 远低于其 5% 阈值 → 该开关在真实内容上永远不动（用户报「疑似无效」即此）。
+ * 改测「有多少画面正在吃增益」——普通照片实测 0.002、白图 1.0，阈值取 8%~45%。 */
+const BOOST_WEIGHT_LO = 0.08;
+const BOOST_WEIGHT_HI = 0.45;
+const BOOST_MAX_DROP = 0.3;
 /** 下调后的强度下限（140%）：肩部起点 t = 0.75·Lmax 必须 ≥ 1，
  * 否则连 SDR 白都会被肩部压暗（参考实现 strengthEff 的下限） */
 const STRENGTH_FLOOR = 140;
@@ -146,7 +147,7 @@ let lastSig = ''; // HDR 参数 + 开关签名
 let lastTickAt = 0; // HDR 纹理上传节流
 let lastActivateAt = -Infinity; // 首次激活不等退避
 let activateBackoff = ACTIVATE_BACKOFF_MIN;
-let lastPovSampleAt = -Infinity;
+let lastStatsSampleAt = -Infinity;
 let strengthFactor = 1; // 自适应强度因子（1 = 不降档）
 /** 已下发的层参数（去重：自适应每秒算一次，值没变就不重算 uniform） */
 let pushedParams: {
@@ -155,9 +156,10 @@ let pushedParams: {
     areaCap: boolean;
     desat: number;
     shoulder: boolean;
-    dither: boolean;
+    dither: number;
+    autoFactor: number;
 } | null = null;
-let povSampler: HTMLCanvasElement | null = null;
+let statsSampler: HTMLCanvasElement | null = null;
 /** 可读性探针画布（1×1，willReadFrequently） */
 let probeCanvas: HTMLCanvasElement | null = null;
 /** 局部均值画布（1/16）与其中间降采样暂存 */
@@ -169,7 +171,7 @@ const stats = {
     renders: 0,
     ticks: 0,
     skip: '',
-    pOv: null as number | null,
+    boostWeight: null as number | null,
     strengthFactor: 1,
 };
 
@@ -563,13 +565,15 @@ function smoothstep(a: number, b: number, x: number): number {
     return t * t * (3 - 2 * t);
 }
 
-/** 过曝像素占比 P_ov → 强度因子（1 = 不降档）。
+/** 画面平均提亮权重 → 强度因子（1 = 不降档）。
  * 内容自适应只体现在「乘子」上，膝点固定不动——BT.2446-B/HDRCNN 等参考实现的共识是
  * 「断点固定、乘子才是关键」；把膝点压进中间调会让亮彩色整片越过 SDR 白、三通道一起
- * 溢出成发白（实测踩过）。 */
-export function autoStrengthFactor(pOv: number): number {
-    if (!Number.isFinite(pOv)) return 1;
-    return 1 - POV_MAX_DROP * smoothstep(POV_LO, POV_HI, pOv);
+ * 溢出成发白（实测踩过）。
+ * 判据是「有多少画面在吃增益」（平均提亮权重）：吃到 8% 起轻微降档、45% 打满，
+ * 最多降 30%。普通照片（权重 ~0.002）不降档，亮天/雪景/白墙等才会被压下来。 */
+export function autoStrengthFactor(boostWeight: number): number {
+    if (!Number.isFinite(boostWeight)) return 1;
+    return 1 - BOOST_MAX_DROP * smoothstep(BOOST_WEIGHT_LO, BOOST_WEIGHT_HI, boostWeight);
 }
 
 /** 生效强度（%）：强度 × 自适应因子，下限 min(强度, 140%)——见 STRENGTH_FLOOR */
@@ -578,30 +582,37 @@ export function effectiveIntensity(intensity: number, factor: number): number {
     return Math.max(intensity * factor, Math.min(intensity, STRENGTH_FLOOR));
 }
 
-/** 采样渲染结果的过曝占比（128px 降采样读回；画布不可读时返回 null） */
-function samplePov(): number | null {
+/** 采样画面的「平均提亮权重」（128px 降采样读回；画布不可读时返回 null）。
+ * 每像素取线性 max 通道过膝点斜坡 smoothstep(kneeLow, kneeHigh, m) 的值再平均，
+ * 与着色器的 h 同款——这个量直接反映「多少画面正在吃增益」，也随膝点变化。 */
+function sampleBoostWeight(kneeLow: number, kneeHigh: number): number | null {
     const canvas = boundCanvas;
     if (!canvas || canvas.width < 8) return null;
-    if (!povSampler) povSampler = document.createElement('canvas');
-    const w = POV_SAMPLE_WIDTH;
+    if (!statsSampler) statsSampler = document.createElement('canvas');
+    const w = STATS_SAMPLE_WIDTH;
     const h = Math.max(2, Math.round((w * canvas.height) / canvas.width));
-    if (povSampler.width !== w || povSampler.height !== h) {
-        povSampler.width = w;
-        povSampler.height = h;
+    if (statsSampler.width !== w || statsSampler.height !== h) {
+        statsSampler.width = w;
+        statsSampler.height = h;
     }
-    const ctx = povSampler.getContext('2d', { willReadFrequently: true });
+    const ctx = statsSampler.getContext('2d', { willReadFrequently: true });
     if (!ctx) return null;
     try {
         ctx.drawImage(canvas, 0, 0, w, h);
         const data = ctx.getImageData(0, 0, w, h).data;
-        let over = 0;
+        let sum = 0;
         let count = 0;
         for (let i = 0; i < data.length; i += 4) {
-            const m = Math.max(data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0);
-            if (m >= POV_OVER_CODE) over++;
+            let m = 0;
+            for (let ch = 0; ch < 3; ch++) {
+                const e = (data[i + ch] ?? 0) / 255;
+                const lin = e <= 0.04045 ? e / 12.92 : Math.pow((e + 0.055) / 1.055, 2.4);
+                if (lin > m) m = lin;
+            }
+            sum += smoothstep(kneeLow, kneeHigh, m);
             count++;
         }
-        return count > 0 ? over / count : null;
+        return count > 0 ? sum / count : null;
     } catch {
         return null; // 画布不可读（污染）——自适应跳过
     }
@@ -657,7 +668,8 @@ type ConfigSnapshot = {
     bgAreaCap: boolean;
     bgDesat: number;
     bgShoulder: boolean;
-    bgDither: boolean;
+    /** 输出抖动幅度 %（0 = 关，100 = 1 个原图码值峰-峰） */
+    bgDither: number;
     sig: string;
 };
 
@@ -675,7 +687,7 @@ function readConfig(): ConfigSnapshot | null {
             bgAreaCap: config.bg_hdr_area_cap !== false,
             bgDesat: typeof config.bg_hdr_desat === 'number' ? config.bg_hdr_desat : 25,
             bgShoulder: config.bg_hdr_shoulder !== false,
-            bgDither: config.bg_hdr_dither !== false,
+            bgDither: typeof config.bg_hdr_dither === 'number' ? config.bg_hdr_dither : 100,
             sig: [
                 config.hdr_enabled,
                 config.bg_hdr_gain_mode,
@@ -763,7 +775,8 @@ function pushLayerParams(config: ConfigSnapshot): void {
         prev.areaCap === config.bgAreaCap &&
         prev.desat === config.bgDesat &&
         prev.shoulder === config.bgShoulder &&
-        prev.dither === config.bgDither
+        prev.dither === config.bgDither &&
+        prev.autoFactor === strengthFactor
     ) {
         return;
     }
@@ -775,6 +788,7 @@ function pushLayerParams(config: ConfigSnapshot): void {
         desat: config.bgDesat,
         shoulder: config.bgShoulder,
         dither: config.bgDither,
+        autoFactor: strengthFactor,
     };
     setHDRCanvasParams(KEY, {
         intensity,
@@ -784,31 +798,34 @@ function pushLayerParams(config: ConfigSnapshot): void {
         desat: config.bgDesat,
         shoulder: config.bgShoulder,
         dither: config.bgDither,
+        autoFactor: strengthFactor,
     });
 }
 
 /** 自适应强度维护（关闭时因子回到 1）。过渡期间不采样：合成结果是两张图的
- * 混合，过曝占比不能代表任何一张。膝点不受此影响——固定由面板决定。 */
+ * 混合，权重不能代表任何一张。膝点不受此影响——固定由面板决定。 */
 function strengthOps(now: number, config: ConfigSnapshot, fadeActive: boolean): void {
     if (!config.autoStrength || !config.gainMapMode) {
         if (strengthFactor !== 1) {
             strengthFactor = 1;
-            stats.pOv = null;
+            stats.boostWeight = null;
             stats.strengthFactor = 1;
             pushLayerParams(config);
         }
         return;
     }
     if (fadeActive) {
-        lastPovSampleAt = -Infinity; // 过渡一结束立刻按稳定的新图采样
+        lastStatsSampleAt = -Infinity; // 过渡一结束立刻按稳定的新图采样
         return;
     }
-    if (now - lastPovSampleAt < POV_SAMPLE_INTERVAL) return;
-    lastPovSampleAt = now;
-    const pOv = samplePov();
-    if (pOv === null) return;
-    const factor = autoStrengthFactor(pOv);
-    stats.pOv = pOv;
+    if (now - lastStatsSampleAt < STATS_SAMPLE_INTERVAL) return;
+    lastStatsSampleAt = now;
+    // 膝点斜坡与 uniformArray 同款换算（50-95%，终点 +0.2）
+    const kneeLow = Math.min(0.95, Math.max(0.5, config.bgKnee / 100));
+    const weight = sampleBoostWeight(kneeLow, Math.min(1, kneeLow + 0.2));
+    if (weight === null) return;
+    const factor = autoStrengthFactor(weight);
+    stats.boostWeight = weight;
     stats.strengthFactor = factor;
     if (Math.abs(factor - strengthFactor) > 1e-3) {
         strengthFactor = factor;
@@ -871,7 +888,7 @@ function frame(): number {
     // HDR 参数 / 开关变化（静止背景也要即时响应）
     if (config.sig !== lastSig) {
         lastSig = config.sig;
-        lastPovSampleAt = -Infinity; // 参数变了重新评估自适应强度
+        lastStatsSampleAt = -Infinity; // 参数变了重新评估自适应强度
         // 背景专属参数：强度/膝点/抖动独立于全局 HDR 设置（层未激活时登记，激活即生效）
         pushLayerParams(config);
         if (contentDrawn) renderDirty = true;

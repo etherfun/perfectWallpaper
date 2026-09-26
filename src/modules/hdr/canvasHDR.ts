@@ -66,7 +66,7 @@ struct U {
     areaCapOn: f32,   // 大亮区限幅 0/1
     desat: f32,       // 峰值去饱和 0~1
     shoulderOn: f32,  // 指数肩部 0/1
-    dither: f32,      // 输出抖动 0/1（抑制增益放大 8-bit 量化台阶的可见色带）
+    dither: f32,      // 输出抖动幅度（0 = 关；1.0 = 1 个原图码值峰-峰，随增益等比）
     auxOn: f32,       // 是否绑定局部均值纹理（1 = 大亮区限幅用真实低通均值）
     pad1: f32,
     pad2: f32,
@@ -153,12 +153,15 @@ fn shoulderC(x: f32, lmax: f32, t: f32) -> f32 {
         outL = mix(outL, vec3f(l2), vec3f(td));
     }
     if (u.dither > 0.001) {
-        // 抖动：编码域、量化前，幅度 = 10-bit 半 LSB，三角分布（两个独立 IGN 之和）。
-        // 原先 ±0.5/255 是按 8-bit 输出取的振幅，HDR 链路实际是 10-bit 级，
-        // 大了 4 倍——本身就会读成细颗粒（见 momentsingraphics.de/BlueNoise.html）
+        // 输出抖动：编码域、量化前，三角分布（两个独立 IGN 之和）。
+        // u.dither 是**幅度倍率**（0 = 关，1.0 = 1 个原图码值峰-峰），并按增益 k
+        // 等比放大——要打散的台阶正是被 k 放大的那一份（实测：1.5× 线性增益把
+        // 相邻源码值的台阶从 ~4.5 个显示码放大到 ~10 个）。固定半码的噪声打散
+        // 不了 10 码的台阶（原实现只剩 0.5 码，等于没有）。
+        let amp = (u.dither / 510.0) * max(k, 1.0);
         let n1 = ign(pos.xy);
         let n2 = ign(pos.xy * 1.6180339887 + vec2f(17.0, 31.0));
-        let n = (n1 + n2 - 1.0) * (0.5 / 1023.0);
+        let n = (n1 + n2 - 1.0) * amp;
         return vec4f(srgbToLinear(linearToSrgb(outL) + vec3f(n)), c.a);
     }
     return vec4f(outL, c.a);
@@ -226,8 +229,10 @@ export interface HDRCanvasParams {
     desat?: number;
     /** 指数肩部 */
     shoulder?: boolean;
-    /** 输出抖动（抑制增益放大 8-bit 量化台阶的可见色带，默认关） */
-    dither?: boolean;
+    /** 输出抖动幅度 %（0 = 关；100 = 1 个原图码值峰-峰，随增益等比放大） */
+    dither?: number;
+    /** 自适应强度因子（仅诊断展示：强度已含此因子，着色器不读） */
+    autoFactor?: number;
 }
 
 /**
@@ -286,7 +291,10 @@ export function uniformArray(
             desat = Math.min(1, Math.max(0, params.desat / 100));
         }
         if (params.shoulder !== undefined) shoulderOn = params.shoulder ? 1 : 0;
-        if (params.dither !== undefined) dither = params.dither ? 1 : 0;
+        if (typeof params.dither === 'number' && Number.isFinite(params.dither)) {
+            // 百分比 → 幅度倍率（100% = 1 个原图码值峰-峰）；上限 400% 防异常推送
+            dither = Math.min(400, Math.max(0, params.dither)) / 100;
+        }
     }
     return new Float32Array([
         width,
@@ -738,6 +746,8 @@ export interface HDRCanvasLayerStatus {
     bypass: boolean;
     /** 最近一次网关判定/异常原因（待激活时就是「为什么没激活」） */
     reason: string;
+    /** 该层实际生效的增益参数（背景层专用：% 与因子，便于核对开关是否真的生效） */
+    params?: { intensity: number; knee: number | null; dither: number; autoFactor: number } | null;
 }
 
 /** 采集全部层的激活状态 + pending 数（HDR 调试器「canvas HDR 层」行） */
@@ -753,6 +763,14 @@ export function getHDRCanvasLayerStatus(): {
             sourceSize: `${layer.source.width}x${layer.source.height}`,
             bypass: bypassKeys.has(key),
             reason: gateReasons.get(key) ?? '',
+            params: layer.params
+                ? {
+                      intensity: layer.params.intensity ?? 0,
+                      knee: layer.params.knee ?? null,
+                      dither: layer.params.dither ?? 0,
+                      autoFactor: layer.params.autoFactor ?? 1,
+                  }
+                : null,
         });
     }
     for (const [key, entry] of pending) {

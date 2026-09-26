@@ -14,7 +14,7 @@
 import { useConfigStore } from '@/stores/config';
 import { debugLogger } from '@/utils/logger';
 
-import { getHDRCanvasLayerStatus } from '../canvasHDR';
+import { getHDRCanvasLayerStatus, type HDRCanvasLayerStatus } from '../canvasHDR';
 import { getHDRDetectionInfo } from '../detect';
 import { inspectCompositingBlockers, inspectHDRTargets } from '../dom';
 import {
@@ -52,6 +52,42 @@ export function refreshHDRDebugger(): void {
     state.canvasLayers = getHDRCanvasLayerStatus().layers;
     const applied = new Set(appliedBisectIds());
     state.bisect = HDR_BISECT_ITEMS.map(item => ({ ...item, applied: applied.has(item.id) }));
+}
+
+/**
+ * canvas HDR 显示层状态摘要文本（纯函数，便于单测）。
+ * 背景层会带上「实际生效」的增益参数——自适应强度与输出抖动这两个开关过去在
+ * 真实内容上看不出反应（判据阈值 5% 纯白、噪声 0.5 码，都低于可见阈值），
+ * 把实际档位摆出来才能核对开关到底有没有生效。
+ */
+export function formatCanvasLayerSummary(layers: HDRCanvasLayerStatus[]): {
+    active: boolean;
+    text: string;
+} {
+    if (layers.length === 0) {
+        return { active: false, text: '无注册层（HDR 关闭或无接入方）' };
+    }
+    const on = layers.filter(l => l.active);
+    const off = layers.filter(l => !l.active);
+    const detail = on
+        .map(l => {
+            const p = l.params;
+            const tuned = p
+                ? `（强度 ${Math.round(p.intensity)}%` +
+                  `${p.autoFactor < 0.999 ? ` ×${p.autoFactor.toFixed(2)} 自适应` : ''}` +
+                  `${p.knee != null ? `，膝点 ${p.knee}%` : ''}` +
+                  `，抖动 ${p.dither}%）`
+                : '';
+            return `${l.key} ${l.sourceSize}${l.bypass ? '（SDR 对照中）' : ''}${tuned}`;
+        })
+        .join('、');
+    const offText = off.length
+        ? `；待激活: ${off.map(l => `${l.key}（${l.reason || '等待重试'}）`).join('、')}`
+        : '';
+    return {
+        active: on.length > 0,
+        text: `${on.length}/${layers.length} 激活: ${detail}${offText}`,
+    };
 }
 
 /** 打开面板并刷新快照 */

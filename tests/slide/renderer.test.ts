@@ -31,7 +31,7 @@ const logger = vi.hoisted(() => ({
 
 const storeState = vi.hoisted(() => ({
     wallpaper_mode: 1,
-    hdr_enabled: false,
+    bg_hdr_enabled: true,
     hdr_intensity: 150,
     hdr_gain_mode: 'gain_map',
     hdr_area_cap: true,
@@ -115,7 +115,7 @@ async function stableUrl(): Promise<string | null> {
 }
 
 beforeEach(async () => {
-    storeState.hdr_enabled = false;
+    storeState.bg_hdr_enabled = false;
     storeState.bg_hdr_intensity = 150;
     storeState.bg_hdr_gain_mode = 'gain_map';
     storeState.bg_hdr_knee = 80;
@@ -231,7 +231,7 @@ describe('renderer 首图与过渡生命周期', () => {
 
 describe('renderer HDR 层维持', () => {
     it('hdr 开 + 内容可读 → ensure + tick', async () => {
-        storeState.hdr_enabled = true;
+        storeState.bg_hdr_enabled = true;
         let active = false;
         hdrCanvas.ensureHDRCanvas.mockImplementation(async () => {
             active = true;
@@ -242,15 +242,18 @@ describe('renderer HDR 层维持', () => {
         await loadLastImage();
         await Promise.resolve(); // ensure 成功回调（hdrNeedsTick = true）落地
         pump(3); // 激活后的强制首帧上传
+        // ownEnableGate：背景层由 bg_hdr_enabled 自己门控（独立开关），
+        // 不受 HDR 总闸 / removeAllHDRCanvasLayers 影响
         expect(hdrCanvas.ensureHDRCanvas).toHaveBeenCalledWith(
             'bg-image',
-            expect.any(HTMLCanvasElement)
+            expect.any(HTMLCanvasElement),
+            { ownEnableGate: true }
         );
         expect(hdrCanvas.tickHDRCanvas).toHaveBeenCalledWith('bg-image', true); // 激活后强制首帧上传（dirty=true）
     });
 
     it('hdr 关 → removeHDRCanvas', async () => {
-        storeState.hdr_enabled = false;
+        storeState.bg_hdr_enabled = false;
         hdrCanvas.isHDRCanvasActive.mockReturnValue(true);
         await mod!.setBackgroundUrl('file:///a.jpg', { immediate: true });
         await loadLastImage();
@@ -260,7 +263,7 @@ describe('renderer HDR 层维持', () => {
     });
 
     it('跨域污染：只停 HDR，SDR 照常绘制', async () => {
-        storeState.hdr_enabled = true;
+        storeState.bg_hdr_enabled = true;
         (ctxStub.getImageData as ReturnType<typeof vi.fn>).mockImplementation(() => {
             throw new DOMException('SecurityError', 'SecurityError');
         });
@@ -273,7 +276,7 @@ describe('renderer HDR 层维持', () => {
     });
 
     it('背景独立参数（bg_hdr_* 七项）同步进 HDR 层，不受全局 hdr_* 影响', async () => {
-        storeState.hdr_enabled = true;
+        storeState.bg_hdr_enabled = true;
         // 全局值只作用于文字/樱花/音频条等特效层
         storeState.hdr_intensity = 300;
         storeState.hdr_gain_mode = 'uniform';
@@ -317,24 +320,27 @@ describe('renderer HDR 层维持', () => {
 
     it('静止背景下开启 HDR：没有新渲染也要激活（回归：hdrOps 曾只在渲染时跑）', async () => {
         vi.useFakeTimers();
-        storeState.hdr_enabled = false;
+        storeState.bg_hdr_enabled = false;
         mod!.setBackgroundUrl('file:///a.jpg', { immediate: true });
         await loadLastImage();
         pump(3);
         expect(hdrCanvas.ensureHDRCanvas).not.toHaveBeenCalled();
 
         // 只让空闲轮询往前走，不触发任何 setBackgroundUrl/resize/参数变化
-        storeState.hdr_enabled = true;
+        storeState.bg_hdr_enabled = true;
         await vi.advanceTimersByTimeAsync(1500);
+        // ownEnableGate：背景层由 bg_hdr_enabled 自己门控（独立开关），
+        // 不受 HDR 总闸 / removeAllHDRCanvasLayers 影响
         expect(hdrCanvas.ensureHDRCanvas).toHaveBeenCalledWith(
             'bg-image',
-            expect.any(HTMLCanvasElement)
+            expect.any(HTMLCanvasElement),
+            { ownEnableGate: true }
         );
     });
 
     it('静止背景下关闭 HDR：层被拆除（回归：否则旧显示画布残留、源画布保持隐藏）', async () => {
         vi.useFakeTimers();
-        storeState.hdr_enabled = true;
+        storeState.bg_hdr_enabled = true;
         let active = false;
         hdrCanvas.ensureHDRCanvas.mockImplementation(async () => {
             active = true;
@@ -347,14 +353,14 @@ describe('renderer HDR 层维持', () => {
         pump(3);
         expect(hdrCanvas.ensureHDRCanvas).toHaveBeenCalled();
 
-        storeState.hdr_enabled = false;
+        storeState.bg_hdr_enabled = false;
         await vi.advanceTimersByTimeAsync(1500);
         expect(hdrCanvas.removeHDRCanvas).toHaveBeenCalledWith('bg-image');
     });
 
     it('静止时 tick 传 dirty=false（静态源不重传纹理），有重绘时传 true', async () => {
         vi.useFakeTimers();
-        storeState.hdr_enabled = true;
+        storeState.bg_hdr_enabled = true;
         let active = false;
         hdrCanvas.ensureHDRCanvas.mockImplementation(async () => {
             active = true;
@@ -383,7 +389,7 @@ describe('renderer HDR 层维持', () => {
 
     it('静止背景下激活失败仍按退避重试（回归：hdrOps 必须每轮都跑）', async () => {
         vi.useFakeTimers();
-        storeState.hdr_enabled = true;
+        storeState.bg_hdr_enabled = true;
         hdrCanvas.ensureHDRCanvas.mockImplementation(async () => false); // 首次失败
         mod!.setBackgroundUrl('file:///a.jpg', { immediate: true });
         await loadLastImage();
@@ -400,7 +406,7 @@ describe('renderer HDR 层维持', () => {
     });
 
     it('hdr 开启时生成 1/16 局部均值画布并交给 HDR 层（低通驱动源）', async () => {
-        storeState.hdr_enabled = true;
+        storeState.bg_hdr_enabled = true;
         mod!.setBackgroundUrl('file:///a.jpg', { immediate: true });
         await loadLastImage();
         expect(hdrCanvas.setHDRCanvasAuxSource).toHaveBeenCalledWith(
@@ -414,7 +420,7 @@ describe('renderer HDR 层维持', () => {
     });
 
     it('画面几乎全亮（提亮权重 1.0）→ 自适应下调强度到下限 140%，膝点不受影响', async () => {
-        storeState.hdr_enabled = true;
+        storeState.bg_hdr_enabled = true;
         let active = false;
         hdrCanvas.ensureHDRCanvas.mockImplementation(async () => {
             active = true;
@@ -440,7 +446,7 @@ describe('renderer HDR 层维持', () => {
     });
 
     it('关掉自适应强度 → 全亮画面也不降档（强度仍为面板值）', async () => {
-        storeState.hdr_enabled = true;
+        storeState.bg_hdr_enabled = true;
         storeState.bg_hdr_auto_strength = false;
         let active = false;
         hdrCanvas.ensureHDRCanvas.mockImplementation(async () => {
@@ -464,7 +470,7 @@ describe('renderer HDR 层维持', () => {
     });
 
     it('hdr 关闭时不生成均值画布（不做无谓降采样）', async () => {
-        storeState.hdr_enabled = false;
+        storeState.bg_hdr_enabled = false;
         mod!.setBackgroundUrl('file:///a.jpg', { immediate: true });
         await loadLastImage();
         expect(hdrCanvas.setHDRCanvasAuxSource).not.toHaveBeenCalled();

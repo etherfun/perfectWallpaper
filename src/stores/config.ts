@@ -181,6 +181,7 @@ const BUILTIN_DEFAULTS: ConfigStoreState = {
     hdr_shoulder: true,
     hdr_knee: 80,
     // 背景专属 HDR 参数（独立于上面的全局设置，见 slide/renderer.ts）
+    bg_hdr_enabled: true,
     bg_hdr_intensity: 150,
     bg_hdr_gain_mode: 'gain_map',
     bg_hdr_knee: 80,

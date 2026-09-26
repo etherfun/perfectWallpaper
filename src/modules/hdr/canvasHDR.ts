@@ -191,6 +191,8 @@ interface Layer {
     lastUniform: Float32Array | null;
     /** 每层增益参数覆盖（背景层：独立强度/膝点/抖动，不牵动全局 HDR 设置） */
     params: HDRCanvasParams | null;
+    /** 自带开关（见 HDRCanvasPlacement.ownEnableGate） */
+    ownEnableGate: boolean;
     /** 局部均值纹理源（1/16 降采样画布；null = 无，着色器退回稀疏环近似） */
     auxSource: HTMLCanvasElement | null;
     auxTexture: GPUTextureLike;
@@ -203,8 +205,13 @@ interface Layer {
  * 提供后：显示画布由 mount 挂载定位，并跳过源样式同步与源位置跟随。
  */
 export interface HDRCanvasPlacement {
-    mount: (canvas: HTMLCanvasElement) => void;
+    /** 自定义挂载；缺省 = 插到源画布之后（背景图用的默认路径） */
+    mount?: (canvas: HTMLCanvasElement) => void;
     skipStyleSync?: boolean;
+    /** 该层由调用方**自己的开关**门控（背景图 bg_hdr_enabled）：canvasHDR 只检查
+     * 显示能力，不看 hdr_enabled 总闸；removeAllHDRCanvasLayers（总闸关闭时调用）
+     * 也会跳过它——否则「背景 HDR 独立开关」会被总闸连带关掉。 */
+    ownEnableGate?: boolean;
 }
 
 /** HDR 强度百分比 → 生效倍率（DOM 文字与 canvas 层共用的单点换算，index.ts 同源复用） */
@@ -520,8 +527,13 @@ export async function ensureHDRCanvas(
     // reject——调用方多为「每轮调用 + void」的循环，未处理 rejection 会打断其重试
     try {
         const config = useConfigStore();
-        if (config.hdr_enabled !== true || !detectHDRSupport()) {
-            noteGate(key, `gate hdr_enabled=${config.hdr_enabled} detect=${detectHDRSupport()}`);
+        // 自带开关的层（背景图）由调用方门控：这里只看显示能力
+        const ownGate = placement?.ownEnableGate === true;
+        if ((!ownGate && config.hdr_enabled !== true) || !detectHDRSupport()) {
+            noteGate(
+                key,
+                `gate ${ownGate ? 'own-switch' : `hdr_enabled=${config.hdr_enabled}`} detect=${detectHDRSupport()}`
+            );
             return false;
         }
         if (!(await detectWebGPUHDRSupport())) {
@@ -566,6 +578,7 @@ export async function ensureHDRCanvas(
             placement,
             lastUniform: null,
             params: layerParams.get(key) ?? null,
+            ownEnableGate: placement?.ownEnableGate === true,
             auxSource: layerAux.get(key) ?? null,
             auxTexture: null as unknown as GPUTextureLike,
             auxWidth: 0,
@@ -727,6 +740,8 @@ export function removeHDRCanvas(key: string): void {
 export function removeAllHDRCanvasLayers(): void {
     for (const key of Array.from(layers.keys())) {
         const layer = layers.get(key);
+        // 自带开关的层（背景图）不随总闸关闭而拆除
+        if (layer?.ownEnableGate) continue;
         if (layer) pending.set(key, { source: layer.source, placement: layer.placement });
         destroyLayer(key);
     }

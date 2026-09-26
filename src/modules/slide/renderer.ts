@@ -678,7 +678,9 @@ function readConfig(): ConfigSnapshot | null {
         const config = useConfigStore();
         return {
             mode: Number(config.wallpaper_mode ?? 1),
-            hdrOn: config.hdr_enabled === true,
+            // 背景 HDR 有自己的开关（bg_hdr_enabled）：「HDR 增强」组的总闸只管
+            // 文字/特效层，两者互不影响
+            hdrOn: config.bg_hdr_enabled === true,
             autoStrength: config.bg_hdr_auto_strength !== false,
             gainMapMode: config.bg_hdr_gain_mode !== 'uniform',
             bgIntensity:
@@ -689,7 +691,7 @@ function readConfig(): ConfigSnapshot | null {
             bgShoulder: config.bg_hdr_shoulder !== false,
             bgDither: typeof config.bg_hdr_dither === 'number' ? config.bg_hdr_dither : 100,
             sig: [
-                config.hdr_enabled,
+                config.bg_hdr_enabled,
                 config.bg_hdr_gain_mode,
                 config.bg_hdr_area_cap,
                 config.bg_hdr_desat,
@@ -734,7 +736,9 @@ function hdrOps(
             lastActivateAt = now;
             const canvas = ensureCanvas();
             if (!canvas) return;
-            void ensureHDRCanvas(KEY, canvas).then(
+            // ownEnableGate：本层由 bg_hdr_enabled 门控——不受 HDR 总闸影响，
+            // 总闸关闭时的 removeAllHDRCanvasLayers 也不会把它拆掉
+            void ensureHDRCanvas(KEY, canvas, { ownEnableGate: true }).then(
                 ok => {
                     if (ok) {
                         activateBackoff = ACTIVATE_BACKOFF_MIN;

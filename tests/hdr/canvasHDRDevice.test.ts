@@ -27,17 +27,18 @@ vi.mock('@/modules/hdr/detect', () => ({
     detectHDRSupportRaw: () => true,
     setHDRForceDetected: () => {},
 }));
-vi.mock('@/stores/config', () => ({
-    useConfigStore: () => ({
-        hdr_enabled: true,
-        hdr_intensity: 150,
-        hdr_gain_mode: 'gain_map',
-        hdr_area_cap: true,
-        hdr_desat: 25,
-        hdr_shoulder: true,
-        hdr_knee: 80,
-    }),
+const storeMock = vi.hoisted(() => ({
+    hdr_enabled: true,
+    bg_hdr_enabled: true,
+    hdr_intensity: 150,
+    hdr_gain_mode: 'gain_map',
+    hdr_area_cap: true,
+    hdr_desat: 25,
+    hdr_shoulder: true,
+    hdr_knee: 80,
 }));
+
+vi.mock('@/stores/config', () => ({ useConfigStore: () => storeMock }));
 vi.mock('@/utils/logger', () => ({
     debugLogger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
@@ -80,6 +81,7 @@ function makeSource(): HTMLCanvasElement {
 
 beforeEach(() => {
     document.body.innerHTML = '';
+    storeMock.hdr_enabled = true;
     device = makeDevice();
     canvasMod.requestWebGPUDevice.mockImplementation(async () => device);
     canvasMod.detectWebGPUHDRSupport.mockImplementation(async () => true);
@@ -158,6 +160,28 @@ describe('canvasHDR 设备共享与资源尺寸', () => {
     });
 });
 
+describe('背景 HDR 独立开关（ownEnableGate）', () => {
+    it('总闸关闭时自带开关的层仍激活，普通层被拦住', async () => {
+        storeMock.hdr_enabled = false; // 「HDR 增强」（文字/特效层）总闸关
+        const mod = await import('@/modules/hdr/canvasHDR');
+        expect(await mod.ensureHDRCanvas('bg-image', makeSource(), { ownEnableGate: true })).toBe(
+            true
+        );
+        expect(await mod.ensureHDRCanvas('sakura', makeSource())).toBe(false);
+        expect(mod.isHDRCanvasActive('bg-image')).toBe(true);
+        expect(mod.isHDRCanvasActive('sakura')).toBe(false);
+    });
+
+    it('总闸关闭触发的 removeAllHDRCanvasLayers 不拆自带开关的层', async () => {
+        const mod = await import('@/modules/hdr/canvasHDR');
+        await mod.ensureHDRCanvas('bg-image', makeSource(), { ownEnableGate: true });
+        await mod.ensureHDRCanvas('sakura', makeSource());
+        mod.removeAllHDRCanvasLayers(); // syncHDREffect 在总闸关闭时调用
+        expect(mod.isHDRCanvasActive('bg-image')).toBe(true);
+        expect(mod.isHDRCanvasActive('sakura')).toBe(false);
+    });
+});
+
 describe('uniformArray 槽位布局', () => {
     it('字段数与 buffer 容量匹配（长度 × 4 ≤ 64B）', async () => {
         const mod = await import('@/modules/hdr/canvasHDR');
@@ -208,7 +232,12 @@ describe('uniformArray 槽位布局', () => {
         // 只有参数登记、层未激活时也应能在 pending 列表里给出 key/尺寸；
         // 参数本体由 formatCanvasLayerSummary 的用例覆盖（见 debuggerLayerSummary.test.ts）
         const mod = await import('@/modules/hdr/canvasHDR');
-        mod.setHDRCanvasParams('bg-image', { intensity: 150, knee: 80, dither: 100, autoFactor: 1 });
+        mod.setHDRCanvasParams('bg-image', {
+            intensity: 150,
+            knee: 80,
+            dither: 100,
+            autoFactor: 1,
+        });
         const status = mod.getHDRCanvasLayerStatus();
         expect(Array.isArray(status.layers)).toBe(true);
         // 清理登记，避免影响后续用例

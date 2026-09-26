@@ -25,6 +25,7 @@ export function useHDRProperties(properties: WallpaperProperties, FirstLoad: boo
         properties.hdr_desat !== undefined ||
         properties.hdr_shoulder !== undefined ||
         properties.hdr_knee !== undefined ||
+        properties.bg_hdr_enabled !== undefined ||
         properties.bg_hdr_intensity !== undefined ||
         properties.bg_hdr_gain_mode !== undefined ||
         properties.bg_hdr_knee !== undefined ||
@@ -70,6 +71,9 @@ export function useHDRProperties(properties: WallpaperProperties, FirstLoad: boo
         }
     }
     // 背景专属参数（bg-image 层用，见 slide/renderer.ts）：不牵动文字/樱花/音频层
+    if (properties.bg_hdr_enabled !== undefined) {
+        patch.bg_hdr_enabled = properties.bg_hdr_enabled.value === true;
+    }
     if (properties.bg_hdr_intensity !== undefined) {
         const v = properties.bg_hdr_intensity.value;
         if (typeof v === 'number' && Number.isFinite(v)) {

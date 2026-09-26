@@ -406,23 +406,36 @@
                 "ui_weather_fx_density": "Weather FX Particle Density",
                 "ui_weather_fx_fullscreen": "Display Weather FX Fullscreen",
                 "ui_weather_fx_mist": "Glass Water Mist (with slight distortion)",
-                "ui_hdr_enabled": "HDR Boost Master Switch (background + text/effect layers; experimental, HDR displays only)",
-                "ui_hdr_intensity": "HDR Boost Intensity (%): text / effect layers (100% = standard SDR white)",
+                "ui_hdr_enabled": "HDR Boost Master Switch",
+                "ui_hdr_enabled_tip": "<small>★ Applies to the background image and to text/effect layers; experimental, HDR displays only</small>",
+                "ui_hdr_intensity": "HDR Boost Intensity (%): text/effect layers",
+                "ui_hdr_intensity_tip": "<small>★ 100% = standard SDR white</small>",
                 "ui_hdr_debug": "Open HDR Debugger Panel",
-                "ui_hdr_compat_mode": "HDR Compatibility Mode (fallback: disables acrylic preservation, probe stays inside components)",
-                "ui_hdr_gain_mode": "HDR Gain Algorithm (effect layers: text/sakura/audio bar)",
+                "ui_hdr_compat_mode": "HDR Compatibility Mode",
+                "ui_hdr_compat_mode_tip": "<small>★ Conservative fallback: acrylic is no longer preserved, the probe stays inside components</small>",
+                "ui_hdr_gain_mode": "HDR Gain Algorithm",
+                "ui_hdr_gain_mode_tip": "<small>★ For effect layers; for the background image use 「Background Gain Algorithm」 in the Background section</small>",
                 "ui_hdr_gain_mode_gainmap": "Gain Map (v3: highlights only, recommended)",
                 "ui_hdr_gain_mode_uniform": "Uniform Multiplier (legacy)",
-                "ui_hdr_area_cap": "Bright-Area Cap (effect layers)",
-                "ui_hdr_desat": "Highlight Desaturation (%) (effect layers)",
-                "ui_hdr_shoulder": "Highlight Shoulder Compression (effect layers)",
-                "ui_hdr_knee": "Gain Knee (%): text / effect layers (lower = more highlights boosted)",
-                "ui_bg_hdr_intensity": "Background HDR Boost (%): also the output brightness ceiling (150 = up to 1.5x SDR white). Raise this for a stronger effect — not the knee",
-                "ui_bg_hdr_knee": "Background Gain Knee (%): 80 = BT.2446-B standard knee (lower = more content boosted, bright colors wash out)",
-                "ui_bg_hdr_auto_strength": "Background Adaptive Strength (auto-reduce boost when large areas are blown out)",
-                "ui_bg_hdr_dither": "Background Dither (reduce banding / noise)",
+                "ui_hdr_area_cap": "Bright-Area Cap",
+                "ui_hdr_area_cap_tip": "<small>★ For effect layers; for the background image use 「Background Bright-Area Cap」</small>",
+                "ui_hdr_desat": "Highlight Desaturation (%)",
+                "ui_hdr_desat_tip": "<small>★ For effect layers; for the background image use 「Background Highlight Desaturation」</small>",
+                "ui_hdr_shoulder": "Highlight Shoulder Compression",
+                "ui_hdr_shoulder_tip": "<small>★ For effect layers; for the background image use 「Background Highlight Shoulder Compression」</small>",
+                "ui_hdr_knee": "Gain Knee (%): text/effect layers",
+                "ui_hdr_knee_tip": "<small>★ Lower values let more highlights be boosted</small>",
+                "ui_bg_hdr_intensity": "Background HDR Boost (%)",
+                "ui_bg_hdr_intensity_tip": "<small>★ Also the output brightness ceiling (150 = up to 1.5x SDR white). Raise this for a stronger effect, not the knee</small>",
+                "ui_bg_hdr_knee": "Background Gain Knee (%)",
+                "ui_bg_hdr_knee_tip": "<small>★ 80 = BT.2446-B standard knee; lower boosts more of the image but washes out bright colors</small>",
+                "ui_bg_hdr_auto_strength": "Background Adaptive Strength",
+                "ui_bg_hdr_auto_strength_tip": "<small>★ Auto-reduces the boost when large areas are blown out; the knee is unaffected</small>",
+                "ui_bg_hdr_dither": "Background Dither",
+                "ui_bg_hdr_dither_tip": "<small>★ Reduces the banding and noise that the gain amplifies; recommended</small>",
                 "ui_bg_hdr_gain_mode": "Background Gain Algorithm",
-                "ui_bg_hdr_area_cap": "Background Bright-Area Cap (halves gain on sky/walls)",
+                "ui_bg_hdr_area_cap": "Background Bright-Area Cap",
+                "ui_bg_hdr_area_cap_tip": "<small>★ Halves the gain on large bright areas such as sky or walls</small>",
                 "ui_bg_hdr_desat": "Background Highlight Desaturation (%)",
                 "ui_bg_hdr_shoulder": "Background Highlight Shoulder Compression",
                 "ui_music_MuiscVolume": "Volume",
@@ -990,23 +1003,36 @@
                 "ui_weather_fx_density": "天气特效粒子密度",
                 "ui_weather_fx_fullscreen": "全屏显示天气特效",
                 "ui_weather_fx_mist": "玻璃水汽（轻微扭曲）",
-                "ui_hdr_enabled": "HDR 增强总开关（背景图 + 文字/特效层；实验性，仅 HDR 屏幕生效）",
-                "ui_hdr_intensity": "HDR 增强强度（%）：文字/樱花等特效层（100% = 标准 SDR 白）",
+                "ui_hdr_enabled": "HDR 增强总开关",
+                "ui_hdr_enabled_tip": "<small>★ 作用于背景图与文字/特效层；实验性，仅 HDR 屏幕生效</small>",
+                "ui_hdr_intensity": "HDR 增强强度（%）：文字/特效层",
+                "ui_hdr_intensity_tip": "<small>★ 100% = 标准 SDR 白</small>",
                 "ui_hdr_debug": "打开 HDR 调试器面板",
-                "ui_hdr_compat_mode": "HDR 兼容模式（回退：不再保留亚克力，探针留在组件内）",
-                "ui_hdr_gain_mode": "HDR 增益算法（特效层：文字/樱花/音频条）",
+                "ui_hdr_compat_mode": "HDR 兼容模式",
+                "ui_hdr_compat_mode_tip": "<small>★ 保守回退：不再保留亚克力，探针留在组件内</small>",
+                "ui_hdr_gain_mode": "HDR 增益算法",
+                "ui_hdr_gain_mode_tip": "<small>★ 作用于特效层；背景图请用「背景」组里的「背景增益算法」</small>",
                 "ui_hdr_gain_mode_gainmap": "增益图（v3：仅高光，推荐）",
                 "ui_hdr_gain_mode_uniform": "均匀倍率（旧版）",
-                "ui_hdr_area_cap": "大亮区限幅（特效层）",
-                "ui_hdr_desat": "高光去饱和（%）：特效层",
-                "ui_hdr_shoulder": "高光肩部压缩（特效层）",
-                "ui_hdr_knee": "增益膝点（%）：文字/特效层（越低参与提亮的高光越多）",
-                "ui_bg_hdr_intensity": "背景 HDR 增强强度（%：同时是输出亮度上限，150 = 最高 1.5× SDR 白。想更抓眼提这里，不要压膝点）",
-                "ui_bg_hdr_knee": "背景增益膝点（%：80 = BT.2446-B 标准膝点；越低参与提亮的内容越多，亮彩色会发白）",
-                "ui_bg_hdr_auto_strength": "背景自适应强度（大面积过曝时自动下调增益；膝点不受影响）",
-                "ui_bg_hdr_dither": "背景输出抖动（抑制增益放大的色带/噪点，推荐开）",
+                "ui_hdr_area_cap": "大亮区限幅",
+                "ui_hdr_area_cap_tip": "<small>★ 作用于特效层；背景图请用「背景大亮区限幅」</small>",
+                "ui_hdr_desat": "高光去饱和（%）",
+                "ui_hdr_desat_tip": "<small>★ 作用于特效层；背景图请用「背景高光去饱和」</small>",
+                "ui_hdr_shoulder": "高光肩部压缩",
+                "ui_hdr_shoulder_tip": "<small>★ 作用于特效层；背景图请用「背景高光肩部压缩」</small>",
+                "ui_hdr_knee": "增益膝点（%）：文字/特效层",
+                "ui_hdr_knee_tip": "<small>★ 越低参与提亮的高光越多</small>",
+                "ui_bg_hdr_intensity": "背景 HDR 增强强度（%）",
+                "ui_bg_hdr_intensity_tip": "<small>★ 同时是输出亮度上限（150 = 最高 1.5× SDR 白）。想更抓眼提这里，不要压膝点</small>",
+                "ui_bg_hdr_knee": "背景增益膝点（%）",
+                "ui_bg_hdr_knee_tip": "<small>★ 80 = BT.2446-B 标准膝点；越低参与提亮的内容越多，亮彩色会发白</small>",
+                "ui_bg_hdr_auto_strength": "背景自适应强度",
+                "ui_bg_hdr_auto_strength_tip": "<small>★ 大面积过曝时自动下调增益，膝点不受影响</small>",
+                "ui_bg_hdr_dither": "背景输出抖动",
+                "ui_bg_hdr_dither_tip": "<small>★ 抑制增益放大后的色带与噪点，推荐开</small>",
                 "ui_bg_hdr_gain_mode": "背景增益算法",
-                "ui_bg_hdr_area_cap": "背景大亮区限幅（天空/白墙等增益减半）",
+                "ui_bg_hdr_area_cap": "背景大亮区限幅",
+                "ui_bg_hdr_area_cap_tip": "<small>★ 天空/白墙等大面积亮区增益减半</small>",
                 "ui_bg_hdr_desat": "背景高光去饱和（%）",
                 "ui_bg_hdr_shoulder": "背景高光肩部压缩",
                 "ui_music_MuiscVolume": "音量",
@@ -2010,7 +2036,7 @@
             "bg_hdr_gain_mode": {
                 "condition": "(hdr_enabled.value == true)",
                 "index": 529,
-                "order": 177,
+                "order": 178,
                 "text": "ui_bg_hdr_gain_mode",
                 "type": "combo",
                 "value": "gain_map",
@@ -2028,15 +2054,22 @@
             "bg_hdr_area_cap": {
                 "condition": "(hdr_enabled.value == true)",
                 "index": 530,
-                "order": 179,
+                "order": 181,
                 "text": "ui_bg_hdr_area_cap",
                 "type": "bool",
                 "value": true
+            },            "bg_hdr_area_cap_tip": {
+                "condition": "(hdr_enabled.value == true)",
+                "index": 535,
+                "order": 182,
+                "text": "ui_bg_hdr_area_cap_tip",
+                "type": "text"
             },
+
             "bg_hdr_desat": {
                 "condition": "(hdr_enabled.value == true)",
                 "index": 531,
-                "order": 180,
+                "order": 183,
                 "fraction": false,
                 "max": 100,
                 "min": 0,
@@ -2047,7 +2080,7 @@
             "bg_hdr_shoulder": {
                 "condition": "(hdr_enabled.value == true)",
                 "index": 532,
-                "order": 181,
+                "order": 184,
                 "text": "ui_bg_hdr_shoulder",
                 "type": "bool",
                 "value": true
@@ -2062,49 +2095,84 @@
                 "text": "ui_bg_hdr_intensity",
                 "type": "slider",
                 "value": 150
+            },            "bg_hdr_intensity_tip": {
+                "condition": "(hdr_enabled.value == true)",
+                "index": 533,
+                "order": 177,
+                "text": "ui_bg_hdr_intensity_tip",
+                "type": "text"
             },
+
             "bg_hdr_knee": {
                 "condition": "(hdr_enabled.value == true)",
                 "index": 526,
-                "order": 178,
+                "order": 179,
                 "fraction": false,
                 "max": 95,
                 "min": 50,
                 "text": "ui_bg_hdr_knee",
                 "type": "slider",
                 "value": 80
+            },            "bg_hdr_knee_tip": {
+                "condition": "(hdr_enabled.value == true)",
+                "index": 534,
+                "order": 180,
+                "text": "ui_bg_hdr_knee_tip",
+                "type": "text"
             },
+
             "bg_hdr_auto_strength": {
                 "condition": "(hdr_enabled.value == true)",
                 "index": 527,
-                "order": 182,
+                "order": 185,
                 "text": "ui_bg_hdr_auto_strength",
                 "type": "bool",
                 "value": true
+            },            "bg_hdr_auto_strength_tip": {
+                "condition": "(hdr_enabled.value == true)",
+                "index": 536,
+                "order": 186,
+                "text": "ui_bg_hdr_auto_strength_tip",
+                "type": "text"
             },
+
             "bg_hdr_dither": {
                 "condition": "(hdr_enabled.value == true)",
                 "index": 528,
-                "order": 183,
+                "order": 187,
                 "text": "ui_bg_hdr_dither",
                 "type": "bool",
                 "value": true
+            },            "bg_hdr_dither_tip": {
+                "condition": "(hdr_enabled.value == true)",
+                "index": 537,
+                "order": 188,
+                "text": "ui_bg_hdr_dither_tip",
+                "type": "text"
             },
+
             "hdr_knee": {
                 "condition": "(hdr_enabled.value == true)",
                 "index": 523,
-                "order": 627,
+                "order": 635,
                 "fraction": false,
                 "max": 95,
                 "min": 50,
                 "text": "ui_hdr_knee",
                 "type": "slider",
                 "value": 80
+            },            "hdr_knee_tip": {
+                "condition": "(hdr_enabled.value == true)",
+                "index": 540,
+                "order": 636,
+                "text": "ui_hdr_knee_tip",
+                "type": "text"
             },
+
             "hdr_gain_mode": {
                 "condition": "(hdr_enabled.value == true)",
                 "index": 76,
-                "order": 633,
+                "order": 642,
                 "text": "ui_hdr_gain_mode",
                 "type": "combo",
                 "value": "gain_map",
@@ -2118,44 +2186,72 @@
                         "value": "uniform"
                     }
                 ]
+            },            "hdr_gain_mode_tip": {
+                "condition": "(hdr_enabled.value == true)",
+                "index": 542,
+                "order": 643,
+                "text": "ui_hdr_gain_mode_tip",
+                "type": "text"
             },
+
             "hdr_area_cap": {
                 "condition": "(hdr_enabled.value == true)",
                 "index": 77,
-                "order": 634,
+                "order": 644,
                 "text": "ui_hdr_area_cap",
                 "type": "bool",
                 "value": true
+            },            "hdr_area_cap_tip": {
+                "condition": "(hdr_enabled.value == true)",
+                "index": 543,
+                "order": 645,
+                "text": "ui_hdr_area_cap_tip",
+                "type": "text"
             },
+
             "hdr_desat": {
                 "condition": "(hdr_enabled.value == true)",
                 "index": 78,
-                "order": 635,
+                "order": 646,
                 "fraction": false,
                 "max": 100,
                 "min": 0,
                 "text": "ui_hdr_desat",
                 "type": "slider",
                 "value": 25
+            },            "hdr_desat_tip": {
+                "condition": "(hdr_enabled.value == true)",
+                "index": 544,
+                "order": 647,
+                "text": "ui_hdr_desat_tip",
+                "type": "text"
             },
+
             "hdr_shoulder": {
                 "condition": "(hdr_enabled.value == true)",
                 "index": 79,
-                "order": 636,
+                "order": 648,
                 "text": "ui_hdr_shoulder",
                 "type": "bool",
                 "value": true
+            },            "hdr_shoulder_tip": {
+                "condition": "(hdr_enabled.value == true)",
+                "index": 545,
+                "order": 649,
+                "text": "ui_hdr_shoulder_tip",
+                "type": "text"
             },
+
             "Text_BGM": {
                 "index": 80,
-                "order": 184,
+                "order": 189,
                 "text": "●  音乐  Music",
                 "type": "group"
             },
             "selectmusic": {
                 "fileType": "video",
                 "index": 81,
-                "order": 185,
+                "order": 190,
                 "text": "ui_music_selectmusic",
                 "type": "file"
             },
@@ -2164,21 +2260,21 @@
                 "index": 82,
                 "max": 100,
                 "min": 0,
-                "order": 186,
+                "order": 191,
                 "text": "ui_music_MuiscVolume",
                 "type": "slider",
                 "value": 50
             },
             "music_text": {
                 "index": 83,
-                "order": 187,
+                "order": 192,
                 "text": "ui_music_musictext",
                 "type": "text"
             },
             "sep_music_playlist": {
                 "condition": "server_mode.value == true",
                 "index": 84,
-                "order": 188,
+                "order": 193,
                 "text": "ui_sep_music_playlist",
                 "type": "text"
             },
@@ -2187,21 +2283,21 @@
                 "filter": ["mp3", "ogg", "wav", "flac", "m4a", "aac"],
                 "index": 85,
                 "mode": "fetchall",
-                "order": 189,
+                "order": 194,
                 "text": "ui_music_directory",
                 "type": "directory"
             },
             "musicdirectorytext": {
                 "condition": "server_mode.value == true",
                 "index": 86,
-                "order": 190,
+                "order": 195,
                 "text": "ui_music_directory_text",
                 "type": "label"
             },
             "musicPlaylistRandom": {
                 "condition": "musicdirectory.value != ''",
                 "index": 87,
-                "order": 191,
+                "order": 196,
                 "text": "ui_music_playlist_random",
                 "type": "bool",
                 "value": false
@@ -2211,14 +2307,14 @@
                 "index": 88,
                 "max": 2,
                 "min": 0,
-                "order": 192,
+                "order": 197,
                 "text": "ui_music_playlist_repeat",
                 "type": "slider",
                 "value": 0
             },
             "Text_SpecialEffects": {
                 "index": 89,
-                "order": 193,
+                "order": 198,
                 "text": "●  特效  Special Effects",
                 "type": "group"
             },
@@ -2227,11 +2323,11 @@
                 "text": "ui_sep_sakura",
                 "type": "text",
                 "index": 90,
-                "order": 194
+                "order": 199
             },
             "showSakura": {
                 "index": 91,
-                "order": 195,
+                "order": 200,
                 "text": "ui_effect_sakura_showSakura",
                 "type": "bool",
                 "value": true
@@ -2241,7 +2337,7 @@
                 "index": 92,
                 "max": 100,
                 "min": 0,
-                "order": 196,
+                "order": 201,
                 "text": "ui_effect_sakura_sakuratransparency",
                 "type": "slider",
                 "value": 40
@@ -2249,7 +2345,7 @@
             "sakurabackground": {
                 "condition": "showSakura.value == true",
                 "index": 93,
-                "order": 197,
+                "order": 202,
                 "text": "ui_effect_sakura_sakurabackground",
                 "type": "bool",
                 "value": false
@@ -2257,7 +2353,7 @@
             "sakurabackcolor": {
                 "condition": "showSakura.value == true",
                 "index": 94,
-                "order": 198,
+                "order": 203,
                 "text": "ui_effect_sakura_sakurabackcolor",
                 "type": "bool",
                 "value": false
@@ -2267,7 +2363,7 @@
                 "index": 95,
                 "max": 100,
                 "min": 0,
-                "order": 199,
+                "order": 204,
                 "text": "ui_effect_sakura_sakurareverse",
                 "type": "bool",
                 "value": true
@@ -2277,7 +2373,7 @@
                 "index": 96,
                 "max": 100,
                 "min": 1,
-                "order": 200,
+                "order": 205,
                 "text": "ui_effect_sakura_sakurabacklight",
                 "type": "slider",
                 "value": 50
@@ -2287,7 +2383,7 @@
                 "index": 97,
                 "max": 1000,
                 "min": 50,
-                "order": 201,
+                "order": 206,
                 "text": "ui_effect_sakura_sakurapointnumber",
                 "type": "slider",
                 "value": 300
@@ -2297,11 +2393,11 @@
                 "text": "ui_sep_particles",
                 "type": "text",
                 "index": 98,
-                "order": 202
+                "order": 207
             },
             "particles_isParticles": {
                 "index": 99,
-                "order": 203,
+                "order": 208,
                 "text": "ui_effect_AliceParticles_particles_isParticles",
                 "type": "bool",
                 "value": false
@@ -2311,7 +2407,7 @@
                 "index": 100,
                 "max": 500,
                 "min": 0,
-                "order": 204,
+                "order": 209,
                 "text": "ui_effect_AliceParticles_particles_number",
                 "type": "slider",
                 "value": 180
@@ -2321,7 +2417,7 @@
                 "index": 101,
                 "max": 100,
                 "min": 0,
-                "order": 205,
+                "order": 210,
                 "text": "ui_effect_AliceParticles_particles_opacity",
                 "type": "slider",
                 "value": 75
@@ -2329,7 +2425,7 @@
             "particles_opacityRandom": {
                 "condition": "particles_isParticles.value == true",
                 "index": 102,
-                "order": 206,
+                "order": 211,
                 "text": "ui_effect_AliceParticles_particles_opacityRandom",
                 "type": "bool",
                 "value": true
@@ -2337,7 +2433,7 @@
             "particles_color": {
                 "condition": "particles_isParticles.value == true",
                 "index": 103,
-                "order": 207,
+                "order": 212,
                 "text": "ui_effect_AliceParticles_particles_color",
                 "type": "color",
                 "value": "1 1 1"
@@ -2345,7 +2441,7 @@
             "particles_shadowColor": {
                 "condition": "particles_isParticles.value == true",
                 "index": 104,
-                "order": 208,
+                "order": 213,
                 "text": "ui_effect_AliceParticles_particles_shadowColor",
                 "type": "color",
                 "value": "1 1 1"
@@ -2355,7 +2451,7 @@
                 "index": 105,
                 "max": 5,
                 "min": 0,
-                "order": 209,
+                "order": 214,
                 "text": "ui_effect_AliceParticles_particles_shadowBlur",
                 "type": "slider",
                 "value": 0
@@ -2385,7 +2481,7 @@
                         "value": 5
                     }
                 ],
-                "order": 210,
+                "order": 215,
                 "text": "ui_effect_AliceParticles_particles_shapeType",
                 "type": "combo",
                 "value": 1
@@ -2495,7 +2591,7 @@
                         "value": 25
                     }
                 ],
-                "order": 211,
+                "order": 216,
                 "text": "ui_effect_AliceParticles_particles_picdef",
                 "type": "combo",
                 "value": 1
@@ -2503,7 +2599,7 @@
             "particles_image": {
                 "condition": "particles_isParticles.value == true && particles_shapeType.value == 5",
                 "index": 108,
-                "order": 212,
+                "order": 217,
                 "text": "ui_effect_AliceParticles_particles_image",
                 "type": "file"
             },
@@ -2512,7 +2608,7 @@
                 "index": 109,
                 "max": 50,
                 "min": 0,
-                "order": 213,
+                "order": 218,
                 "text": "ui_effect_AliceParticles_particles_sizeValue",
                 "type": "slider",
                 "value": 5
@@ -2520,7 +2616,7 @@
             "particles_sizeRandom": {
                 "condition": "particles_isParticles.value == true",
                 "index": 110,
-                "order": 214,
+                "order": 219,
                 "text": "ui_effect_AliceParticles_particles_sizeRandom",
                 "type": "bool",
                 "value": true
@@ -2528,7 +2624,7 @@
             "particles_linkEnable": {
                 "condition": "particles_isParticles.value == true",
                 "index": 111,
-                "order": 215,
+                "order": 220,
                 "text": "ui_effect_AliceParticles_particles_linkEnable",
                 "type": "bool",
                 "value": false
@@ -2538,7 +2634,7 @@
                 "index": 112,
                 "max": 300,
                 "min": 0,
-                "order": 216,
+                "order": 221,
                 "text": "ui_effect_AliceParticles_particles_linkDistance",
                 "type": "slider",
                 "value": 60
@@ -2548,7 +2644,7 @@
                 "index": 113,
                 "max": 10,
                 "min": 0,
-                "order": 217,
+                "order": 222,
                 "text": "ui_effect_AliceParticles_particles_linkWidth",
                 "type": "slider",
                 "value": 2
@@ -2556,7 +2652,7 @@
             "particles_linkColor": {
                 "condition": "particles_isParticles.value == true && particles_linkEnable.value == true",
                 "index": 114,
-                "order": 218,
+                "order": 223,
                 "text": "ui_effect_AliceParticles_particles_linkColor",
                 "type": "color",
                 "value": "1 1 1"
@@ -2566,7 +2662,7 @@
                 "index": 115,
                 "max": 100,
                 "min": 0,
-                "order": 219,
+                "order": 224,
                 "text": "ui_effect_AliceParticles_particles_linkOpacity",
                 "type": "slider",
                 "value": 75
@@ -2574,7 +2670,7 @@
             "particles_isMove": {
                 "condition": "particles_isParticles.value == true",
                 "index": 116,
-                "order": 220,
+                "order": 225,
                 "text": "ui_effect_AliceParticles_particles_isMove",
                 "type": "bool",
                 "value": true
@@ -2584,7 +2680,7 @@
                 "index": 117,
                 "max": 50,
                 "min": 1,
-                "order": 221,
+                "order": 226,
                 "text": "ui_effect_AliceParticles_particles_speed",
                 "type": "slider",
                 "value": 5
@@ -2592,7 +2688,7 @@
             "particles_speedRandom": {
                 "condition": "particles_isParticles.value == true",
                 "index": 118,
-                "order": 222,
+                "order": 227,
                 "text": "ui_effect_AliceParticles_particles_speedRandom",
                 "type": "bool",
                 "value": true
@@ -2638,7 +2734,7 @@
                         "value": 9
                     }
                 ],
-                "order": 223,
+                "order": 228,
                 "text": "ui_effect_AliceParticles_particles_direction",
                 "type": "combo",
                 "value": 6
@@ -2646,7 +2742,7 @@
             "particles_isStraight": {
                 "condition": "particles_isParticles.value == true",
                 "index": 120,
-                "order": 224,
+                "order": 229,
                 "text": "ui_effect_AliceParticles_particles_isStraight",
                 "type": "bool",
                 "value": false
@@ -2654,7 +2750,7 @@
             "particles_isBounce": {
                 "condition": "particles_isParticles.value == true",
                 "index": 121,
-                "order": 225,
+                "order": 230,
                 "text": "ui_effect_AliceParticles_particles_isBounce",
                 "type": "bool",
                 "value": false
@@ -2672,14 +2768,14 @@
                         "value": 2
                     }
                 ],
-                "order": 226,
+                "order": 231,
                 "text": "ui_effect_AliceParticles_particles_moveOutMode",
                 "type": "combo",
                 "value": 1
             },
             "text_visual_audio": {
                 "index": 123,
-                "order": 227,
+                "order": 232,
                 "text": "●  可视化音频  Visual Audio",
                 "type": "group"
             },
@@ -2708,7 +2804,7 @@
                         "value": 4
                     }
                 ],
-                "order": 228,
+                "order": 233,
                 "text": "ui_audio_visual_audio_model",
                 "type": "combo",
                 "value": 1
@@ -2716,28 +2812,28 @@
             "Text_line42": {
                 "condition": "visual_audio_model.value == 1",
                 "index": 125,
-                "order": 229,
+                "order": 234,
                 "text": "ui_audio_pwcircle_title",
                 "type": "text"
             },
             "Text_line43": {
                 "condition": "visual_audio_model.value == 2",
                 "index": 126,
-                "order": 230,
+                "order": 235,
                 "text": "ui_audio_pwline_title",
                 "type": "text"
             },
             "Text_line44": {
                 "condition": "visual_audio_model.value == 4",
                 "index": 127,
-                "order": 231,
+                "order": 236,
                 "text": "ui_audio_coming_soon",
                 "type": "text"
             },
             "showSemiCircle": {
                 "condition": "visual_audio_model.value == 1",
                 "index": 128,
-                "order": 232,
+                "order": 237,
                 "text": "ui_audio_show_semi_circle",
                 "type": "bool",
                 "value": false
@@ -2763,7 +2859,7 @@
                         "value": 4
                     }
                 ],
-                "order": 233,
+                "order": 238,
                 "text": "ui_audio_semicircle_direction",
                 "type": "combo",
                 "value": 1
@@ -2785,7 +2881,7 @@
                         "value": 3
                     }
                 ],
-                "order": 234,
+                "order": 239,
                 "text": "ui_audio_wave_style",
                 "type": "combo",
                 "value": 1
@@ -2807,7 +2903,7 @@
                         "value": 3
                     }
                 ],
-                "order": 235,
+                "order": 240,
                 "text": "ui_audio_wave_direction",
                 "type": "combo",
                 "value": 1
@@ -2817,7 +2913,7 @@
                 "index": 132,
                 "max": 12,
                 "min": 1,
-                "order": 236,
+                "order": 241,
                 "text": "ui_audio_polygon_transform_hint",
                 "type": "slider",
                 "value": 12
@@ -2827,7 +2923,7 @@
                 "index": 133,
                 "max": 10,
                 "min": -10,
-                "order": 237,
+                "order": 242,
                 "text": "ui_audio_rotation_angle",
                 "type": "slider",
                 "value": 0
@@ -2837,7 +2933,7 @@
                 "index": 134,
                 "max": 10,
                 "min": 1,
-                "order": 238,
+                "order": 243,
                 "text": "ui_audio_circle_line_width",
                 "type": "slider",
                 "value": 9
@@ -2847,7 +2943,7 @@
                 "index": 135,
                 "max": 80,
                 "min": 20,
-                "order": 239,
+                "order": 244,
                 "text": "ui_audio_radius",
                 "type": "slider",
                 "value": 40
@@ -2857,7 +2953,7 @@
                 "index": 136,
                 "max": 15,
                 "min": 1,
-                "order": 240,
+                "order": 245,
                 "text": "ui_audio_wave_range",
                 "type": "slider",
                 "value": 9
@@ -2867,7 +2963,7 @@
                 "index": 137,
                 "max": 100,
                 "min": 0,
-                "order": 241,
+                "order": 246,
                 "text": "ui_audio_circle_center_x",
                 "type": "slider",
                 "value": 50
@@ -2877,7 +2973,7 @@
                 "index": 138,
                 "max": 100,
                 "min": 0,
-                "order": 242,
+                "order": 247,
                 "text": "ui_audio_circle_center_y",
                 "type": "slider",
                 "value": 50
@@ -2887,7 +2983,7 @@
                 "index": 139,
                 "max": 100,
                 "min": 0,
-                "order": 243,
+                "order": 248,
                 "text": "ui_audio_wave_transparency",
                 "type": "slider",
                 "value": 80
@@ -2911,7 +3007,7 @@
                         "value": 3
                     }
                 ],
-                "order": 244,
+                "order": 249,
                 "text": "ui_audio_color_mode",
                 "type": "combo",
                 "value": 1
@@ -2919,7 +3015,7 @@
             "SolidColorGradient": {
                 "condition": "visual_audio_model.value == 1 && ColorMode.value == 2",
                 "index": 141,
-                "order": 245,
+                "order": 250,
                 "text": "ui_audio_color_gradient",
                 "type": "bool",
                 "value": true
@@ -2927,7 +3023,7 @@
             "BlurColorGradient": {
                 "condition": "visual_audio_model.value == 1 && ColorMode.value == 2",
                 "index": 142,
-                "order": 246,
+                "order": 251,
                 "text": "ui_audio_blur_gradient",
                 "type": "bool",
                 "value": true
@@ -2935,7 +3031,7 @@
             "ColorRhythm": {
                 "condition": "visual_audio_model.value == 1 && ColorMode.value == 3",
                 "index": 143,
-                "order": 247,
+                "order": 252,
                 "text": "ui_audio_color_rhythm",
                 "type": "bool",
                 "value": true
@@ -2943,7 +3039,7 @@
             "color": {
                 "condition": "visual_audio_model.value == 1 && ColorMode.value == 1||(ColorMode.value == 2 && SolidColorGradient.value == false )",
                 "index": 144,
-                "order": 248,
+                "order": 253,
                 "text": "ui_audio_wave_color",
                 "type": "color",
                 "value": "1 1 1"
@@ -2951,7 +3047,7 @@
             "blurColor": {
                 "condition": "(visual_audio_model.value == 1 && (ColorMode.value == 1 || ColorMode.value == 3))||(ColorMode.value == 2 && BlurColorGradient.value == false )",
                 "index": 145,
-                "order": 249,
+                "order": 254,
                 "text": "ui_color_blurcolor",
                 "type": "color",
                 "value": "1 0.8 0.8"
@@ -2961,7 +3057,7 @@
                 "index": 146,
                 "max": 40,
                 "min": 1,
-                "order": 250,
+                "order": 255,
                 "text": "ui_audio_gradient_rate",
                 "type": "slider",
                 "value": 5
@@ -2979,7 +3075,7 @@
                         "value": 2
                     }
                 ],
-                "order": 251,
+                "order": 256,
                 "text": "ui_audio_wave_position",
                 "type": "combo",
                 "value": 1
@@ -3001,7 +3097,7 @@
                         "value": 3
                     }
                 ],
-                "order": 252,
+                "order": 257,
                 "text": "ui_audio_wave_style",
                 "type": "combo",
                 "value": 1
@@ -3025,7 +3121,7 @@
                         "value": 3
                     }
                 ],
-                "order": 253,
+                "order": 258,
                 "text": "ui_audio_wave_direction",
                 "type": "combo",
                 "value": 3
@@ -3033,7 +3129,7 @@
             "PWMiddleLine": {
                 "condition": "visual_audio_model.value == 2",
                 "index": 150,
-                "order": 254,
+                "order": 259,
                 "text": "ui_audio_middle_line",
                 "type": "bool",
                 "value": false
@@ -3043,7 +3139,7 @@
                 "index": 151,
                 "max": 10,
                 "min": 1,
-                "order": 255,
+                "order": 260,
                 "text": "ui_audio_wave_line_width",
                 "type": "slider",
                 "value": 9
@@ -3053,7 +3149,7 @@
                 "index": 152,
                 "max": 10,
                 "min": 0,
-                "order": 256,
+                "order": 261,
                 "text": "ui_audio_wave_spacing",
                 "type": "slider",
                 "value": 8
@@ -3063,7 +3159,7 @@
                 "index": 153,
                 "max": 12,
                 "min": 1,
-                "order": 257,
+                "order": 262,
                 "text": "ui_audio_wave_density",
                 "type": "slider",
                 "value": 12
@@ -3073,7 +3169,7 @@
                 "index": 154,
                 "max": 15,
                 "min": 1,
-                "order": 258,
+                "order": 263,
                 "text": "ui_audio_wave_range",
                 "type": "slider",
                 "value": 8
@@ -3083,7 +3179,7 @@
                 "index": 155,
                 "max": 100,
                 "min": 0,
-                "order": 259,
+                "order": 264,
                 "text": "ui_audio_wave_transparency",
                 "type": "slider",
                 "value": 80
@@ -3093,7 +3189,7 @@
                 "index": 156,
                 "max": 100,
                 "min": 0,
-                "order": 260,
+                "order": 265,
                 "text": "ui_audio_circle_center_x",
                 "type": "slider",
                 "value": 50
@@ -3103,7 +3199,7 @@
                 "index": 157,
                 "max": 100,
                 "min": 0,
-                "order": 261,
+                "order": 266,
                 "text": "ui_audio_circle_center_y",
                 "type": "slider",
                 "value": 96
@@ -3127,7 +3223,7 @@
                         "value": 3
                     }
                 ],
-                "order": 262,
+                "order": 267,
                 "text": "ui_audio_color_mode",
                 "type": "combo",
                 "value": 1
@@ -3135,7 +3231,7 @@
             "PWLineSolidColorGradient": {
                 "condition": "visual_audio_model.value == 2 && PWLineColorMode.value == 2",
                 "index": 159,
-                "order": 263,
+                "order": 268,
                 "text": "ui_audio_color_gradient",
                 "type": "bool",
                 "value": true
@@ -3143,7 +3239,7 @@
             "PWLineBlurColorGradient": {
                 "condition": "visual_audio_model.value == 2 && PWLineColorMode.value == 2",
                 "index": 160,
-                "order": 264,
+                "order": 269,
                 "text": "ui_audio_blur_gradient",
                 "type": "bool",
                 "value": true
@@ -3151,7 +3247,7 @@
             "PWLineColorRhythm": {
                 "condition": "visual_audio_model.value == 2 && PWLineColorMode.value == 3",
                 "index": 161,
-                "order": 265,
+                "order": 270,
                 "text": "ui_audio_color_rhythm",
                 "type": "bool",
                 "value": true
@@ -3159,7 +3255,7 @@
             "PWLineColor": {
                 "condition": "visual_audio_model.value == 2 && PWLineColorMode.value == 1||(PWLineColorMode.value == 2 && PWLineSolidColorGradient.value == false )",
                 "index": 162,
-                "order": 266,
+                "order": 271,
                 "text": "ui_audio_wave_color",
                 "type": "color",
                 "value": "1 1 1"
@@ -3167,7 +3263,7 @@
             "PWLineBlurColor": {
                 "condition": "(visual_audio_model.value == 2 && (PWLineColorMode.value == 1 || PWLineColorMode.value == 3))||(PWLineColorMode.value == 2 && PWLineBlurColorGradient.value == false )",
                 "index": 163,
-                "order": 267,
+                "order": 272,
                 "text": "ui_audio_blur_color",
                 "type": "color",
                 "value": "1 0.8 0.8"
@@ -3177,7 +3273,7 @@
                 "index": 164,
                 "max": 40,
                 "min": 1,
-                "order": 268,
+                "order": 273,
                 "text": "ui_audio_gradient_rate",
                 "type": "slider",
                 "value": 5
@@ -3185,21 +3281,21 @@
             "Text_line83": {
                 "condition": "visual_audio_model.value == 3",
                 "index": 165,
-                "order": 269,
+                "order": 274,
                 "text": "ui_audio_alice_circle",
                 "type": "text"
             },
             "audio_RingText": {
                 "condition": "visual_audio_model.value == 3",
                 "index": 166,
-                "order": 270,
+                "order": 275,
                 "text": "ui_audio_ring_settings",
                 "type": "text"
             },
             "audio_isRing": {
                 "condition": "visual_audio_model.value == 3",
                 "index": 167,
-                "order": 271,
+                "order": 276,
                 "text": "ui_audio_show_ring",
                 "type": "bool",
                 "value": true
@@ -3207,7 +3303,7 @@
             "audio_isStaticRing": {
                 "condition": "visual_audio_model.value == 3",
                 "index": 168,
-                "order": 272,
+                "order": 277,
                 "text": "ui_audio_show_static_ring",
                 "type": "bool",
                 "value": false
@@ -3215,7 +3311,7 @@
             "audio_isInnerRing": {
                 "condition": "visual_audio_model.value == 3",
                 "index": 169,
-                "order": 273,
+                "order": 278,
                 "text": "ui_audio_show_inner_ring",
                 "type": "bool",
                 "value": true
@@ -3223,7 +3319,7 @@
             "audio_isOuterRing": {
                 "condition": "visual_audio_model.value == 3",
                 "index": 170,
-                "order": 274,
+                "order": 279,
                 "text": "ui_audio_show_outer_ring",
                 "type": "bool",
                 "value": true
@@ -3233,7 +3329,7 @@
                 "index": 171,
                 "max": 10,
                 "min": 1,
-                "order": 275,
+                "order": 280,
                 "text": "ui_audio_radius",
                 "type": "slider",
                 "value": 5
@@ -3243,7 +3339,7 @@
                 "index": 172,
                 "max": 60,
                 "min": -60,
-                "order": 276,
+                "order": 281,
                 "text": "ui_audio_rotating_ring",
                 "type": "slider",
                 "value": 0
@@ -3253,7 +3349,7 @@
                 "index": 173,
                 "max": 100,
                 "min": 0,
-                "order": 277,
+                "order": 282,
                 "text": "ui_audio_opacity",
                 "type": "slider",
                 "value": 90
@@ -3261,7 +3357,7 @@
             "audio_color": {
                 "condition": "visual_audio_model.value == 3",
                 "index": 174,
-                "order": 278,
+                "order": 283,
                 "text": "ui_audio_color",
                 "type": "color",
                 "value": "1 1 1"
@@ -3269,7 +3365,7 @@
             "audio_shadowColor": {
                 "condition": "visual_audio_model.value == 3",
                 "index": 175,
-                "order": 279,
+                "order": 284,
                 "text": "ui_color_blurcolor",
                 "type": "color",
                 "value": "1 1 1"
@@ -3279,7 +3375,7 @@
                 "index": 176,
                 "max": 10,
                 "min": 0,
-                "order": 280,
+                "order": 285,
                 "text": "ui_audio_blur_size",
                 "type": "slider",
                 "value": 3
@@ -3287,7 +3383,7 @@
             "audio_isClickOffset": {
                 "condition": "visual_audio_model.value == 3",
                 "index": 177,
-                "order": 281,
+                "order": 286,
                 "text": "ui_audio_mouse_coordinate_offset",
                 "type": "bool",
                 "value": false
@@ -3297,7 +3393,7 @@
                 "index": 178,
                 "max": 100,
                 "min": 0,
-                "order": 282,
+                "order": 287,
                 "text": "ui_audio_center_of_ring_x",
                 "type": "slider",
                 "value": 50
@@ -3307,7 +3403,7 @@
                 "index": 179,
                 "max": 100,
                 "min": 0,
-                "order": 283,
+                "order": 288,
                 "text": "ui_audio_center_of_ring_y",
                 "type": "slider",
                 "value": 50
@@ -3315,7 +3411,7 @@
             "audio_AudioText": {
                 "condition": "visual_audio_model.value == 3",
                 "index": 180,
-                "order": 284,
+                "order": 289,
                 "text": "ui_audio_audio_settings",
                 "type": "text"
             },
@@ -3324,7 +3420,7 @@
                 "index": 181,
                 "max": 10,
                 "min": 1,
-                "order": 285,
+                "order": 290,
                 "text": "ui_audio_audio_amplitude",
                 "type": "slider",
                 "value": 5
@@ -3334,7 +3430,7 @@
                 "index": 182,
                 "max": 20,
                 "min": 0,
-                "order": 286,
+                "order": 291,
                 "text": "ui_audio_audio_decline",
                 "type": "slider",
                 "value": 20
@@ -3342,14 +3438,14 @@
             "audio_LineText": {
                 "condition": "visual_audio_model.value == 3",
                 "index": 183,
-                "order": 287,
+                "order": 292,
                 "text": "ui_audio_line_settings",
                 "type": "text"
             },
             "audio_isLineTo": {
                 "condition": "visual_audio_model.value == 3",
                 "index": 184,
-                "order": 288,
+                "order": 293,
                 "text": "ui_audio_show_line",
                 "type": "bool",
                 "value": false
@@ -3371,7 +3467,7 @@
                         "value": 3
                     }
                 ],
-                "order": 289,
+                "order": 294,
                 "text": "ui_audio_first_point",
                 "type": "combo",
                 "value": 2
@@ -3393,7 +3489,7 @@
                         "value": 3
                     }
                 ],
-                "order": 290,
+                "order": 295,
                 "text": "ui_audio_second_point",
                 "type": "combo",
                 "value": 3
@@ -3403,7 +3499,7 @@
                 "index": 187,
                 "max": 120,
                 "min": 3,
-                "order": 291,
+                "order": 296,
                 "text": "ui_audio_point_number",
                 "type": "slider",
                 "value": 120
@@ -3413,7 +3509,7 @@
                 "index": 188,
                 "max": 100,
                 "min": 0,
-                "order": 292,
+                "order": 297,
                 "text": "ui_audio_distance",
                 "type": "slider",
                 "value": 0
@@ -3423,7 +3519,7 @@
                 "index": 189,
                 "max": 10,
                 "min": 1,
-                "order": 293,
+                "order": 298,
                 "text": "ui_audio_line_width",
                 "type": "slider",
                 "value": 5
@@ -3431,14 +3527,14 @@
             "audio_BallText": {
                 "condition": "visual_audio_model.value == 3",
                 "index": 190,
-                "order": 294,
+                "order": 299,
                 "text": "ui_audio_ball_settings",
                 "type": "text"
             },
             "audio_isBall": {
                 "condition": "visual_audio_model.value == 3",
                 "index": 191,
-                "order": 295,
+                "order": 300,
                 "text": "ui_audio_show_ball",
                 "type": "bool",
                 "value": true
@@ -3448,7 +3544,7 @@
                 "index": 192,
                 "max": 10,
                 "min": 1,
-                "order": 296,
+                "order": 301,
                 "text": "ui_audio_ball_spacer",
                 "type": "slider",
                 "value": 4
@@ -3458,7 +3554,7 @@
                 "index": 193,
                 "max": 10,
                 "min": 1,
-                "order": 297,
+                "order": 302,
                 "text": "ui_audio_ball_size",
                 "type": "slider",
                 "value": 3
@@ -3468,28 +3564,28 @@
                 "index": 194,
                 "max": 60,
                 "min": -60,
-                "order": 298,
+                "order": 303,
                 "text": "ui_audio_rotating_ball",
                 "type": "slider",
                 "value": 0
             },
             "rbg_group": {
                 "index": 195,
-                "order": 299,
+                "order": 304,
                 "text": "●  RGB灯光 RGB Lighting",
                 "type": "group",
                 "value": ""
             },
             "rgb_tips": {
                 "index": 196,
-                "order": 300,
+                "order": 305,
                 "text": "ui_rgb_tips",
                 "type": "txt",
                 "value": ""
             },
             "rgb_show": {
                 "index": 197,
-                "order": 301,
+                "order": 306,
                 "text": "ui_rgb_show",
                 "type": "bool",
                 "value": false
@@ -3519,7 +3615,7 @@
                         "value": "free"
                     }
                 ],
-                "order": 302,
+                "order": 307,
                 "text": "ui_rgb_fps",
                 "type": "combo",
                 "value": "free"
@@ -3527,7 +3623,7 @@
             "rgb_bg": {
                 "condition": "rgb_show.value == true",
                 "index": 199,
-                "order": 303,
+                "order": 308,
                 "text": "ui_rgb_bg",
                 "type": "bool",
                 "value": false
@@ -3535,7 +3631,7 @@
             "rgb_sa": {
                 "condition": "rgb_show.value == true",
                 "index": 200,
-                "order": 304,
+                "order": 309,
                 "text": "ui_rgb_sa",
                 "type": "bool",
                 "value": false
@@ -3546,7 +3642,7 @@
                 "index": 201,
                 "max": 100,
                 "min": 1,
-                "order": 305,
+                "order": 310,
                 "text": "ui_rgb_sa_op",
                 "type": "slider",
                 "value": 70
@@ -3554,7 +3650,7 @@
             "rgb_pa": {
                 "condition": "rgb_show.value == true",
                 "index": 202,
-                "order": 306,
+                "order": 311,
                 "text": "ui_rgb_pa",
                 "type": "bool",
                 "value": false
@@ -3562,7 +3658,7 @@
             "rgb_au": {
                 "condition": "rgb_show.value == true",
                 "index": 203,
-                "order": 307,
+                "order": 312,
                 "text": "ui_rgb_au",
                 "type": "bool",
                 "value": false
@@ -3573,7 +3669,7 @@
                 "index": 204,
                 "max": 10,
                 "min": 1,
-                "order": 308,
+                "order": 313,
                 "precision": 2,
                 "step": 0.1,
                 "text": "ui_rgb_au_high",
@@ -3583,7 +3679,7 @@
             "rgb_au_color": {
                 "condition": "rgb_show.value == true && rgb_au.value == true && rgb_color_rainbow.value == false",
                 "index": 205,
-                "order": 309,
+                "order": 314,
                 "text": "ui_rgb_au_color",
                 "type": "color",
                 "value": "1 1 1"
@@ -3591,7 +3687,7 @@
             "rgb_color_rainbow": {
                 "condition": "rgb_show.value == true && rgb_au.value == true",
                 "index": 206,
-                "order": 310,
+                "order": 315,
                 "text": "ui_rgb_color_rainbow",
                 "type": "bool",
                 "value": false
@@ -3599,7 +3695,7 @@
             "rgb_color_rainbow_move": {
                 "condition": "rgb_show.value == true && rgb_au.value == true && rgb_color_rainbow.value == true",
                 "index": 207,
-                "order": 311,
+                "order": 316,
                 "text": "ui_rgb_color_rainbow_move",
                 "type": "bool",
                 "value": false
@@ -3610,7 +3706,7 @@
                 "index": 208,
                 "max": 10,
                 "min": 0.1,
-                "order": 312,
+                "order": 317,
                 "precision": 2,
                 "step": 0.1,
                 "text": "ui_rgb_color_rainbow_movespeed",
@@ -3619,7 +3715,7 @@
             },
             "Text_Visual_Time": {
                 "index": 209,
-                "order": 313,
+                "order": 318,
                 "text": "●  时间&日期  Time&Date",
                 "type": "group"
             },
@@ -3628,11 +3724,11 @@
                 "text": "ui_sep_time_show",
                 "type": "text",
                 "index": 210,
-                "order": 314
+                "order": 319
             },
             "showTime": {
                 "index": 211,
-                "order": 315,
+                "order": 320,
                 "text": "ui_date_showTime",
                 "type": "bool",
                 "value": true
@@ -3640,7 +3736,7 @@
             "tStyle": {
                 "condition": "showTime.value == true",
                 "index": 212,
-                "order": 316,
+                "order": 321,
                 "text": "ui_date_tStyle",
                 "type": "bool",
                 "value": true
@@ -3648,7 +3744,7 @@
             "tShowSencends": {
                 "condition": "showTime.value == true",
                 "index": 213,
-                "order": 317,
+                "order": 322,
                 "text": "ui_date_tShowSencends",
                 "type": "bool",
                 "value": true
@@ -3658,12 +3754,12 @@
                 "text": "ui_sep_style",
                 "type": "text",
                 "index": 214,
-                "order": 318
+                "order": 323
             },
             "time_color_rhythm": {
                 "condition": "showTime.value == true",
                 "index": 215,
-                "order": 319,
+                "order": 324,
                 "text": "ui_date_TimeColorRhythm",
                 "type": "bool",
                 "value": false
@@ -3671,7 +3767,7 @@
             "TimeColor": {
                 "condition": "showTime.value == true && TimeColorRhythm.value != true",
                 "index": 216,
-                "order": 320,
+                "order": 325,
                 "text": "ui_color_color",
                 "type": "color",
                 "value": "1 1 1"
@@ -3679,7 +3775,7 @@
             "oclock_blurcolor_show": {
                 "condition": "showTime.value == true || oclock_blurcolor_show == true",
                 "index": 217,
-                "order": 321,
+                "order": 326,
                 "text": "ui_color_blurcolor_show",
                 "type": "bool",
                 "value": true
@@ -3687,7 +3783,7 @@
             "oclock_blurcolor": {
                 "condition": "showTime.value == true && oclock_blurcolor_show.value == true",
                 "index": 218,
-                "order": 322,
+                "order": 327,
                 "text": "ui_color_blurcolor",
                 "type": "color",
                 "value": "1 0.8 0.8"
@@ -3697,14 +3793,14 @@
                 "text": "ui_sep_pos",
                 "type": "text",
                 "index": 219,
-                "order": 323
+                "order": 328
             },
             "tX": {
                 "condition": "showTime.value == true",
                 "index": 220,
                 "max": 100,
                 "min": 0,
-                "order": 324,
+                "order": 329,
                 "text": "ui_setting_x-asis",
                 "type": "slider",
                 "value": 50
@@ -3714,7 +3810,7 @@
                 "index": 221,
                 "max": 100,
                 "min": 0,
-                "order": 325,
+                "order": 330,
                 "text": "ui_setting_y-asis",
                 "type": "slider",
                 "value": 50
@@ -3724,7 +3820,7 @@
                 "index": 222,
                 "max": 50,
                 "min": 10,
-                "order": 326,
+                "order": 331,
                 "text": "ui_color_size",
                 "type": "slider",
                 "value": 18
@@ -3734,7 +3830,7 @@
                 "index": 223,
                 "max": 100,
                 "min": 0,
-                "order": 327,
+                "order": 332,
                 "text": "ui_color_timetransparency",
                 "type": "slider",
                 "value": 100
@@ -3742,14 +3838,14 @@
             "sep_time_acrylic": {
                 "condition": "",
                 "index": 224,
-                "order": 328,
+                "order": 333,
                 "text": "ui_sep_acrylic",
                 "type": "text"
             },
             "oclock_yakeli_show": {
                 "condition": "showTime.value == true",
                 "index": 225,
-                "order": 329,
+                "order": 334,
                 "text": "ui_color_yakeli_show",
                 "type": "bool",
                 "value": true
@@ -3757,7 +3853,7 @@
             "oclock_yakelicolor": {
                 "condition": "(showTime.value == true && oclock_yakeli_show.value == true) && global_yakeli_enabled.value == false",
                 "index": 226,
-                "order": 330,
+                "order": 335,
                 "text": "ui_color_yakelicolor",
                 "type": "color",
                 "value": "0 0 0"
@@ -3768,7 +3864,7 @@
                 "index": 227,
                 "max": 100,
                 "min": 0,
-                "order": 331,
+                "order": 336,
                 "text": "ui_color_yakeli",
                 "type": "slider",
                 "value": 4
@@ -3779,7 +3875,7 @@
                 "index": 228,
                 "max": 50,
                 "min": 0,
-                "order": 332,
+                "order": 337,
                 "text": "ui_color_bluryakeli",
                 "type": "slider",
                 "value": 3
@@ -3790,7 +3886,7 @@
                 "index": 229,
                 "max": 100,
                 "min": 0,
-                "order": 333,
+                "order": 338,
                 "text": "ui_color_roundedcorners",
                 "type": "slider",
                 "value": 50
@@ -3798,7 +3894,7 @@
             "oclock_shadow_show": {
                 "condition": "showTime.value == true",
                 "index": 230,
-                "order": 334,
+                "order": 339,
                 "text": "ui_color_shadow_show",
                 "type": "bool",
                 "value": false
@@ -3809,7 +3905,7 @@
                 "index": 231,
                 "max": 100,
                 "min": 0,
-                "order": 335,
+                "order": 340,
                 "text": "ui_color_shadow_strength",
                 "type": "slider",
                 "value": 50
@@ -3819,11 +3915,11 @@
                 "text": "ui_sep_date_show",
                 "type": "text",
                 "index": 232,
-                "order": 336
+                "order": 341
             },
             "showDate": {
                 "index": 233,
-                "order": 337,
+                "order": 342,
                 "text": "ui_date_show",
                 "type": "bool",
                 "value": true
@@ -3845,7 +3941,7 @@
                         "value": 0
                     }
                 ],
-                "order": 338,
+                "order": 343,
                 "text": "ui_date_yearFormat",
                 "type": "combo",
                 "value": 1
@@ -3871,7 +3967,7 @@
                         "value": 0
                     }
                 ],
-                "order": 339,
+                "order": 344,
                 "text": "ui_date_monthFormat",
                 "type": "combo",
                 "value": 1
@@ -3893,7 +3989,7 @@
                         "value": 0
                     }
                 ],
-                "order": 340,
+                "order": 345,
                 "text": "ui_date_dayFormat",
                 "type": "combo",
                 "value": 1
@@ -3915,7 +4011,7 @@
                         "value": 0
                     }
                 ],
-                "order": 341,
+                "order": 346,
                 "text": "ui_date_weekFormat",
                 "type": "combo",
                 "value": 1
@@ -3937,7 +4033,7 @@
                         "value": 3
                     }
                 ],
-                "order": 342,
+                "order": 347,
                 "text": "ui_date_order",
                 "type": "combo",
                 "value": 1
@@ -3971,7 +4067,7 @@
                         "value": 6
                     }
                 ],
-                "order": 343,
+                "order": 348,
                 "text": "ui_date_separator",
                 "type": "combo",
                 "value": 2
@@ -3981,12 +4077,12 @@
                 "text": "ui_sep_style",
                 "type": "text",
                 "index": 240,
-                "order": 344
+                "order": 349
             },
             "odateColorhythm": {
                 "condition": "showDate.value == true",
                 "index": 241,
-                "order": 345,
+                "order": 350,
                 "text": "ui_date_dateColorhythm",
                 "type": "bool",
                 "value": false
@@ -3994,7 +4090,7 @@
             "odate_color": {
                 "condition": "showDate.value == true",
                 "index": 242,
-                "order": 346,
+                "order": 351,
                 "text": "ui_color_color",
                 "type": "color",
                 "value": "1 1 1"
@@ -4002,7 +4098,7 @@
             "odate_blurcolor_show": {
                 "condition": "showDate.value == true || oDate_blurcolor_show == true",
                 "index": 243,
-                "order": 347,
+                "order": 352,
                 "text": "ui_color_blurcolor_show",
                 "type": "bool",
                 "value": true
@@ -4010,7 +4106,7 @@
             "odate_blurcolor": {
                 "condition": "showDate.value == true && odate_blurcolor_show.value == true",
                 "index": 244,
-                "order": 348,
+                "order": 353,
                 "text": "ui_color_blurcolor",
                 "type": "color",
                 "value": "1 0.8 0.8"
@@ -4020,7 +4116,7 @@
                 "text": "ui_sep_pos",
                 "type": "text",
                 "index": 245,
-                "order": 349
+                "order": 354
             },
             "date_showwidth": {
                 "condition": "showDate.value == true",
@@ -4028,7 +4124,7 @@
                 "index": 246,
                 "max": 100,
                 "min": 0,
-                "order": 350,
+                "order": 355,
                 "text": "ui_color_showwidth",
                 "type": "slider",
                 "value": 0
@@ -4038,7 +4134,7 @@
                 "index": 247,
                 "max": 100,
                 "min": 0,
-                "order": 351,
+                "order": 356,
                 "text": "ui_setting_x-asis",
                 "type": "slider",
                 "value": 50
@@ -4048,7 +4144,7 @@
                 "index": 248,
                 "max": 100,
                 "min": 0,
-                "order": 352,
+                "order": 357,
                 "text": "ui_setting_y-asis",
                 "type": "slider",
                 "value": 54
@@ -4058,7 +4154,7 @@
                 "index": 249,
                 "max": 50,
                 "min": 10,
-                "order": 353,
+                "order": 358,
                 "text": "ui_color_size",
                 "type": "slider",
                 "value": 19
@@ -4068,7 +4164,7 @@
                 "index": 250,
                 "max": 100,
                 "min": 0,
-                "order": 354,
+                "order": 359,
                 "text": "ui_color_timetransparency",
                 "type": "slider",
                 "value": 100
@@ -4076,14 +4172,14 @@
             "sep_date_acrylic": {
                 "condition": "",
                 "index": 251,
-                "order": 355,
+                "order": 360,
                 "text": "ui_sep_acrylic",
                 "type": "text"
             },
             "odate_yakeli_show": {
                 "condition": "showDate.value == true",
                 "index": 252,
-                "order": 356,
+                "order": 361,
                 "text": "ui_color_yakeli_show",
                 "type": "bool",
                 "value": true
@@ -4091,7 +4187,7 @@
             "odate_yakelicolor": {
                 "condition": "(showDate.value == true && odate_yakeli_show.value == true) && global_yakeli_enabled.value == false",
                 "index": 253,
-                "order": 357,
+                "order": 362,
                 "text": "ui_color_yakelicolor",
                 "type": "color",
                 "value": "0 0 0"
@@ -4102,7 +4198,7 @@
                 "index": 254,
                 "max": 100,
                 "min": 0,
-                "order": 358,
+                "order": 363,
                 "text": "ui_color_yakeli",
                 "type": "slider",
                 "value": 4
@@ -4113,7 +4209,7 @@
                 "index": 255,
                 "max": 50,
                 "min": 0,
-                "order": 359,
+                "order": 364,
                 "text": "ui_color_bluryakeli",
                 "type": "slider",
                 "value": 3
@@ -4123,7 +4219,7 @@
                 "index": 256,
                 "max": 100,
                 "min": 0,
-                "order": 360,
+                "order": 365,
                 "text": "ui_color_roundedcorners",
                 "type": "slider",
                 "value": 50
@@ -4131,7 +4227,7 @@
             "odate_shadow_show": {
                 "condition": "showDate.value == true",
                 "index": 257,
-                "order": 361,
+                "order": 366,
                 "text": "ui_color_shadow_show",
                 "type": "bool",
                 "value": false
@@ -4142,20 +4238,20 @@
                 "index": 258,
                 "max": 100,
                 "min": 0,
-                "order": 362,
+                "order": 367,
                 "text": "ui_color_shadow_strength",
                 "type": "slider",
                 "value": 50
             },
             "Text_Weather": {
                 "index": 259,
-                "order": 363,
+                "order": 368,
                 "text": "●  天气  Weather",
                 "type": "group"
             },
             "weather_show": {
                 "index": 260,
-                "order": 364,
+                "order": 369,
                 "text": "ui_setting_show",
                 "type": "bool",
                 "value": false
@@ -4165,19 +4261,19 @@
                 "text": "ui_weather_api_sep",
                 "type": "text",
                 "index": 261,
-                "order": 365
+                "order": 370
             },
             "weatherapitext": {
                 "condition": "weather_show.value == true && (freeapi.value == false && qweatherapi.value == false && tianqiapi.value == false && visualcrossingapi.value == false && open_meteoapi.value  == false)",
                 "index": 262,
-                "order": 366,
+                "order": 371,
                 "text": "ui_weather_weatherapitext",
                 "type": "text"
             },
             "text_onlychina": {
                 "condition": "(weather_show.value == true) && (freeapi.value == false && qweatherapi.value == false && tianqiapi.value == false && visualcrossingapi.value == false && open_meteoapi.value  == false)",
                 "index": 263,
-                "order": 367,
+                "order": 372,
                 "text": "ui_text_onlychina",
                 "type": "text",
                 "value": 1
@@ -4185,7 +4281,7 @@
             "freeapi": {
                 "condition": "(weather_show.value == true && freeapi.value == false && qweatherapi.value == false && tianqiapi.value == false && visualcrossingapi.value == false && open_meteoapi.value  == false) || (weather_show.value == true && freeapi.value == true)",
                 "index": 264,
-                "order": 368,
+                "order": 373,
                 "text": "ui_weather_freeapi",
                 "type": "bool",
                 "value": false
@@ -4193,7 +4289,7 @@
             "qweatherapi": {
                 "condition": "(weather_show.value == true && freeapi.value == false && qweatherapi.value == false && tianqiapi.value == false && visualcrossingapi.value == false && open_meteoapi.value  == false) || (weather_show.value == true && qweatherapi.value == true)",
                 "index": 265,
-                "order": 369,
+                "order": 374,
                 "text": "ui_weather_qweatherapi",
                 "type": "bool",
                 "value": false
@@ -4201,7 +4297,7 @@
             "tianqiapi": {
                 "condition": "(weather_show.value == true && freeapi.value == false && qweatherapi.value == false && tianqiapi.value == false && visualcrossingapi.value == false && open_meteoapi.value  == false) || (weather_show.value == true && tianqiapi.value == true)",
                 "index": 266,
-                "order": 370,
+                "order": 375,
                 "text": "ui_weather_tianqiapi",
                 "type": "bool",
                 "value": false
@@ -4209,7 +4305,7 @@
             "text_worldwidesupport": {
                 "condition": "(weather_show.value == true) && (freeapi.value == false && qweatherapi.value == false && tianqiapi.value == false && visualcrossingapi.value == false && open_meteoapi.value  == false)",
                 "index": 267,
-                "order": 371,
+                "order": 376,
                 "text": "ui_text_worldwidesupport",
                 "type": "text",
                 "value": 1
@@ -4217,7 +4313,7 @@
             "visualcrossingapi": {
                 "condition": "(weather_show.value == true && freeapi.value == false && qweatherapi.value == false && tianqiapi.value == false && visualcrossingapi.value == false && open_meteoapi.value  == false) || (weather_show.value == true && visualcrossingapi.value == true)",
                 "index": 268,
-                "order": 372,
+                "order": 377,
                 "text": "ui_weather_visualcrossingapi",
                 "type": "bool",
                 "value": false
@@ -4225,7 +4321,7 @@
             "open_meteoapi": {
                 "condition": "(weather_show.value == true && freeapi.value == false && qweatherapi.value == false && tianqiapi.value == false && visualcrossingapi.value == false && open_meteoapi.value == false) || (weather_show.value == true && open_meteoapi.value == true)",
                 "index": 269,
-                "order": 373,
+                "order": 378,
                 "text": "ui_weather_open_meteoapi",
                 "type": "bool",
                 "value": false
@@ -4233,14 +4329,14 @@
             "weather_text1": {
                 "condition": "weather_show.value == true",
                 "index": 270,
-                "order": 374,
+                "order": 379,
                 "text": "ui_weather_weather_text1",
                 "type": "text"
             },
             "thankapi": {
                 "condition": "weather_show.value == true && freeapi.value == true",
                 "index": 271,
-                "order": 375,
+                "order": 380,
                 "text": "ui_weather_thankapi",
                 "type": "text",
                 "value": ""
@@ -4248,14 +4344,14 @@
             "text_weather_3": {
                 "condition": "weather_show.value == true && freeapi.value == true",
                 "index": 272,
-                "order": 376,
+                "order": 381,
                 "text": "ui_weather_text_weather_3",
                 "type": "text"
             },
             "qweatherapi_paymode": {
                 "condition": "weather_show.value == true && qweatherapi.value == true",
                 "index": 273,
-                "order": 377,
+                "order": 382,
                 "text": "ui_qweatherapi_paymode",
                 "type": "bool",
                 "value": false
@@ -4263,7 +4359,7 @@
             "weather_lat_longitude": {
                 "condition": "weather_show.value == true && open_meteoapi.value == true",
                 "index": 274,
-                "order": 378,
+                "order": 383,
                 "text": "ui_weather_lat_longitude",
                 "type": "textinput",
                 "value": ""
@@ -4271,7 +4367,7 @@
             "weather_lat_latitude": {
                 "condition": "weather_show.value == true && open_meteoapi.value == true",
                 "index": 275,
-                "order": 379,
+                "order": 384,
                 "text": "ui_weather_lat_latitude",
                 "type": "textinput",
                 "value": ""
@@ -4279,21 +4375,21 @@
             "weather_CityText": {
                 "condition": "weather_show.value == true && open_meteoapi.value  == false",
                 "index": 276,
-                "order": 380,
+                "order": 385,
                 "text": "ui_weather_weather_CityText",
                 "type": "textinput"
             },
             "weather_text4": {
                 "condition": "weather_show.value == true",
                 "index": 277,
-                "order": 381,
+                "order": 386,
                 "text": "ui_weather_text4",
                 "type": "text"
             },
             "getAPIHOST_qweather": {
                 "condition": "weather_show.value == true && qweatherapi.value == true",
                 "index": 278,
-                "order": 382,
+                "order": 387,
                 "text": "ui_getAPIHOST_qweather",
                 "type": "textinput",
                 "value": ""
@@ -4301,7 +4397,7 @@
             "getcitykey_qweather": {
                 "condition": "weather_show.value == true && qweatherapi.value == true",
                 "index": 279,
-                "order": 383,
+                "order": 388,
                 "text": "ui_weather_getcitykey_qweather",
                 "type": "textinput",
                 "value": ""
@@ -4309,7 +4405,7 @@
             "getcityappid_tianqiapi": {
                 "condition": "weather_show.value == true && tianqiapi.value == true",
                 "index": 280,
-                "order": 384,
+                "order": 389,
                 "text": "ui_weather_getcityappid_tianqiapi",
                 "type": "textinput",
                 "value": ""
@@ -4317,7 +4413,7 @@
             "getcitykey_visualcrossing": {
                 "condition": "weather_show.value == true && visualcrossingapi.value == true",
                 "index": 281,
-                "order": 385,
+                "order": 390,
                 "text": "ui_weather_getcitykey_visualcrossing",
                 "type": "textinput",
                 "value": ""
@@ -4325,7 +4421,7 @@
             "getcityappsecret_tianqiapi": {
                 "condition": "weather_show.value == true && tianqiapi.value == true",
                 "index": 282,
-                "order": 386,
+                "order": 391,
                 "text": "ui_weather_getcityappsecret_tianqiapi",
                 "type": "textinput",
                 "value": ""
@@ -4333,7 +4429,7 @@
             "weatherapitiptext": {
                 "condition": "weather_show.value == true && qweatherapi.value == true",
                 "index": 283,
-                "order": 387,
+                "order": 392,
                 "text": "ui_weather_weatherapitiptext",
                 "type": "text"
             },
@@ -4342,12 +4438,12 @@
                 "text": "ui_weather_hourly_sep",
                 "type": "text",
                 "index": 284,
-                "order": 388
+                "order": 393
             },
             "weather_hourly_enabled": {
                 "condition": "weather_show.value == true",
                 "index": 285,
-                "order": 389,
+                "order": 394,
                 "text": "ui_weather_hourly_enabled",
                 "type": "bool",
                 "value": true
@@ -4358,7 +4454,7 @@
                 "index": 286,
                 "max": 120,
                 "min": 5,
-                "order": 390,
+                "order": 395,
                 "text": "ui_weather_hourly_interval",
                 "type": "slider",
                 "value": 20
@@ -4366,7 +4462,7 @@
             "weather_hourly_pop": {
                 "condition": "weather_show.value == true && weather_hourly_enabled.value == true",
                 "index": 287,
-                "order": 391,
+                "order": 396,
                 "text": "ui_weather_hourly_pop",
                 "type": "bool",
                 "value": true
@@ -4374,7 +4470,7 @@
             "weather_hourly_temp": {
                 "condition": "weather_show.value == true && weather_hourly_enabled.value == true",
                 "index": 288,
-                "order": 392,
+                "order": 397,
                 "text": "ui_weather_hourly_temp",
                 "type": "bool",
                 "value": true
@@ -4382,7 +4478,7 @@
             "weather_hourly_humidity": {
                 "condition": "weather_show.value == true && weather_hourly_enabled.value == true",
                 "index": 289,
-                "order": 393,
+                "order": 398,
                 "text": "ui_weather_hourly_humidity",
                 "type": "bool",
                 "value": false
@@ -4390,7 +4486,7 @@
             "weather_hourly_windspeed": {
                 "condition": "weather_show.value == true && weather_hourly_enabled.value == true",
                 "index": 290,
-                "order": 394,
+                "order": 399,
                 "text": "ui_weather_hourly_windspeed",
                 "type": "bool",
                 "value": false
@@ -4398,7 +4494,7 @@
             "weather_hourly_pressure": {
                 "condition": "weather_show.value == true && weather_hourly_enabled.value == true",
                 "index": 291,
-                "order": 395,
+                "order": 400,
                 "text": "ui_weather_hourly_pressure",
                 "type": "bool",
                 "value": false
@@ -4406,7 +4502,7 @@
             "weather_hourly_cloud": {
                 "condition": "weather_show.value == true && weather_hourly_enabled.value == true",
                 "index": 292,
-                "order": 396,
+                "order": 401,
                 "text": "ui_weather_hourly_cloud",
                 "type": "bool",
                 "value": false
@@ -4414,7 +4510,7 @@
             "weather_hourly_precip": {
                 "condition": "weather_show.value == true && weather_hourly_enabled.value == true",
                 "index": 293,
-                "order": 397,
+                "order": 402,
                 "text": "ui_weather_hourly_precip",
                 "type": "bool",
                 "value": false
@@ -4422,7 +4518,7 @@
             "weather_hourly_dew": {
                 "condition": "weather_show.value == true && weather_hourly_enabled.value == true",
                 "index": 294,
-                "order": 398,
+                "order": 403,
                 "text": "ui_weather_hourly_dew",
                 "type": "bool",
                 "value": false
@@ -4430,7 +4526,7 @@
             "weather_hourly_windlv": {
                 "condition": "weather_show.value == true && weather_hourly_enabled.value == true",
                 "index": 295,
-                "order": 399,
+                "order": 404,
                 "text": "ui_weather_hourly_windlv",
                 "type": "bool",
                 "value": false
@@ -4440,11 +4536,11 @@
                 "text": "ui_weather_display_sep",
                 "type": "text",
                 "index": 296,
-                "order": 400
+                "order": 405
             },
             "weather_daliy_tip": {
                 "index": 297,
-                "order": 401,
+                "order": 406,
                 "text": "ui_weather_daliy_tip",
                 "type": "bool",
                 "value": false
@@ -4474,7 +4570,7 @@
                         "value": 5
                     }
                 ],
-                "order": 402,
+                "order": 407,
                 "text": "ui_weather_updata",
                 "type": "combo",
                 "value": 3
@@ -4500,7 +4596,7 @@
                         "value": "base"
                     }
                 ],
-                "order": 403,
+                "order": 408,
                 "text": "ui_weather_weather_unit",
                 "type": "combo",
                 "value": "metric"
@@ -4508,7 +4604,7 @@
             "weather_Color": {
                 "condition": "weather_show.value == true",
                 "index": 300,
-                "order": 404,
+                "order": 409,
                 "text": "ui_color_color",
                 "type": "color",
                 "value": "1 1 1"
@@ -4516,7 +4612,7 @@
             "weather_blurcolor_show": {
                 "condition": "weather_show.value == true",
                 "index": 301,
-                "order": 405,
+                "order": 410,
                 "text": "ui_color_blurcolor_show",
                 "type": "bool",
                 "value": true
@@ -4524,7 +4620,7 @@
             "weather_blurcolor": {
                 "condition": "weather_show.value == true && weather_blurcolor_show.value == true",
                 "index": 302,
-                "order": 406,
+                "order": 411,
                 "text": "ui_color_blurcolor",
                 "type": "color",
                 "value": "1 0.8 0.8"
@@ -4534,14 +4630,14 @@
                 "text": "ui_sep_pos",
                 "type": "text",
                 "index": 303,
-                "order": 407
+                "order": 412
             },
             "weather_showwidth": {
                 "condition": "weather_show.value == true",
                 "index": 304,
                 "max": 100,
                 "min": 0,
-                "order": 408,
+                "order": 413,
                 "text": "ui_color_showwidth",
                 "type": "slider",
                 "value": 0
@@ -4551,7 +4647,7 @@
                 "index": 305,
                 "max": 100,
                 "min": 0,
-                "order": 409,
+                "order": 414,
                 "text": "ui_setting_x-asis",
                 "type": "slider",
                 "value": 20
@@ -4561,7 +4657,7 @@
                 "index": 306,
                 "max": 100,
                 "min": 0,
-                "order": 410,
+                "order": 415,
                 "text": "ui_setting_y-asis",
                 "type": "slider",
                 "value": 15
@@ -4571,7 +4667,7 @@
                 "index": 307,
                 "max": 50,
                 "min": 1,
-                "order": 411,
+                "order": 416,
                 "text": "ui_color_size",
                 "type": "slider",
                 "value": 12
@@ -4581,7 +4677,7 @@
                 "index": 308,
                 "max": 100,
                 "min": 0,
-                "order": 412,
+                "order": 417,
                 "text": "ui_color_timetransparency",
                 "type": "slider",
                 "value": 100
@@ -4589,14 +4685,14 @@
             "sep_weather_acrylic": {
                 "condition": "weather_show.value == true",
                 "index": 309,
-                "order": 413,
+                "order": 418,
                 "text": "ui_sep_acrylic",
                 "type": "text"
             },
             "weather_yakeli_show": {
                 "condition": "weather_show.value == true",
                 "index": 310,
-                "order": 414,
+                "order": 419,
                 "text": "ui_color_yakeli_show",
                 "type": "bool",
                 "value": true
@@ -4604,7 +4700,7 @@
             "weather_yakelicolor": {
                 "condition": "(weather_show.value == true && weather_yakeli_show.value == true) && global_yakeli_enabled.value == false",
                 "index": 311,
-                "order": 415,
+                "order": 420,
                 "text": "ui_color_yakelicolor",
                 "type": "color",
                 "value": "0 0 0"
@@ -4615,7 +4711,7 @@
                 "index": 312,
                 "max": 100,
                 "min": 0,
-                "order": 416,
+                "order": 421,
                 "text": "ui_color_yakeli",
                 "type": "slider",
                 "value": 4
@@ -4626,7 +4722,7 @@
                 "index": 313,
                 "max": 50,
                 "min": 0,
-                "order": 417,
+                "order": 422,
                 "text": "ui_color_bluryakeli",
                 "type": "slider",
                 "value": 3
@@ -4636,7 +4732,7 @@
                 "index": 314,
                 "max": 100,
                 "min": 0,
-                "order": 418,
+                "order": 423,
                 "text": "ui_color_roundedcorners",
                 "type": "slider",
                 "value": 50
@@ -4644,7 +4740,7 @@
             "weather_shadow_show": {
                 "condition": "weather_show.value == true",
                 "index": 315,
-                "order": 419,
+                "order": 424,
                 "text": "ui_color_shadow_show",
                 "type": "bool",
                 "value": false
@@ -4655,21 +4751,21 @@
                 "index": 316,
                 "max": 100,
                 "min": 0,
-                "order": 420,
+                "order": 425,
                 "text": "ui_color_shadow_strength",
                 "type": "slider",
                 "value": 50
             },
             "Text_Hitokoto": {
                 "index": 317,
-                "order": 421,
+                "order": 426,
                 "text": "●  一言  Hitokoto",
                 "type": "group"
             },
             "hitokoto_show": {
                 "condition": "",
                 "index": 318,
-                "order": 422,
+                "order": 427,
                 "text": "ui_setting_show",
                 "type": "bool",
                 "value": false
@@ -4677,7 +4773,7 @@
             "hitokoto_auth": {
                 "condition": "hitokoto_show.value == true",
                 "index": 319,
-                "order": 423,
+                "order": 428,
                 "text": "ui_hitokoto_hitokoto_auth",
                 "type": "bool",
                 "value": true
@@ -4707,7 +4803,7 @@
                         "value": 5
                     }
                 ],
-                "order": 424,
+                "order": 429,
                 "text": "ui_hitokoto_hitokoto_updata",
                 "type": "combo",
                 "value": 5
@@ -4715,14 +4811,14 @@
             "sep_hitokoto_diy": {
                 "condition": "hitokoto_show.value == true",
                 "index": 321,
-                "order": 425,
+                "order": 430,
                 "text": "ui_sep_hitokoto_diy",
                 "type": "text"
             },
             "hitokoto_diy": {
                 "condition": "hitokoto_show.value == true",
                 "index": 322,
-                "order": 426,
+                "order": 431,
                 "text": "ui_hitokoto_hitokoto_diy",
                 "type": "bool",
                 "value": false
@@ -4730,7 +4826,7 @@
             "hitokoto_a": {
                 "condition": "hitokoto_show.value == true && hitokoto_diy.value == true",
                 "index": 323,
-                "order": 427,
+                "order": 432,
                 "text": "ui_hitokoto_type_animation",
                 "type": "bool",
                 "value": true
@@ -4738,7 +4834,7 @@
             "hitokoto_b": {
                 "condition": "hitokoto_show.value == true && hitokoto_diy.value == true",
                 "index": 324,
-                "order": 428,
+                "order": 433,
                 "text": "ui_hitokoto_type_caricature",
                 "type": "bool",
                 "value": true
@@ -4746,7 +4842,7 @@
             "hitokoto_c": {
                 "condition": "hitokoto_show.value == true && hitokoto_diy.value == true",
                 "index": 325,
-                "order": 429,
+                "order": 434,
                 "text": "ui_hitokoto_type_game",
                 "type": "bool",
                 "value": true
@@ -4754,7 +4850,7 @@
             "hitokoto_d": {
                 "condition": "hitokoto_show.value == true && hitokoto_diy.value == true",
                 "index": 326,
-                "order": 430,
+                "order": 435,
                 "text": "ui_hitokoto_type_literature",
                 "type": "bool",
                 "value": true
@@ -4762,7 +4858,7 @@
             "hitokoto_e": {
                 "condition": "hitokoto_show.value == true && hitokoto_diy.value == true",
                 "index": 327,
-                "order": 431,
+                "order": 436,
                 "text": "ui_hitokoto_type_original",
                 "type": "bool",
                 "value": true
@@ -4770,7 +4866,7 @@
             "hitokoto_f": {
                 "condition": "hitokoto_show.value == true && hitokoto_diy.value == true",
                 "index": 328,
-                "order": 432,
+                "order": 437,
                 "text": "ui_hitokoto_type_FromTheWeb",
                 "type": "bool",
                 "value": true
@@ -4778,7 +4874,7 @@
             "hitokoto_g": {
                 "condition": "hitokoto_show.value == true && hitokoto_diy.value == true",
                 "index": 329,
-                "order": 433,
+                "order": 438,
                 "text": "ui_hitokoto_type_other",
                 "type": "bool",
                 "value": true
@@ -4786,7 +4882,7 @@
             "hitokoto_h": {
                 "condition": "hitokoto_show.value == true && hitokoto_diy.value == true",
                 "index": 330,
-                "order": 434,
+                "order": 439,
                 "text": "ui_hitokoto_type_showbiz",
                 "type": "bool",
                 "value": true
@@ -4794,7 +4890,7 @@
             "hitokoto_i": {
                 "condition": "hitokoto_show.value == true && hitokoto_diy.value == true",
                 "index": 331,
-                "order": 435,
+                "order": 440,
                 "text": "ui_hitokoto_type_poetry",
                 "type": "bool",
                 "value": true
@@ -4802,7 +4898,7 @@
             "hitokoto_j": {
                 "condition": "hitokoto_show.value == true && hitokoto_diy.value == true",
                 "index": 332,
-                "order": 436,
+                "order": 441,
                 "text": "ui_hitokoto_type_NetEaseCloud",
                 "type": "bool",
                 "value": true
@@ -4810,7 +4906,7 @@
             "hitokoto_k": {
                 "condition": "hitokoto_show.value == true && hitokoto_diy.value == true",
                 "index": 333,
-                "order": 437,
+                "order": 442,
                 "text": "ui_hitokoto_type_philosophy",
                 "type": "bool",
                 "value": true
@@ -4818,7 +4914,7 @@
             "hitokoto_l": {
                 "condition": "hitokoto_show.value == true && hitokoto_diy.value == true",
                 "index": 334,
-                "order": 438,
+                "order": 443,
                 "text": "ui_hitokoto_type_jitterbug",
                 "type": "bool",
                 "value": true
@@ -4826,21 +4922,21 @@
             "hitokoto_null": {
                 "condition": "hitokoto_show.value == true && hitokoto_diy.value == true",
                 "index": 335,
-                "order": 439,
+                "order": 444,
                 "text": "ui_hitokoto_hitokoto_null",
                 "type": "text"
             },
             "sep_hitokoto_style": {
                 "condition": "hitokoto_show.value == true",
                 "index": 336,
-                "order": 440,
+                "order": 445,
                 "text": "ui_sep_style",
                 "type": "text"
             },
             "hitokoto_color": {
                 "condition": "hitokoto_show.value == true",
                 "index": 337,
-                "order": 441,
+                "order": 446,
                 "text": "ui_color_color",
                 "type": "color",
                 "value": "1 1 1"
@@ -4848,7 +4944,7 @@
             "hitokoto_blurcolor_show": {
                 "condition": "hitokoto_show.value == true",
                 "index": 338,
-                "order": 442,
+                "order": 447,
                 "text": "ui_color_blurcolor_show",
                 "type": "bool",
                 "value": true
@@ -4856,7 +4952,7 @@
             "hitokoto_blurcolor": {
                 "condition": "hitokoto_show.value == true && hitokoto_blurcolor_show.value == true",
                 "index": 339,
-                "order": 443,
+                "order": 448,
                 "text": "ui_color_blurcolor",
                 "type": "color",
                 "value": "1 0.8 0.8"
@@ -4866,7 +4962,7 @@
                 "text": "ui_sep_pos",
                 "type": "text",
                 "index": 340,
-                "order": 444
+                "order": 449
             },
             "hitokoto_showwidth": {
                 "condition": "hitokoto_show.value == true",
@@ -4874,7 +4970,7 @@
                 "index": 341,
                 "max": 100,
                 "min": 0,
-                "order": 445,
+                "order": 450,
                 "text": "ui_color_showwidth",
                 "type": "slider",
                 "value": 0
@@ -4885,7 +4981,7 @@
                 "index": 342,
                 "max": 100,
                 "min": 0,
-                "order": 446,
+                "order": 451,
                 "text": "ui_setting_x-asis",
                 "type": "slider",
                 "value": 20
@@ -4896,7 +4992,7 @@
                 "index": 343,
                 "max": 100,
                 "min": 0,
-                "order": 447,
+                "order": 452,
                 "text": "ui_setting_y-asis",
                 "type": "slider",
                 "value": 18
@@ -4907,7 +5003,7 @@
                 "index": 344,
                 "max": 50,
                 "min": 10,
-                "order": 448,
+                "order": 453,
                 "text": "ui_color_size",
                 "type": "slider",
                 "value": 10
@@ -4918,7 +5014,7 @@
                 "index": 345,
                 "max": 100,
                 "min": 1,
-                "order": 449,
+                "order": 454,
                 "text": "ui_color_timetransparency",
                 "type": "slider",
                 "value": 100
@@ -4926,14 +5022,14 @@
             "sep_hitokoto_acrylic": {
                 "condition": "hitokoto_show.value == true",
                 "index": 346,
-                "order": 450,
+                "order": 455,
                 "text": "ui_sep_acrylic",
                 "type": "text"
             },
             "hitokoto_yakeli_show": {
                 "condition": "hitokoto_show.value == true",
                 "index": 347,
-                "order": 451,
+                "order": 456,
                 "text": "ui_color_yakeli_show",
                 "type": "bool",
                 "value": true
@@ -4941,7 +5037,7 @@
             "hitokoto_yakelicolor": {
                 "condition": "(hitokoto_show.value == true && hitokoto_yakeli_show.value == true) && global_yakeli_enabled.value == false",
                 "index": 348,
-                "order": 452,
+                "order": 457,
                 "text": "ui_color_yakelicolor",
                 "type": "color",
                 "value": "0 0 0"
@@ -4952,7 +5048,7 @@
                 "index": 349,
                 "max": 100,
                 "min": 0,
-                "order": 453,
+                "order": 458,
                 "text": "ui_color_yakeli",
                 "type": "slider",
                 "value": 4
@@ -4963,7 +5059,7 @@
                 "index": 350,
                 "max": 50,
                 "min": 0,
-                "order": 454,
+                "order": 459,
                 "text": "ui_color_bluryakeli",
                 "type": "slider",
                 "value": 3
@@ -4973,7 +5069,7 @@
                 "index": 351,
                 "max": 100,
                 "min": 0,
-                "order": 455,
+                "order": 460,
                 "text": "ui_color_roundedcorners",
                 "type": "slider",
                 "value": 50
@@ -4981,7 +5077,7 @@
             "hitokoto_shadow_show": {
                 "condition": "hitokoto_show.value == true",
                 "index": 352,
-                "order": 456,
+                "order": 461,
                 "text": "ui_color_shadow_show",
                 "type": "bool",
                 "value": false
@@ -4992,21 +5088,21 @@
                 "index": 353,
                 "max": 100,
                 "min": 0,
-                "order": 457,
+                "order": 462,
                 "text": "ui_color_shadow_strength",
                 "type": "slider",
                 "value": 50
             },
             "countdown_group": {
                 "index": 354,
-                "order": 458,
+                "order": 463,
                 "text": "●  倒计时  Countdown",
                 "type": "group",
                 "value": ""
             },
             "countdown_show": {
                 "index": 355,
-                "order": 459,
+                "order": 464,
                 "text": "ui_setting_show",
                 "type": "bool",
                 "value": false
@@ -5014,7 +5110,7 @@
             "countdown_year": {
                 "condition": "countdown_show.value == true",
                 "index": 356,
-                "order": 460,
+                "order": 465,
                 "text": "ui_countdown_year",
                 "type": "textinput",
                 "value": "114514"
@@ -5022,7 +5118,7 @@
             "countdown_month": {
                 "condition": "countdown_show.value == true",
                 "index": 357,
-                "order": 461,
+                "order": 466,
                 "text": "ui_countdown_month",
                 "type": "textinput",
                 "value": "1919"
@@ -5030,7 +5126,7 @@
             "countdown_day": {
                 "condition": "countdown_show.value == true",
                 "index": 358,
-                "order": 462,
+                "order": 467,
                 "text": "ui_countdown_day",
                 "type": "textinput",
                 "value": "180"
@@ -5038,7 +5134,7 @@
             "countdown_txt": {
                 "condition": "countdown_show.value == true",
                 "index": 359,
-                "order": 463,
+                "order": 468,
                 "text": "ui_countdown_txt_befor",
                 "type": "textinput",
                 "value": ""
@@ -5046,7 +5142,7 @@
             "countdown_txt1": {
                 "condition": "countdown_show.value == true",
                 "index": 360,
-                "order": 464,
+                "order": 469,
                 "text": "ui_countdown_txt_after",
                 "type": "textinput",
                 "value": ""
@@ -5054,14 +5150,14 @@
             "sep_countdown_style": {
                 "condition": "countdown_show.value == true",
                 "index": 361,
-                "order": 465,
+                "order": 470,
                 "text": "ui_sep_style",
                 "type": "text"
             },
             "countdown_color": {
                 "condition": "countdown_show.value == true",
                 "index": 362,
-                "order": 466,
+                "order": 471,
                 "text": "ui_color_color",
                 "type": "color",
                 "value": "1 1 1"
@@ -5069,7 +5165,7 @@
             "countdown_blurcolor_show": {
                 "condition": "countdown_show.value == true",
                 "index": 363,
-                "order": 467,
+                "order": 472,
                 "text": "ui_color_blurcolor_show",
                 "type": "bool",
                 "value": false
@@ -5077,7 +5173,7 @@
             "countdown_blurcolor": {
                 "condition": "countdown_show.value == true && countdown_blurcolor_show.value == true",
                 "index": 364,
-                "order": 468,
+                "order": 473,
                 "text": "ui_color_blurcolor",
                 "type": "color",
                 "value": "1 0.8 0.8"
@@ -5087,7 +5183,7 @@
                 "text": "ui_sep_pos",
                 "type": "text",
                 "index": 365,
-                "order": 469
+                "order": 474
             },
             "countdown_showwidth": {
                 "condition": "countdown_show.value == true",
@@ -5095,7 +5191,7 @@
                 "index": 366,
                 "max": 100,
                 "min": 0,
-                "order": 470,
+                "order": 475,
                 "text": "ui_color_showwidth",
                 "type": "slider",
                 "value": 0
@@ -5106,7 +5202,7 @@
                 "index": 367,
                 "max": 100,
                 "min": 0,
-                "order": 471,
+                "order": 476,
                 "text": "ui_setting_x-asis",
                 "type": "slider",
                 "value": 50
@@ -5117,7 +5213,7 @@
                 "index": 368,
                 "max": 100,
                 "min": 0,
-                "order": 472,
+                "order": 477,
                 "text": "ui_setting_y-asis",
                 "type": "slider",
                 "value": 57
@@ -5128,7 +5224,7 @@
                 "index": 369,
                 "max": 50,
                 "min": 10,
-                "order": 473,
+                "order": 478,
                 "text": "ui_color_size",
                 "type": "slider",
                 "value": 20
@@ -5139,7 +5235,7 @@
                 "index": 370,
                 "max": 100,
                 "min": 1,
-                "order": 474,
+                "order": 479,
                 "text": "ui_color_timetransparency",
                 "type": "slider",
                 "value": 100
@@ -5147,14 +5243,14 @@
             "sep_countdown_acrylic": {
                 "condition": "countdown_show.value == true",
                 "index": 371,
-                "order": 475,
+                "order": 480,
                 "text": "ui_sep_acrylic",
                 "type": "text"
             },
             "countdown_yakeli_show": {
                 "condition": "countdown_show.value == true",
                 "index": 372,
-                "order": 476,
+                "order": 481,
                 "text": "ui_color_yakeli_show",
                 "type": "bool",
                 "value": true
@@ -5162,7 +5258,7 @@
             "countdown_yakelicolor": {
                 "condition": "(countdown_show.value == true && countdown_yakeli_show.value == true) && global_yakeli_enabled.value == false",
                 "index": 373,
-                "order": 477,
+                "order": 482,
                 "text": "ui_color_yakelicolor",
                 "type": "color",
                 "value": "0 0 0"
@@ -5173,7 +5269,7 @@
                 "index": 374,
                 "max": 100,
                 "min": 0,
-                "order": 478,
+                "order": 483,
                 "text": "ui_color_yakeli",
                 "type": "slider",
                 "value": 3
@@ -5184,7 +5280,7 @@
                 "index": 375,
                 "max": 50,
                 "min": 0,
-                "order": 479,
+                "order": 484,
                 "text": "ui_color_bluryakeli",
                 "type": "slider",
                 "value": 4
@@ -5194,7 +5290,7 @@
                 "index": 376,
                 "max": 100,
                 "min": 0,
-                "order": 480,
+                "order": 485,
                 "text": "ui_color_roundedcorners",
                 "type": "slider",
                 "value": 50
@@ -5202,7 +5298,7 @@
             "countdown_shadow_show": {
                 "condition": "countdown_show.value == true",
                 "index": 377,
-                "order": 481,
+                "order": 486,
                 "text": "ui_color_shadow_show",
                 "type": "bool",
                 "value": false
@@ -5213,14 +5309,14 @@
                 "index": 378,
                 "max": 100,
                 "min": 0,
-                "order": 482,
+                "order": 487,
                 "text": "ui_color_shadow_strength",
                 "type": "slider",
                 "value": 50
             },
             "player_control": {
                 "index": 379,
-                "order": 483,
+                "order": 488,
                 "text": "●  媒体集成  Media Integration",
                 "type": "group",
                 "value": ""
@@ -5228,7 +5324,7 @@
             "player_control_show": {
                 "condition": "",
                 "index": 380,
-                "order": 484,
+                "order": 489,
                 "text": "ui_setting_show",
                 "type": "bool",
                 "value": true
@@ -5236,7 +5332,7 @@
             "player_control_thumbnailrorl": {
                 "condition": "player_control_show.value == true",
                 "index": 381,
-                "order": 485,
+                "order": 490,
                 "text": "ui_player_control_thumbnailrorl",
                 "type": "bool",
                 "value": false
@@ -5244,7 +5340,7 @@
             "player_control_showaway": {
                 "condition": "player_control_show.value == true",
                 "index": 382,
-                "order": 486,
+                "order": 491,
                 "text": "ui_setting_showaway",
                 "type": "bool",
                 "value": false
@@ -5252,7 +5348,7 @@
             "player_control_samealbumtitle": {
                 "condition": "player_control_show.value == true",
                 "index": 383,
-                "order": 487,
+                "order": 492,
                 "text": "ui_player_control_samealbumTitle",
                 "type": "bool",
                 "value": false
@@ -5262,12 +5358,12 @@
                 "text": "ui_sep_player_audio",
                 "type": "text",
                 "index": 384,
-                "order": 488
+                "order": 493
             },
             "player_control_visualaudiobar": {
                 "condition": "player_control_show.value == true",
                 "index": 385,
-                "order": 489,
+                "order": 494,
                 "text": "ui_player_control_VisualAudioBar",
                 "type": "bool",
                 "value": true
@@ -5285,7 +5381,7 @@
                         "value": 2
                     }
                 ],
-                "order": 490,
+                "order": 495,
                 "text": "ui_player_control_barline",
                 "type": "combo",
                 "value": 1
@@ -5295,12 +5391,12 @@
                 "text": "ui_sep_player_thumbnail",
                 "type": "text",
                 "index": 387,
-                "order": 491
+                "order": 496
             },
             "player_control_thumbnail_rotation": {
                 "condition": "player_control_show.value == true",
                 "index": 388,
-                "order": 492,
+                "order": 497,
                 "text": "ui_player_control_thumbnail_rotation",
                 "type": "bool",
                 "value": false
@@ -5311,7 +5407,7 @@
                 "index": 389,
                 "max": 9.9,
                 "min": 0.1,
-                "order": 493,
+                "order": 498,
                 "precision": 2,
                 "step": 0.1,
                 "text": "ui_player_control_thumbnail_rotation_speed",
@@ -5321,7 +5417,7 @@
             "player_control_thumbnail_size": {
                 "condition": "player_control_show.value == true",
                 "index": 390,
-                "order": 494,
+                "order": 499,
                 "text": "ui_player_control_thumbnail_size",
                 "type": "bool",
                 "value": false
@@ -5332,7 +5428,7 @@
                 "index": 391,
                 "max": 100,
                 "min": 0,
-                "order": 495,
+                "order": 500,
                 "precision": 2,
                 "step": 1,
                 "text": "ui_player_control_thumbnail_size_value",
@@ -5344,11 +5440,11 @@
                 "text": "ui_sep_player_fluid",
                 "type": "text",
                 "index": 392,
-                "order": 496
+                "order": 501
             },
             "fluidEffectEnabled": {
                 "index": 393,
-                "order": 497,
+                "order": 502,
                 "text": "ui_fluid_effect_enabled",
                 "type": "bool",
                 "value": false
@@ -5356,7 +5452,7 @@
             "fluidEffectEnabledFullscreen": {
                 "condition": "fluidEffectEnabled.value == true",
                 "index": 394,
-                "order": 498,
+                "order": 503,
                 "text": "ui_fluid_effect_enabled_fullscreen",
                 "type": "bool",
                 "value": false
@@ -5364,7 +5460,7 @@
             "fluid_effect_enabled_fullscreen_tip": {
                 "condition": "fluidEffectEnabled.value == true",
                 "index": 395,
-                "order": 499,
+                "order": 504,
                 "text": "ui_fluid_effect_enabled_fullscreen_tip",
                 "type": "test",
                 "value": "1 0 0"
@@ -5375,7 +5471,7 @@
                 "index": 396,
                 "max": 100,
                 "min": 0,
-                "order": 500,
+                "order": 505,
                 "text": "ui_fluid_effect_dark_overlay_strength",
                 "type": "slider",
                 "value": 30
@@ -5385,7 +5481,7 @@
                 "index": 397,
                 "max": 1024,
                 "min": 128,
-                "order": 501,
+                "order": 506,
                 "text": "ui_fluid_effect_resolution",
                 "type": "slider",
                 "value": 512
@@ -5395,7 +5491,7 @@
                 "index": 398,
                 "max": 20,
                 "min": 0,
-                "order": 502,
+                "order": 507,
                 "text": "ui_fluid_effect_blur_amount",
                 "type": "slider",
                 "value": 5
@@ -5406,7 +5502,7 @@
                 "index": 399,
                 "max": 128,
                 "min": 0,
-                "order": 503,
+                "order": 508,
                 "text": "ui_fluid_effect_backdrop_filter_strength",
                 "type": "slider",
                 "value": 16
@@ -5416,7 +5512,7 @@
                 "index": 400,
                 "max": 100,
                 "min": 0,
-                "order": 504,
+                "order": 509,
                 "text": "ui_fluid_effect_canvas_displacement",
                 "type": "slider",
                 "value": 20
@@ -5426,7 +5522,7 @@
                 "index": 401,
                 "max": 10,
                 "min": 1,
-                "order": 505,
+                "order": 510,
                 "text": "ui_fluid_effect_turbulence_octaves",
                 "type": "slider",
                 "value": 1
@@ -5436,7 +5532,7 @@
                 "index": 402,
                 "max": 1000,
                 "min": 0,
-                "order": 506,
+                "order": 511,
                 "text": "ui_fluid_effect_displacement_scale",
                 "type": "slider",
                 "value": 400
@@ -5446,7 +5542,7 @@
                 "text": "ui_sep_pos",
                 "type": "text",
                 "index": 403,
-                "order": 507
+                "order": 512
             },
             "playerx": {
                 "condition": "player_control_show.value == true",
@@ -5454,7 +5550,7 @@
                 "index": 404,
                 "max": 100,
                 "min": 0,
-                "order": 508,
+                "order": 513,
                 "text": "ui_setting_x-asis",
                 "type": "slider",
                 "value": 0
@@ -5465,7 +5561,7 @@
                 "index": 405,
                 "max": 100,
                 "min": 0,
-                "order": 509,
+                "order": 514,
                 "text": "ui_setting_y-asis",
                 "type": "slider",
                 "value": 83
@@ -5476,7 +5572,7 @@
                 "index": 406,
                 "max": 100,
                 "min": 0,
-                "order": 510,
+                "order": 515,
                 "text": "ui_color_showwidth",
                 "type": "slider",
                 "value": 0
@@ -5487,7 +5583,7 @@
                 "index": 407,
                 "max": 50,
                 "min": 10,
-                "order": 511,
+                "order": 516,
                 "text": "ui_color_size",
                 "type": "slider",
                 "value": 20
@@ -5498,7 +5594,7 @@
                 "index": 408,
                 "max": 100,
                 "min": 1,
-                "order": 512,
+                "order": 517,
                 "text": "ui_color_timetransparency",
                 "type": "slider",
                 "value": 100
@@ -5508,7 +5604,7 @@
                 "text": "ui_sep_player_color",
                 "type": "text",
                 "index": 409,
-                "order": 513
+                "order": 518
             },
             "player_control_getcolor": {
                 "condition": "player_control_show.value == true && (player_control_yakelibgusetb.value != 5 ||player_control_fontusetb.value != 5)",
@@ -5523,7 +5619,7 @@
                         "value": 2
                     }
                 ],
-                "order": 514,
+                "order": 519,
                 "text": "ui_player_control_getcolor",
                 "type": "combo",
                 "value": 1
@@ -5553,7 +5649,7 @@
                         "value": 5
                     }
                 ],
-                "order": 515,
+                "order": 520,
                 "text": "ui_color_color",
                 "type": "combo",
                 "value": 2
@@ -5561,7 +5657,7 @@
             "player_control_color": {
                 "condition": "player_control_show.value == true && player_control_fontusetb.value == 5",
                 "index": 412,
-                "order": 516,
+                "order": 521,
                 "text": "ui_color_color",
                 "type": "color",
                 "value": "1 1 1"
@@ -5569,7 +5665,7 @@
             "player_control_blurcolor_show": {
                 "condition": "player_control_show.value == true",
                 "index": 413,
-                "order": 517,
+                "order": 522,
                 "text": "ui_color_blurcolor_show",
                 "type": "bool",
                 "value": false
@@ -5577,7 +5673,7 @@
             "player_control_blurcolor": {
                 "condition": "player_control_show.value == true && player_control_blurcolor_show.value == true",
                 "index": 414,
-                "order": 518,
+                "order": 523,
                 "text": "ui_color_blurcolor",
                 "type": "color",
                 "value": "1 0.8 0.8"
@@ -5585,14 +5681,14 @@
             "sep_player_acrylic": {
                 "condition": "player_control_show.value == true",
                 "index": 415,
-                "order": 519,
+                "order": 524,
                 "text": "ui_sep_acrylic",
                 "type": "text"
             },
             "player_control_yakeli_show": {
                 "condition": "player_control_show.value == true",
                 "index": 416,
-                "order": 520,
+                "order": 525,
                 "text": "ui_color_yakeli_show",
                 "type": "bool",
                 "value": true
@@ -5622,7 +5718,7 @@
                         "value": 5
                     }
                 ],
-                "order": 521,
+                "order": 526,
                 "text": "ui_color_yakelicolor",
                 "type": "combo",
                 "value": 4
@@ -5630,7 +5726,7 @@
             "player_control_yakelicolor": {
                 "condition": "(player_control_show.value == true && player_control_yakeli_show.value == true && player_control_yakelibgusetb.value == 5) && global_yakeli_enabled.value == false",
                 "index": 418,
-                "order": 522,
+                "order": 527,
                 "text": "ui_color_yakelicolor",
                 "type": "color",
                 "value": "0 0 0"
@@ -5641,7 +5737,7 @@
                 "index": 419,
                 "max": 100,
                 "min": 0,
-                "order": 523,
+                "order": 528,
                 "text": "ui_color_yakeli",
                 "type": "slider",
                 "value": 4
@@ -5652,7 +5748,7 @@
                 "index": 420,
                 "max": 50,
                 "min": 0,
-                "order": 524,
+                "order": 529,
                 "text": "ui_color_bluryakeli",
                 "type": "slider",
                 "value": 3
@@ -5662,7 +5758,7 @@
                 "index": 421,
                 "max": 100,
                 "min": 0,
-                "order": 525,
+                "order": 530,
                 "text": "ui_color_roundedcorners",
                 "type": "slider",
                 "value": 50
@@ -5670,7 +5766,7 @@
             "player_control_shadow_show": {
                 "condition": "player_control_show.value == true",
                 "index": 422,
-                "order": 526,
+                "order": 531,
                 "text": "ui_color_shadow_show",
                 "type": "bool",
                 "value": false
@@ -5681,21 +5777,21 @@
                 "index": 423,
                 "max": 100,
                 "min": 0,
-                "order": 527,
+                "order": 532,
                 "text": "ui_color_shadow_strength",
                 "type": "slider",
                 "value": 50
             },
             "authorinfo": {
                 "index": 424,
-                "order": 528,
+                "order": 533,
                 "text": "●  作者信息  Author Info",
                 "type": "group",
                 "value": ""
             },
             "Test_Author": {
                 "index": 425,
-                "order": 529,
+                "order": 534,
                 "text": "ui_test_author",
                 "type": "bool",
                 "value": false
@@ -5703,48 +5799,48 @@
             "AuthorInformation": {
                 "condition": "Test_Author.value == true",
                 "index": 426,
-                "order": 530,
+                "order": 535,
                 "text": "<br/><h4>●  作者信息 </h4><small>作者：老陈（ZYM），毕业于 西安邮电大学 2010届<br/>QQ：394011315<br/>QQ交流群1：552188051<br/>QQ交流群2：673748076<br/>QQ交流群3：1036775823<br/>QQ交流群4：776830214<br />优先加序号靠后的QQ群，群内可以获取作者编写的无损webm格式视频转换工具，各种视频模板资源，还可以体验全新的完美壁纸测试版，也欢迎有编程能力的大佬来交流，各种答疑，兴趣交流等等<br /></small>",
                 "type": "text"
             },
             "helpEnd": {
                 "condition": "Test_Author.value == true",
                 "index": 427,
-                "order": 531,
+                "order": 536,
                 "text": "<small><br/>完美壁纸完全免费，需要您的支持<br/>支付宝394011315@qq.com 陈振原<br />欢迎赞助鼓励！感谢大家支持！</small>",
                 "type": "text"
             },
             "helpUp": {
                 "condition": "Test_Author.value == true",
                 "index": 428,
-                "order": 532,
+                "order": 537,
                 "text": "<small><br/>老陈已经开通了抖音和B站<br/>完美壁纸教程，桌面改造教程，桌搭好物推荐<br />数码开箱，创意礼物，出租屋改造等等<br />最接地气数码博主，有问必答，爱你们！<br />关注老陈，监督老陈完成全新版本的完美壁纸！</small>",
                 "type": "text"
             },
             "help": {
                 "condition": "Test_Author.value == true",
                 "index": 429,
-                "order": 533,
+                "order": 538,
                 "text": "<br/><img src='https://steamuserimages-a.akamaihd.net/ugc/1759199212007589774/D084C90AD44D6BC3480A4046F0C1703A858A5673/' width='100%'  />",
                 "type": "text"
             },
             "helpDY": {
                 "condition": "Test_Author.value == true",
                 "index": 430,
-                "order": 534,
+                "order": 539,
                 "text": "<br/><img src='https://steamuserimages-a.akamaihd.net/ugc/1848171366529042529/ABB6DE28206C09CA53C1FD0651408433F648B16A/' width='100%' />",
                 "type": "text"
             },
             "helpBZ": {
                 "condition": "Test_Author.value == true",
                 "index": 431,
-                "order": 535,
+                "order": 540,
                 "text": "<br/><img src='https://steamuserimages-a.akamaihd.net/ugc/1848171366529045343/C16164193E685A485B287C50E156F837DA1B2BB1/' width='100%'  />",
                 "type": "text"
             },
             "Test_ModAuthor": {
                 "index": 432,
-                "order": 536,
+                "order": 541,
                 "text": "ui_test_mod_author",
                 "type": "bool",
                 "value": false
@@ -5752,14 +5848,14 @@
             "test_modauthor1": {
                 "condition": "Test_ModAuthor.value == true",
                 "index": 433,
-                "order": 537,
+                "order": 542,
                 "text": "<small>就一个普通大学生<small/><br/><h5>后面可能会自己加点功能 反正都是给自己用的 也可以去创意工坊提出一些功能加入进来或者提出BUG和不合理之处 我都会回复的<h5/>",
                 "type": "text"
             },
             "friendlylinks": {
                 "condition": "",
                 "index": 434,
-                "order": 538,
+                "order": 543,
                 "text": "●  友情链接  Friend Links",
                 "type": "group",
                 "value": true
@@ -5767,7 +5863,7 @@
             "wallpapercategory": {
                 "condition": "friendlylinks.value == true",
                 "index": 435,
-                "order": 539,
+                "order": 544,
                 "text": "ui_friendlink_wallpapercategory",
                 "type": "bool",
                 "value": false
@@ -5775,42 +5871,42 @@
             "wallpapercategory_0": {
                 "condition": "friendlylinks.value == true && wallpapercategory.value == true",
                 "index": 436,
-                "order": 540,
+                "order": 545,
                 "text": "ui_friendlink_wallpaper_0",
                 "type": "text"
             },
             "wallpapercategory_1": {
                 "condition": "friendlylinks.value == true && wallpapercategory.value == true",
                 "index": 437,
-                "order": 541,
+                "order": 546,
                 "text": "ui_friendlink_wallpaper_1",
                 "type": "text"
             },
             "wallpapercategory_2": {
                 "condition": "friendlylinks.value == true && wallpapercategory.value == true",
                 "index": 438,
-                "order": 542,
+                "order": 547,
                 "text": "ui_friendlink_wallpaper_2",
                 "type": "text"
             },
             "wallpapercategory_3": {
                 "condition": "friendlylinks.value == true && wallpapercategory.value == true",
                 "index": 439,
-                "order": 543,
+                "order": 548,
                 "text": "ui_friendlink_wallpaper_3",
                 "type": "text"
             },
             "Text_line195": {
                 "condition": "friendlylinks.value == true",
                 "index": 440,
-                "order": 544,
+                "order": 549,
                 "text": "__________________________________________",
                 "type": "text"
             },
             "weathercategory": {
                 "condition": "friendlylinks.value == true",
                 "index": 441,
-                "order": 545,
+                "order": 550,
                 "text": "ui_friendlink_weathercategory",
                 "type": "bool",
                 "value": false
@@ -5818,49 +5914,49 @@
             "weathercategory_0": {
                 "condition": "friendlylinks.value == true && weathercategory.value == true",
                 "index": 442,
-                "order": 546,
+                "order": 551,
                 "text": "ui_friendlink_weathercategory_0",
                 "type": "text"
             },
             "weathercategory_1": {
                 "condition": "friendlylinks.value == true && weathercategory.value == true",
                 "index": 443,
-                "order": 547,
+                "order": 552,
                 "text": "ui_friendlink_weathercategory_1",
                 "type": "text"
             },
             "weathercategory_2": {
                 "condition": "friendlylinks.value == true && weathercategory.value == true",
                 "index": 444,
-                "order": 548,
+                "order": 553,
                 "text": "ui_friendlink_weathercategory_2",
                 "type": "text"
             },
             "weathercategory_3": {
                 "condition": "friendlylinks.value == true && weathercategory.value == true",
                 "index": 445,
-                "order": 549,
+                "order": 554,
                 "text": "ui_friendlink_weathercategory_3",
                 "type": "text"
             },
             "weathercategory_4": {
                 "condition": "friendlylinks.value == true && weathercategory.value == true",
                 "index": 446,
-                "order": 550,
+                "order": 555,
                 "text": "ui_friendlink_weathercategory_4",
                 "type": "text"
             },
             "Text_line196": {
                 "condition": "friendlylinks.value == true",
                 "index": 447,
-                "order": 551,
+                "order": 556,
                 "text": "__________________________________________",
                 "type": "text"
             },
             "functioncategory": {
                 "condition": "friendlylinks.value == true",
                 "index": 448,
-                "order": 552,
+                "order": 557,
                 "text": "ui_friendlink_functioncategory",
                 "type": "bool",
                 "value": false
@@ -5868,7 +5964,7 @@
             "functioncategory_1": {
                 "condition": "friendlylinks.value == true && functioncategory.value == true",
                 "index": 449,
-                "order": 553,
+                "order": 558,
                 "text": "ui_friendlink_functioncategory_1",
                 "type": "txt",
                 "value": false
@@ -5876,7 +5972,7 @@
             "newproperty": {
                 "condition": "beta == \"dasfefesfsefcs\"",
                 "index": 450,
-                "order": 554,
+                "order": 559,
                 "text": "● 全屏歌词 Fullscreen Lyrics",
                 "type": "group",
                 "value": ""
@@ -5884,7 +5980,7 @@
             "fullscreen_lyrics_enabled": {
                 "condition": "fullscreen_lyrics_enabled.value == true",
                 "index": 451,
-                "order": 555,
+                "order": 560,
                 "text": "ui_fullscreen_lyrics_enabled",
                 "type": "bool",
                 "value": false
@@ -5892,7 +5988,7 @@
             "fullscreen_lyrics_show_translation": {
                 "condition": "fullscreen_lyrics_enabled.value == true",
                 "index": 452,
-                "order": 556,
+                "order": 561,
                 "text": "ui_fullscreen_lyrics_show_translation",
                 "type": "bool",
                 "value": true
@@ -5900,7 +5996,7 @@
             "fullscreen_lyrics_show_roman": {
                 "condition": "fullscreen_lyrics_enabled.value == true",
                 "index": 453,
-                "order": 557,
+                "order": 562,
                 "text": "ui_fullscreen_lyrics_show_roman",
                 "type": "bool",
                 "value": false
@@ -5910,7 +6006,7 @@
                 "index": 454,
                 "max": 5000,
                 "min": 0,
-                "order": 558,
+                "order": 563,
                 "text": "ui_fullscreen_lyrics_delay",
                 "type": "slider",
                 "value": 0
@@ -5918,7 +6014,7 @@
             "fullscreen_lyrics_enable_blur": {
                 "condition": "fullscreen_lyrics_enabled.value == true",
                 "index": 455,
-                "order": 559,
+                "order": 564,
                 "text": "ui_fullscreen_lyrics_enable_blur",
                 "type": "bool",
                 "value": true
@@ -5926,7 +6022,7 @@
             "fullscreen_lyrics_hide_other": {
                 "condition": "fullscreen_lyrics_enabled.value == true",
                 "index": 456,
-                "order": 560,
+                "order": 565,
                 "text": "ui_fullscreen_lyrics_hide_other",
                 "type": "bool",
                 "value": true
@@ -5934,7 +6030,7 @@
             "fullscreen_lyrics_show_clock": {
                 "condition": "fullscreen_lyrics_enabled.value == true && fullscreen_lyrics_hide_other.value == true",
                 "index": 457,
-                "order": 561,
+                "order": 566,
                 "text": "ui_fullscreen_lyrics_show_clock",
                 "type": "bool",
                 "value": false
@@ -5942,13 +6038,13 @@
             "sysmon_header": {
                 "condition": "server_mode.value == true",
                 "index": 458,
-                "order": 562,
+                "order": 567,
                 "text": "● 系统监控 System Monitor",
                 "type": "group"
             },
             "sysmon_enabled": {
                 "index": 459,
-                "order": 563,
+                "order": 568,
                 "text": "ui_sysmon_enabled",
                 "type": "bool",
                 "value": false
@@ -5966,7 +6062,7 @@
                         "value": 1
                     }
                 ],
-                "order": 564,
+                "order": 569,
                 "text": "ui_sysmon_display_style",
                 "type": "combo",
                 "value": 0
@@ -5976,7 +6072,7 @@
                 "index": 461,
                 "max": 10,
                 "min": 1,
-                "order": 565,
+                "order": 570,
                 "text": "ui_sysmon_update_interval",
                 "type": "slider",
                 "value": 2
@@ -6002,7 +6098,7 @@
                         "value": 3
                     }
                 ],
-                "order": 566,
+                "order": 571,
                 "text": "ui_sysmon_cpu_mode",
                 "type": "combo",
                 "value": 1
@@ -6028,7 +6124,7 @@
                         "value": 3
                     }
                 ],
-                "order": 567,
+                "order": 572,
                 "text": "ui_sysmon_gpu_mode",
                 "type": "combo",
                 "value": 1
@@ -6054,7 +6150,7 @@
                         "value": 3
                     }
                 ],
-                "order": 568,
+                "order": 573,
                 "text": "ui_sysmon_memory_mode",
                 "type": "combo",
                 "value": 1
@@ -6080,7 +6176,7 @@
                         "value": 3
                     }
                 ],
-                "order": 569,
+                "order": 574,
                 "text": "ui_sysmon_network_mode",
                 "type": "combo",
                 "value": 0
@@ -6098,7 +6194,7 @@
                         "value": 1
                     }
                 ],
-                "order": 570,
+                "order": 575,
                 "text": "ui_sysmon_bar_layout",
                 "type": "combo",
                 "value": 0
@@ -6108,7 +6204,7 @@
                 "index": 467,
                 "max": 60,
                 "min": 5,
-                "order": 571,
+                "order": 576,
                 "text": "ui_sysmon_disconnect_timeout",
                 "type": "slider",
                 "value": 10
@@ -6126,7 +6222,7 @@
                         "value": 1
                     }
                 ],
-                "order": 572,
+                "order": 577,
                 "text": "ui_sysmon_position",
                 "type": "combo",
                 "value": 0
@@ -6134,14 +6230,14 @@
             "sep_sysmon_items": {
                 "condition": "sysmon_enabled.value == true",
                 "index": 469,
-                "order": 573,
+                "order": 578,
                 "text": "ui_sep_items",
                 "type": "text"
             },
             "sysmon_show_cpu": {
                 "condition": "sysmon_enabled.value == true",
                 "index": 470,
-                "order": 574,
+                "order": 579,
                 "text": "ui_sysmon_show_cpu",
                 "type": "bool",
                 "value": false
@@ -6149,7 +6245,7 @@
             "sysmon_show_gpu": {
                 "condition": "sysmon_enabled.value == true",
                 "index": 471,
-                "order": 575,
+                "order": 580,
                 "text": "ui_sysmon_show_gpu",
                 "type": "bool",
                 "value": false
@@ -6157,7 +6253,7 @@
             "sysmon_show_memory": {
                 "condition": "sysmon_enabled.value == true",
                 "index": 472,
-                "order": 576,
+                "order": 581,
                 "text": "ui_sysmon_show_memory",
                 "type": "bool",
                 "value": false
@@ -6165,7 +6261,7 @@
             "sysmon_show_network": {
                 "condition": "sysmon_enabled.value == true",
                 "index": 473,
-                "order": 577,
+                "order": 582,
                 "text": "ui_sysmon_show_network",
                 "type": "bool",
                 "value": false
@@ -6173,7 +6269,7 @@
             "sysmon_show_disk": {
                 "condition": "sysmon_enabled.value == true",
                 "index": 474,
-                "order": 578,
+                "order": 583,
                 "text": "ui_sysmon_show_disk",
                 "type": "bool",
                 "value": false
@@ -6181,7 +6277,7 @@
             "sep_sysmon_pos": {
                 "condition": "sysmon_enabled.value == true",
                 "index": 475,
-                "order": 579,
+                "order": 584,
                 "text": "ui_sep_pos",
                 "type": "text"
             },
@@ -6190,12 +6286,12 @@
                 "text": "ui_sep_style",
                 "type": "text",
                 "index": 476,
-                "order": 580
+                "order": 585
             },
             "sysmon_color": {
                 "condition": "sysmon_enabled.value == true",
                 "index": 477,
-                "order": 581,
+                "order": 586,
                 "text": "ui_audio_color",
                 "type": "color",
                 "value": "1 1 1"
@@ -6205,7 +6301,7 @@
                 "index": 478,
                 "max": 100,
                 "min": 0,
-                "order": 582,
+                "order": 587,
                 "text": "ui_setting_x-asis",
                 "type": "slider",
                 "value": 50
@@ -6215,7 +6311,7 @@
                 "index": 479,
                 "max": 100,
                 "min": 0,
-                "order": 583,
+                "order": 588,
                 "text": "ui_setting_y-asis",
                 "type": "slider",
                 "value": 1
@@ -6225,7 +6321,7 @@
                 "index": 480,
                 "max": 30,
                 "min": 8,
-                "order": 584,
+                "order": 589,
                 "text": "ui_color_size",
                 "type": "slider",
                 "value": 14
@@ -6233,14 +6329,14 @@
             "sep_sysmon_acrylic": {
                 "condition": "sysmon_enabled.value == true",
                 "index": 481,
-                "order": 585,
+                "order": 590,
                 "text": "ui_sep_acrylic",
                 "type": "text"
             },
             "sysmon_yakeli_show": {
                 "condition": "sysmon_enabled.value == true",
                 "index": 482,
-                "order": 586,
+                "order": 591,
                 "text": "ui_color_yakeli_show",
                 "type": "bool",
                 "value": true
@@ -6248,7 +6344,7 @@
             "sysmon_yakelicolor": {
                 "condition": "(sysmon_enabled.value == true && sysmon_yakeli_show.value == true) && global_yakeli_enabled.value == false",
                 "index": 483,
-                "order": 587,
+                "order": 592,
                 "text": "ui_color_yakelicolor",
                 "type": "color",
                 "value": "0 0 0"
@@ -6259,7 +6355,7 @@
                 "index": 484,
                 "max": 100,
                 "min": 0,
-                "order": 588,
+                "order": 593,
                 "text": "ui_color_yakeli",
                 "type": "slider",
                 "value": 3
@@ -6270,7 +6366,7 @@
                 "index": 485,
                 "max": 50,
                 "min": 0,
-                "order": 589,
+                "order": 594,
                 "text": "ui_color_bluryakeli",
                 "type": "slider",
                 "value": 10
@@ -6281,7 +6377,7 @@
                 "index": 486,
                 "max": 100,
                 "min": 0,
-                "order": 590,
+                "order": 595,
                 "text": "ui_color_roundedcorners",
                 "type": "slider",
                 "value": 50
@@ -6289,7 +6385,7 @@
             "sysmon_shadow_show": {
                 "condition": "sysmon_enabled.value == true",
                 "index": 487,
-                "order": 591,
+                "order": 596,
                 "text": "ui_color_shadow_show",
                 "type": "bool",
                 "value": false
@@ -6300,7 +6396,7 @@
                 "index": 488,
                 "max": 100,
                 "min": 0,
-                "order": 592,
+                "order": 597,
                 "text": "ui_color_shadow_strength",
                 "type": "slider",
                 "value": 50
@@ -6308,14 +6404,14 @@
             "DockBar": {
                 "condition": "server_mode.value == true",
                 "index": 489,
-                "order": 593,
+                "order": 598,
                 "text": "● Dock栏 DockBar",
                 "type": "group",
                 "value": ""
             },
             "dockbar_enabled": {
                 "index": 490,
-                "order": 594,
+                "order": 599,
                 "text": "ui_dockbar_enabled",
                 "type": "bool",
                 "value": false
@@ -6341,7 +6437,7 @@
                         "value": 3
                     }
                 ],
-                "order": 595,
+                "order": 600,
                 "text": "ui_dockbar_position",
                 "type": "combo",
                 "value": 0
@@ -6349,7 +6445,7 @@
             "dockbar_show_add_btn": {
                 "condition": "dockbar_enabled.value == true",
                 "index": 492,
-                "order": 596,
+                "order": 601,
                 "text": "ui_dockbar_show_add_btn",
                 "type": "bool",
                 "value": true
@@ -6357,7 +6453,7 @@
             "sep_dockbar_pos": {
                 "condition": "dockbar_enabled.value == true",
                 "index": 493,
-                "order": 597,
+                "order": 602,
                 "text": "ui_sep_pos",
                 "type": "text"
             },
@@ -6366,7 +6462,7 @@
                 "index": 494,
                 "max": 100,
                 "min": 0,
-                "order": 598,
+                "order": 603,
                 "text": "ui_setting_x-asis",
                 "type": "slider",
                 "value": 50
@@ -6376,7 +6472,7 @@
                 "index": 495,
                 "max": 100,
                 "min": 0,
-                "order": 599,
+                "order": 604,
                 "text": "ui_setting_y-asis",
                 "type": "slider",
                 "value": 100
@@ -6386,7 +6482,7 @@
                 "index": 496,
                 "max": 80,
                 "min": 24,
-                "order": 600,
+                "order": 605,
                 "text": "ui_dockbar_icon_size",
                 "type": "slider",
                 "value": 48
@@ -6396,7 +6492,7 @@
                 "index": 497,
                 "max": 30,
                 "min": 4,
-                "order": 601,
+                "order": 606,
                 "text": "ui_dockbar_spacing",
                 "type": "slider",
                 "value": 12
@@ -6404,14 +6500,14 @@
             "sep_dockbar_acrylic": {
                 "condition": "dockbar_enabled.value == true",
                 "index": 498,
-                "order": 602,
+                "order": 607,
                 "text": "ui_sep_acrylic",
                 "type": "text"
             },
             "dockbar_yakeli_show": {
                 "condition": "dockbar_enabled.value == true",
                 "index": 499,
-                "order": 603,
+                "order": 608,
                 "text": "ui_dockbar_yakeli_show",
                 "type": "bool",
                 "value": true
@@ -6419,7 +6515,7 @@
             "dockbar_yakelicolor": {
                 "condition": "(dockbar_enabled.value == true && dockbar_yakeli_show.value == true) && global_yakeli_enabled.value == false",
                 "index": 500,
-                "order": 604,
+                "order": 609,
                 "text": "ui_dockbar_color",
                 "type": "color",
                 "value": "1 1 1"
@@ -6429,7 +6525,7 @@
                 "index": 501,
                 "max": 100,
                 "min": 10,
-                "order": 605,
+                "order": 610,
                 "text": "ui_dockbar_yakeli",
                 "type": "slider",
                 "value": 50
@@ -6439,7 +6535,7 @@
                 "index": 502,
                 "max": 30,
                 "min": 1,
-                "order": 606,
+                "order": 611,
                 "text": "ui_dockbar_blur",
                 "type": "slider",
                 "value": 10
@@ -6449,7 +6545,7 @@
                 "index": 503,
                 "max": 100,
                 "min": 0,
-                "order": 607,
+                "order": 612,
                 "text": "ui_dockbar_roundedcorners",
                 "type": "slider",
                 "value": 50
@@ -6457,7 +6553,7 @@
             "dockbar_shadow_show": {
                 "condition": "dockbar_enabled.value == true",
                 "index": 504,
-                "order": 608,
+                "order": 613,
                 "text": "ui_color_shadow_show",
                 "type": "bool",
                 "value": false
@@ -6468,69 +6564,69 @@
                 "index": 505,
                 "max": 100,
                 "min": 0,
-                "order": 609,
+                "order": 614,
                 "text": "ui_color_shadow_strength",
                 "type": "slider",
                 "value": 50
             },
             "debugger": {
                 "index": 506,
-                "order": 610,
+                "order": 615,
                 "text": "● 调试选项 Debugger",
                 "type": "group",
                 "value": ""
             },
             "debugger_copy": {
                 "index": 507,
-                "order": 611,
+                "order": 616,
                 "text": "ui_debugger_copy",
                 "type": "bool",
                 "value": false
             },
             "loading_screen": {
                 "index": 508,
-                "order": 612,
+                "order": 617,
                 "text": "● 加载画面 Loading Screen",
                 "type": "group",
                 "value": ""
             },
             "loadingFont": {
                 "index": 509,
-                "order": 613,
+                "order": 618,
                 "text": "ui_loading_font",
                 "type": "textinput",
                 "value": ""
             },
             "loadingFont_tip": {
                 "index": 510,
-                "order": 614,
+                "order": 619,
                 "text": "ui_loading_font_tip",
                 "type": "txt",
                 "value": ""
             },
             "loadingText": {
                 "index": 511,
-                "order": 615,
+                "order": 620,
                 "text": "ui_loading_text",
                 "type": "textinput",
                 "value": ""
             },
             "loadingImage": {
                 "index": 512,
-                "order": 616,
+                "order": 621,
                 "text": "ui_loading_image",
                 "type": "file"
             },
             "Text_WeatherFX": {
                 "index": 513,
-                "order": 617,
+                "order": 622,
                 "text": "● 天气特效 Weather FX",
                 "type": "group"
             },
             "weather_fx_enabled": {
                 "condition": "(weather_show.value == true)",
                 "index": 514,
-                "order": 618,
+                "order": 623,
                 "text": "ui_weather_fx_enabled",
                 "type": "bool",
                 "value": true
@@ -6538,7 +6634,7 @@
             "weather_fx_density": {
                 "condition": "(weather_show.value == true && weather_fx_enabled.value == true)",
                 "index": 515,
-                "order": 619,
+                "order": 624,
                 "fraction": false,
                 "max": 1000,
                 "min": 20,
@@ -6549,7 +6645,7 @@
             "weather_fx_fullscreen": {
                 "condition": "(weather_show.value == true && weather_fx_enabled.value == true)",
                 "index": 516,
-                "order": 620,
+                "order": 625,
                 "text": "ui_weather_fx_fullscreen",
                 "type": "bool",
                 "value": false
@@ -6557,7 +6653,7 @@
             "weather_fx_mist": {
                 "condition": "(weather_show.value == true && weather_fx_enabled.value == true)",
                 "index": 517,
-                "order": 621,
+                "order": 626,
                 "fraction": false,
                 "max": 100,
                 "min": 0,
@@ -6567,31 +6663,44 @@
             },
             "Text_HDR": {
                 "index": 518,
-                "order": 622,
+                "order": 627,
                 "text": "● HDR 增强 HDR Boost",
                 "type": "group"
             },
             "hdr_enabled": {
                 "index": 519,
-                "order": 623,
+                "order": 628,
                 "text": "ui_hdr_enabled",
                 "type": "bool",
                 "value": false
+            },            "hdr_enabled_tip": {
+                "index": 538,
+                "order": 629,
+                "text": "ui_hdr_enabled_tip",
+                "type": "text"
             },
+
             "hdr_intensity": {
                 "condition": "(hdr_enabled.value == true)",
                 "index": 520,
-                "order": 624,
+                "order": 630,
                 "fraction": false,
                 "max": 300,
                 "min": 100,
                 "text": "ui_hdr_intensity",
                 "type": "slider",
                 "value": 150
+            },            "hdr_intensity_tip": {
+                "condition": "(hdr_enabled.value == true)",
+                "index": 539,
+                "order": 631,
+                "text": "ui_hdr_intensity_tip",
+                "type": "text"
             },
+
             "hdr_debug": {
                 "index": 521,
-                "order": 625,
+                "order": 632,
                 "text": "ui_hdr_debug",
                 "type": "bool",
                 "value": false
@@ -6599,10 +6708,17 @@
             "hdr_compat_mode": {
                 "condition": "(hdr_enabled.value == true)",
                 "index": 522,
-                "order": 626,
+                "order": 633,
                 "text": "ui_hdr_compat_mode",
                 "type": "bool",
                 "value": false
+            },
+            "hdr_compat_mode_tip": {
+                "condition": "(hdr_enabled.value == true)",
+                "index": 541,
+                "order": 634,
+                "text": "ui_hdr_compat_mode_tip",
+                "type": "text"
             }
         },
         "supportsaudioprocessing": true
